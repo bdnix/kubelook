@@ -2,7 +2,7 @@
 # The whole check, about 2 minutes: read the facts from the code, compare the covered code with the last sync,
 # then run TLC on both configurations. Exit 0 = the model's verdict matches what this skill expects:
 #   quick passes (every property holds when each Handler.Recover call is quick), and
-#   slow reproduces finding F1 while Runner.Run still shares one goroutine (SharedLoop = TRUE), or passes once it does not.
+#   slow breaks only OneClaim, the known finding F2. F1 (fixed in #51) breaking RunnerKeepsItsJob again is a regression.
 # Output: out/facts.txt, out/quick.txt, out/slow.txt (TLC's full output, counterexample traces included).
 set -uo pipefail
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,11 +32,8 @@ q="$(run quick)"; echo "quick  $q"
 [ "$q" = PASS ] || { bad=1; echo "       a guard of the protocol is broken, or the model no longer parses: read out/quick.txt"; }
 # slow runs to the end (-continue), so every property it breaks is listed, not only the first.
 s="$(run slow -continue)"; echo "slow   $s"
-shared="$(sed -n 's/^SharedLoop *= *\([A-Z]*\).*/\1/p' out/facts.txt)"
-want="VIOLATED OneClaim"; [ "$shared" = TRUE ] && want="VIOLATED OneClaim RunnerKeepsItsJob"
+want="VIOLATED OneClaim"
 if [ "$s" = "$want" ]; then
-  [ "$shared" = TRUE ] && echo "       known finding F1 reproduced: a slow Recover starves this replica's own lease renewals"
-  [ "$shared" = FALSE ] && echo "       F1 no longer reproduces (renewals no longer wait for recovery): update SKILL.md's findings"
   echo "       known finding F2 reproduced: a Recover longer than leaseDuration lets a second replica recover the same job"
 else
   bad=1; echo "       expected: $want. Anything more is a new break; anything less means a finding was fixed: read out/slow.txt"

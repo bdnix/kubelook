@@ -30,8 +30,9 @@ seconds() { # seconds <name>: the constant "<name> = N * time.Second" of lease.g
 }
 LEASE="$(seconds leaseDuration)"; RENEWEVERY="$(seconds renewEvery)"; SCANEVERY="$(seconds scanEvery)"
 
-SHARED=FALSE
-[ "$(has "$RUN" 'r.renewAll(ctx)')" = TRUE ] && [ "$(has "$RUN" 'r.recover(ctx)')" = TRUE ] && SHARED=TRUE
+# Renewal has a goroutine of its own when Run starts renewAll with `go` or wg.Go; otherwise it shares Run's loop.
+SHARED=TRUE
+printf '%s\n' "$RUN" | grep 'renewAll' | grep -qE 'wg\.Go\(|(^|[^A-Za-z.])go ' && SHARED=FALSE
 STEALCAS="$(has "$STEAL" "AND lease_expires_at = ?")"
 RENEWOWNER="$(has "$RENEW" "AND lease_owner = ?")"
 FINISHOWNER="$(has "$FINISH" "status = 'running' AND lease_owner = ?")"
@@ -42,7 +43,7 @@ LOSE="$(has "$RENEWALL" 'r.lose(h)')"
 
 cat <<FACTS
 leaseDuration = $((LEASE * 5))s ($LEASE ticks), renewEvery = $((RENEWEVERY * 5))s, scanEvery = $((SCANEVERY * 5))s   (internal/jobs/lease.go)
-SharedLoop        = $SHARED   Runner.Run calls renewAll and recover in one goroutine        (runner.go Run)
+SharedLoop        = $SHARED   renewAll runs in Run's own loop, not a goroutine of its own   (runner.go Run)
 StealCAS          = $STEALCAS   Steal: WHERE ... AND lease_expires_at = ?                     (store/jobs.go Steal)
 RenewChecksOwner  = $RENEWOWNER   Renew: WHERE ... AND lease_owner = ?                          (store/jobs.go Renew)
 FinishChecksOwner = $FINISHOWNER   Finish: WHERE ... status = 'running' AND lease_owner = ?      (store/jobs.go Finish)

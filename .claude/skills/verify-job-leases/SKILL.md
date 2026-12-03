@@ -33,8 +33,8 @@ It takes about 30 seconds and needs Docker running (on macOS: `open -a OrbStack`
    since the sync commit (below).
 3. `scripts/tlc.sh` runs TLC (TLA+ tools v1.7.4, checksum-pinned, cached in `.cache/`) on two configurations:
    - `quick`: every `Handler.Recover` call returns within 5 s, and renewals may fail with database errors. **Must pass.**
-   - `slow`: one `Handler.Recover` call may take up to 40 s. It runs to the end (`-continue`) and must violate exactly the
-     properties of the known findings F1 and F2, no more and no fewer.
+   - `slow`: one `Handler.Recover` call may take up to 40 s. It runs to the end (`-continue`) and must violate exactly
+     `OneClaim`, the open finding F2. `RunnerKeepsItsJob` there means F1 is back.
 
 TLC's full output, with every counterexample trace, is in `out/quick.txt` and `out/slow.txt`. Read each result,
 pass or fail, with the pstack `/statechart` skill. For a violation it gives the shortest path to the bad state in plain
@@ -53,12 +53,17 @@ words. For a pass it draws how the jobs move between states.
 
 ## Findings at the sync commit
 
-**F1: a slow recovery lets another replica take over this replica's running jobs.** `Runner.Run`
-(`internal/jobs/runner.go`) handles the renew ticker and the scan ticker in one goroutine. A scan runs `recover`, which
-calls `Handler.Recover` for each orphaned job it steals. The Helm handler checks the release and the chart, the drain
-handler lists the node's pods, all with no deadline (`cluster/opener.go` `RESTConfig` sets `cfg.Timeout = 0`), and
-`recover` passes `Run`'s context through. While that call runs, no lease of this replica is renewed. In steps (a tick is
-5 s, `leaseDuration` 30 s, `renewEvery` 10 s, `scanEvery` 15 s):
+**F2 (open): a Recover longer than `leaseDuration` lets a second replica recover the same job.** The claim `steal` takes lasts
+`leaseDuration`, and nothing renews it during `Handler.Recover`. When the call runs past it, another replica's scan sees the
+job expired again, steals it, and recovers it at the same time (`OneClaim`). `Classify`'s conditional `UPDATE` still keeps
+one outcome: the first replica's write fails. The harm is duplicated cluster reads and a discarded verdict. The
+recovering calls have no deadline (`cluster/opener.go` `RESTConfig` sets `cfg.Timeout = 0`, and `recover` passes `Run`'s
+context through), so nothing bounds how long a claim must last.
+
+**F1 (fixed in #51, now a regression check): a slow recovery let another replica take over this replica's running
+jobs.** `Runner.Run` used to serve the renew ticker and the scan ticker from one `select`, so while a scan waited in
+`Handler.Recover` no lease of the replica was renewed. In steps (a tick is 5 s, `leaseDuration` 30 s, `renewEvery` 10 s,
+`scanEvery` 15 s):
 
 1. Replica r1 crashes while running job j1.
 2. Replica r2's scan finds j1 expired, wins `Steal`, and calls `Handler.Recover(j1)` against a slow cluster.
@@ -66,15 +71,11 @@ handler lists the node's pods, all with no deadline (`cluster/opener.go` `RESTCo
 4. Replica r3's scan finds j2 expired, wins `Steal`, and classifies j2, possibly offering a rollback, while r2's handler
    for j2 is still running, uncancelled. When r2 next renews, `Renew` fails and r2 cancels j2 part-way.
 
-The model breaks `RunnerKeepsItsJob` once one `Handler.Recover` call takes about 20 s or more. At 15 s or less it holds.
-A fix direction is to renew in a goroutine of its own, or to give `recover`'s calls a deadline well under `leaseDuration`.
-No product code was changed.
-
-**F2: a Recover longer than `leaseDuration` lets a second replica recover the same job.** The claim `steal` takes lasts
-`leaseDuration`, and nothing renews it during `Handler.Recover`. When the call runs past it, another replica's scan sees the
-job expired again, steals it, and recovers it at the same time (`OneClaim`). `Classify`'s conditional `UPDATE` still keeps
-one outcome: the first replica's write fails. The harm is duplicated cluster reads and a discarded verdict, so F2 is milder
-than F1.
+The model broke `RunnerKeepsItsJob` once one `Handler.Recover` call took about 20 s or more. Since #51, `Run` starts the
+renew loop with `wg.Go`, `facts.sh` reads `SharedLoop = FALSE`, and `slow` no longer breaks `RunnerKeepsItsJob`. If a
+change puts renewal back behind recovery, `slow` breaks it again and the check fails. The unit test
+`TestLease_ASlowRecovery_DoesNotLetAnotherReplicaTakeOverARunningJob` (`internal/jobs/lease_test.go`) guards the same
+case.
 
 ## Scope and assumptions
 
@@ -93,11 +94,11 @@ Assumed or left out:
 
 ## When the check fails
 
-- **`quick` violated, or `slow` lists a property beyond F1 and F2:** the protocol lost a guard. Read the trace in
+- **`quick` violated, or `slow` lists a property beyond `OneClaim`:** the protocol lost a guard. Read the trace in
   `out/<cfg>.txt` with `/statechart`, then the facts at the top of the output: a `FALSE` names the guard the code lost.
   Report it as a bug, in the steps of the trace and in the code's names. Do not weaken a property or the model to make it
   pass, and do not change product code unless the owner asks.
-- **`slow` lists fewer properties:** a finding was fixed. Confirm the fix in the code, update "Findings" here, and update
+- **`slow` passes:** F2 was fixed. Confirm the fix in the code, update "Findings" here, and update
   the expected set in `scripts/check.sh` (`want=`).
 - **`BROKEN`:** TLC did not finish, usually a parse error in the model or a missing tool. Read the end of `out/<cfg>.txt`.
 - **`facts: function ... not found`:** the code moved or a signature changed. Update the line prefixes in
@@ -120,11 +121,11 @@ change the model (and `facts.sh` if a new guard appeared) first, then run the ch
 
 ## Coverage record
 
-Sync commit: the one in `model/sync-commit` (6f723fe on 2026-12-02). Fingerprint: `model/covered.sha256`.
+Sync commit: the one in `model/sync-commit` (89a34b2 on 2026-12-03, the merge of #51). Fingerprint: `model/covered.sha256`.
 
 | Code | Model |
 | --- | --- |
-| `internal/jobs/runner.go` `Runner.Run` | the loop: `RenewAll` and `ScanStart` take turns; `Tick` and `pendRenew`/`pendScan` are the tickers (one buffered tick each) |
+| `internal/jobs/runner.go` `Runner.Run`, `every` | two loops, renew on its own goroutine (`SharedLoop = FALSE`: `RenewAll` runs whatever the scan does); `Tick` and `pendRenew`/`pendScan` are the tickers (one buffered tick each) |
 | `internal/jobs/runner.go` `execute`, `lose`, `release` | `HandlerReturn`; `cancelled` in `handler`; `held` |
 | `internal/jobs/lease.go` `renewAll`, `steal`, the three durations | `RenewAll`; `ScanNext`; `LeaseDur`, `RenewEvery`, `ScanEvery` |
 | `internal/jobs/recovery.go` `recover` | `ScanStart` (the `Expired` snapshot), `ScanNext` (skip held, steal), `ClassifyDone` |
@@ -138,7 +139,8 @@ Sync commit: the one in `model/sync-commit` (6f723fe on 2026-12-02). Fingerprint
   `eclipse-temurin:21-jre` pinned by digest).
 - `.cache/`, `out/`: git-ignored.
 
-How this was proven: on 2026-12-02 three real code breaks, each built with `go build ./internal/...` and then reverted,
+How this was proven: on 2026-12-03, putting the single-loop `Runner.Run` from before #51 back as a scratch change made
+`slow` break `RunnerKeepsItsJob` again and the check fail. On 2026-12-02 three real code breaks, each built with `go build ./internal/...` and then reverted,
 each made `check.sh` fail. Removing `AND lease_expires_at = ?` from `Steal` broke `OneClaim` in `quick`. Removing the
 `isHeld` skip from `recover` added `NoSelfRecover` and `NoOutcomeWhileRunning` to `slow`. Replacing `r.lose(h)` in
 `renewAll` broke `RunnerKeepsItsJob` in `quick`.
