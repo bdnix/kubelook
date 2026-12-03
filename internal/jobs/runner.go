@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/clock"
@@ -337,20 +338,26 @@ func (r *Runner) Close() {
 }
 
 // Run keeps the leases of this replica's jobs and scans for the jobs of replicas that died, until ctx ends.
+// Renewal has a goroutine of its own: a scan can wait long in Handler.Recover, and if renewals waited with it,
+// this replica's leases would expire and another replica would take over jobs that are still running here.
 func (r *Runner) Run(ctx context.Context) {
-	renew, scan := r.d.Clock.NewTicker(renewEvery), r.d.Clock.NewTicker(scanEvery)
-	defer renew.Stop()
-	defer scan.Stop()
+	var wg sync.WaitGroup
+	wg.Go(func() { r.every(ctx, renewEvery, "renew", r.renewAll) })
+	r.every(ctx, scanEvery, "scan", r.recover)
+	wg.Wait()
+}
+
+// every runs pass on each tick of a ticker, then reports the pass, until ctx ends.
+func (r *Runner) every(ctx context.Context, d time.Duration, name string, pass func(context.Context)) {
+	t := r.d.Clock.NewTicker(d)
+	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-renew.C():
-			r.renewAll(ctx)
-			r.pass("renew")
-		case <-scan.C():
-			r.recover(ctx)
-			r.pass("scan")
+		case <-t.C():
+			pass(ctx)
+			r.pass(name)
 		}
 	}
 }
