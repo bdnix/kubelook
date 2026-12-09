@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Tears down what launch.sh started: the kubelook-verify containers, network and PostgreSQL volume, and the kind
-# cluster only if launch.sh created it. Never touches the user's demo (project kubelook-demo) and never deletes
-# evidence/. Pass --images to also remove the kubelook-verify/* images (otherwise kept so the next build is fast).
+# cluster only if launch.sh created it. Never deletes evidence/. Pass --images to also remove the kubelook-verify/* images (otherwise kept so the next build is fast).
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 

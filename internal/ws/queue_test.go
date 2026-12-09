@@ -45,33 +45,43 @@ func TestConn_Send_FullQueueOfMustDeliverFrames_SlowConsumerClosesTheChannel(t *
 	assert.Len(t, c.Pending(), 4)
 }
 
-func TestConn_SendDroppable_FullQueueEvictsTheOldestDroppableOfTheSameChannel(t *testing.T) {
+func TestConn_SendLatest_ReplacesTheQueuedFrameOfTheSameChannelInPlace(t *testing.T) {
 	c := ws.DetachedConn(3)
-	c.SendDroppable(1, "x1", nil)
-	require.NoError(t, c.Send(1, "keep", nil))
-	c.SendDroppable(2, "y1", nil)
-	c.SendDroppable(1, "x2", nil) // evicts x1, not y1
-	assert.Equal(t, []string{"1:keep", "2:y1", "1:x2"}, types(c))
-	assert.Equal(t, 1, c.Dropped(1))
+	require.NoError(t, c.SendLatest(1, "g1", nil))
+	require.NoError(t, c.SendLatest(2, "h1", nil))
+	require.NoError(t, c.SendLatest(1, "g2", nil)) // replaces g1, keeps its place
+	assert.Equal(t, []string{"1:g2", "2:h1"}, types(c))
+	assert.Equal(t, 1, c.Dropped(1), "the replaced frame counts as dropped")
 	assert.Equal(t, 0, c.Dropped(2))
 }
 
-func TestConn_SendDroppable_NothingToEvict_TheNewFrameIsDropped(t *testing.T) {
+func TestConn_SendLatest_FullQueueWithNothingToReplace_SlowConsumerClosesTheChannel(t *testing.T) {
 	c := ws.DetachedConn(2)
-	require.NoError(t, c.Send(1, "a", nil))
-	c.SendDroppable(2, "z1", nil)
-	c.SendDroppable(1, "x", nil) // no droppable frame of channel 1 → dropped itself
-	assert.Equal(t, []string{"1:a", "2:z1"}, types(c))
-	assert.Equal(t, 1, c.Dropped(1))
+	chn := &fakeChannel{}
+	c.AddChannel(1, chn)
+	require.NoError(t, c.Send(2, "a", nil))
+	require.NoError(t, c.Send(2, "b", nil))
+	err := c.SendLatest(1, "g1", nil)
+	require.ErrorIs(t, err, ws.ErrSlowConsumer, "the newest frame is never dropped silently")
+	assert.Equal(t, 1, chn.closed)
+	assert.Equal(t, []string{"2:a", "2:b", "1:closed"}, types(c))
 }
 
-func TestConn_Send_FullQueue_EvictsADroppableFrameOfAnyChannel(t *testing.T) {
+func TestConn_SendLatest_FullQueue_TheNewestFrameStillReplacesTheQueuedOne(t *testing.T) {
 	c := ws.DetachedConn(2)
-	c.SendDroppable(2, "z1", nil)
-	require.NoError(t, c.Send(1, "a", nil))
-	require.NoError(t, c.Send(1, "b", nil), "z1 makes room")
-	assert.Equal(t, []string{"1:a", "1:b"}, types(c))
-	assert.Equal(t, 1, c.Dropped(2))
+	require.NoError(t, c.SendLatest(1, "g1", nil))
+	require.NoError(t, c.Send(2, "a", nil))
+	require.NoError(t, c.SendLatest(1, "g2", nil))
+	assert.Equal(t, []string{"1:g2", "2:a"}, types(c))
+}
+
+func TestConn_Send_FullQueue_NeverEvictsTheLatestFrameOfAnotherChannel(t *testing.T) {
+	c := ws.DetachedConn(2)
+	require.NoError(t, c.SendLatest(1, "g1", nil))
+	require.NoError(t, c.Send(2, "a", nil))
+	require.ErrorIs(t, c.Send(2, "b", nil), ws.ErrSlowConsumer)
+	assert.Equal(t, "1:g1", types(c)[0], "the map's newest graph is still queued")
+	assert.Equal(t, 0, c.Dropped(1))
 }
 
 type dropCounter struct{ byChannel map[string]int }
@@ -81,13 +91,11 @@ func (d *dropCounter) WSDropped(channel string, n int) { d.byChannel[channel] +=
 func TestConn_Dropped_FramesAreReportedByChannelKind(t *testing.T) {
 	m := &dropCounter{byChannel: map[string]int{}}
 	c := ws.DetachedConnWithMetrics(2, m)
-	c.SetKind(1, "logs")
-	c.SetKind(2, "watch")
-	c.SendDroppable(1, "x1", nil)
-	c.SendDroppable(1, "x2", nil)
-	c.SendDroppable(1, "x3", nil) // evicts x1
-	c.SendDroppable(2, "y1", nil) // nothing of channel 2 to evict: dropped itself
-	c.SendDroppable(9, "z1", nil) // a channel without a kind
+	c.SetKind(1, "map")
+	require.NoError(t, c.SendLatest(1, "g1", nil))
+	require.NoError(t, c.SendLatest(1, "g2", nil)) // replaces g1
+	require.NoError(t, c.SendLatest(9, "z1", nil)) // a channel without a kind
+	require.NoError(t, c.SendLatest(9, "z2", nil)) // replaces z1
 
-	assert.Equal(t, map[string]int{"logs": 1, "watch": 1, "": 1}, m.byChannel)
+	assert.Equal(t, map[string]int{"map": 1, "": 1}, m.byChannel)
 }

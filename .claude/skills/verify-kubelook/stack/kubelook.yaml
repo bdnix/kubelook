@@ -1,5 +1,5 @@
-# Kubelook's configuration in the local demo (docker-compose.yaml). Never use it for a real deployment: sign-in goes
-# to a stand-in that approves everyone, and the encryption key is published in docker-compose.yaml.
+# Kubelook's configuration in the verify-kubelook stack (compose.yaml). Never use it for a real deployment: sign-in goes
+# to a stand-in that approves everyone, and the encryption key is published in compose.yaml.
 server:
   publicURL: "http://localhost:8080"
 database:
@@ -8,7 +8,7 @@ database:
 auth:
   restrictSignIn: true
   # GitHub only: Kubelook keys users by provider, so "alice via GitHub" and "alice via Google" would be two users with
-  # separate saved credentials, which only confuses a demo.
+  # separate saved credentials, which only confuses a verification run.
   github:
     clientId: kubelook-it
     allowedOrgs: [demo]
@@ -18,4 +18,4 @@ vault:
   address: "http://vault:8200"
   candidateRoles: [devops-role, viewer-role]
 maintenance:
-  banner: "Local demo: sign-in is a stand-in that lets anyone in. Never expose this setup beyond localhost."
+  banner: "Verification stack: sign-in is a stand-in that lets anyone in. Never expose this setup beyond localhost."

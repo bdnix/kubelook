@@ -84,8 +84,8 @@ func encode(ch int, typ string, d any) (item, error) {
 	return item{ch: ch, data: b}, nil
 }
 
-// Send queues a frame that must be delivered. It never blocks. With a full queue and nothing
-// droppable it returns ErrSlowConsumer and the channel is closed with the reason "slow_consumer".
+// Send queues a frame that must be delivered. It never blocks. With a full queue it returns ErrSlowConsumer and the
+// channel is closed with the reason "slow_consumer".
 func (c *Conn) Send(ch int, typ string, d any) error {
 	it, err := encode(ch, typ, d)
 	if err != nil {
@@ -94,14 +94,16 @@ func (c *Conn) Send(ch int, typ string, d any) error {
 	return c.enqueue(it, func(it item) error { return c.q.push(it) })
 }
 
-// SendDroppable queues a frame that may be replaced under pressure (log lines, list events).
-func (c *Conn) SendDroppable(ch int, typ string, d any) {
+// SendLatest queues a frame that carries the whole state of its channel: it replaces the channel's latest frame still
+// queued, which counts as dropped. It is never dropped itself: with a full queue and nothing to replace it returns
+// ErrSlowConsumer and the channel is closed, as Send does.
+func (c *Conn) SendLatest(ch int, typ string, d any) error {
 	it, err := encode(ch, typ, d)
 	if err != nil {
-		return
+		return err
 	}
-	it.droppable = true
-	_ = c.enqueue(it, func(it item) error { c.q.pushDroppable(it); return nil })
+	it.latest = true // also while the channel is opening, so the held frame is replayed as latest
+	return c.enqueue(it, c.q.pushLatest)
 }
 
 func (c *Conn) enqueue(it item, push func(item) error) error {
@@ -129,7 +131,7 @@ func (c *Conn) reportDrop(ch int) {
 	c.metrics.WSDropped(name, 1)
 }
 
-// Dropped returns how many droppable frames of the channel were discarded.
+// Dropped returns how many latest frames of the channel were replaced before they were sent.
 func (c *Conn) Dropped(ch int) int { return c.q.dropped(ch) }
 
 // CloseChannel ends a channel from the server side and tells the browser why.

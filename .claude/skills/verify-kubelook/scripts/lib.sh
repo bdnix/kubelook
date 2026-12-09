@@ -7,7 +7,7 @@ NODE=kubelook-demo-control-plane
 URL=http://127.0.0.1:8080
 
 compose() {
-  docker compose -p "$PROJECT" -f "$REPO/docker-compose.yaml" -f "$SKILL_DIR/compose.verify.yaml" "$@"
+  docker compose -p "$PROJECT" -f "$SKILL_DIR/stack/compose.yaml" "$@"
 }
 
 # The build the working tree would produce: the short HEAD, with -dirty when there are uncommitted changes

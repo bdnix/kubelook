@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# The toolbox of the local demo (docker-compose.yaml).
+# The toolbox of the verify-kubelook stack (compose.yaml).
 #
 #   toolbox.sh                     create the kind cluster, configure it, Vault and the sign-in stand-in, then keep them
 #                                  configured (Vault runs in dev mode and forgets everything when it restarts)
 #   toolbox.sh token [user]        a Vault token of a demo user (alice: every role, bob: read only), by userpass login
 #   toolbox.sh kubeconfig [--host] the cluster's kubeconfig: for uploading to Kubelook, or (--host) for kubectl on this machine
 #   toolbox.sh signin-as <user>    the account the next "Sign in with GitHub" signs in as (alice or bob)
-#   toolbox.sh destroy             delete the kind cluster (run before removing the demo for good)
+#   toolbox.sh destroy             delete the kind cluster (scripts/cleanup.sh runs it when launch created the cluster)
 set -euo pipefail
 
 CLUSTER=kubelook-demo
@@ -123,9 +123,9 @@ banner() {
 
       $(token alice)
 
-    More tokens:  devbox --name kubelook-demo run token [alice|bob]
+    More tokens:  .claude/skills/verify-kubelook/scripts/demo.sh token [alice|bob]
     Or log in yourself:  vault login -address=http://127.0.0.1:8200 -method=userpass username=alice password=alice
- 3. Or upload a kubeconfig instead:  devbox --name kubelook-demo run kubeconfig > demo-kubeconfig.yaml
+ 3. Or upload a kubeconfig instead:  .claude/skills/verify-kubelook/scripts/demo.sh kubeconfig > demo-kubeconfig.yaml
 ==========================================================================================
 EOF
 }

@@ -277,7 +277,7 @@ type Prometheus struct {
 
 // Egress configures the guard on the addresses users supply.
 type Egress struct {
-	// BlockLocalAddresses refuses loopback, link-local and unspecified addresses in kubeconfigs, identity providers
+	// BlockLocalAddresses refuses loopback, link-local and unspecified addresses as kubeconfig servers
 	// and session Helm repositories. nil → true.
 	BlockLocalAddresses *bool `json:"blockLocalAddresses"`
 }

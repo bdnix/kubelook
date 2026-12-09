@@ -283,9 +283,11 @@ func (c *Conn) open(in In) {
 		c.q.pushForce(it)
 	}
 	for _, it := range held {
-		if it.droppable {
-			c.q.pushDroppable(it)
-		} else if perr := c.q.push(it); errors.Is(perr, ErrSlowConsumer) {
+		push := c.q.push
+		if it.latest {
+			push = c.q.pushLatest
+		}
+		if perr := push(it); errors.Is(perr, ErrSlowConsumer) {
 			c.CloseChannel(in.Ch, "slow_consumer")
 			return
 		}

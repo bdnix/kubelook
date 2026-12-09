@@ -1,51 +1,15 @@
-# A local demo of Kubelook: the console, PostgreSQL, Vault (dev mode), a sign-in stand-in for GitHub, and a
-# kind cluster with something to look at. Run it with devbox (https://github.com/pilat/devbox), see docs/demo.md:
+# The verify-kubelook stack: the console built from the working tree, PostgreSQL, Vault (dev mode), a sign-in stand-in
+# for GitHub, and a kind cluster with something to look at. scripts/launch.sh starts it as the Compose project
+# kubelook-verify; never start it by hand and never expose it beyond localhost: the sign-in stand-in lets anyone in, Vault
+# runs in dev mode with the root token "root", and the encryption key below is public.
 #
-#   devbox init https://github.com/bdnix/kubelook.git --name kubelook-demo
-#   devbox --name kubelook-demo up
-#
-# Never expose it beyond localhost: the sign-in stand-in lets anyone in, Vault runs in dev mode with the root token
-# "root", and the encryption key below is public.
-name: kubelook-demo
-
-x-devbox-hosts:
-  # The browser follows the sign-in redirect to the stand-in by the same name Kubelook uses for it.
-  - ip: 127.0.0.1
-    hosts: [kubelook-signin]
-
-x-devbox-scenarios:
-  token:
-    service: toolbox
-    description: "Print a Vault token of a demo user: alice (every role, default) or bob (read only)"
-    command: [/demo/toolbox.sh, token]
-    tty: false
-    interactive: false
-  kubeconfig:
-    service: toolbox
-    description: "Print the cluster's kubeconfig for uploading to Kubelook; --host for kubectl on this machine"
-    command: [/demo/toolbox.sh, kubeconfig]
-    tty: false
-    interactive: false
-  signin-as:
-    service: toolbox
-    description: "Choose who the next sign-in signs in as: alice or bob"
-    command: [/demo/toolbox.sh, signin-as]
-  kubectl:
-    service: toolbox
-    description: "Run kubectl against the demo cluster"
-    command: [kubectl]
-  vault:
-    service: toolbox
-    description: "Run the Vault CLI as root"
-    command: [vault]
-  destroy-cluster:
-    service: toolbox
-    description: "Delete the kind cluster; run it before devbox destroy"
-    command: [/demo/toolbox.sh, destroy]
+# The browser follows the sign-in redirect to the stand-in by the name Kubelook uses for it, kubelook-signin;
+# playwright.config.ts maps that name to 127.0.0.1.
+name: kubelook-verify
 
 networks:
   default:
-    name: kubelook-demo
+    name: kubelook-verify
 
 volumes:
   postgres: {}
@@ -53,10 +17,10 @@ volumes:
 services:
   kubelook:
     build:
-      context: .
+      context: ../../../..
       dockerfile: Dockerfile
-      args: {VERSION: demo}
-    image: kubelook-demo/kubelook:local
+      args: {VERSION: verify, COMMIT: "${VERIFY_COMMIT:-unknown}"}
+    image: kubelook-verify/kubelook:local
     command: [serve]
     ports: ["127.0.0.1:8080:8080"]
     environment:
@@ -64,7 +28,7 @@ services:
       KUBELOOK_DATABASE_URL: "postgres://kubelook:kubelook@postgres:5432/kubelook"
       KUBELOOK_GITHUB_CLIENT_SECRET: it-secret
     volumes:
-      - ./hack/demo/kubelook.yaml:/etc/kubelook/config.yaml:ro
+      - ./kubelook.yaml:/etc/kubelook/config.yaml:ro
     tmpfs: [/tmp]
     read_only: true
     cap_drop: [ALL]
@@ -109,9 +73,9 @@ services:
   # account the toolbox announced.
   kubelook-signin:
     build:
-      context: .
+      context: ../../../..
       dockerfile: test/integration/fakeidp/Dockerfile
-    image: kubelook-demo/signin:local
+    image: kubelook-verify/signin:local
     ports: ["127.0.0.1:8300:8300"]
     environment:
       FAKEIDP_EXTERNAL_URL: http://kubelook-signin:8300
@@ -119,11 +83,11 @@ services:
 
   toolbox:
     build:
-      context: hack/demo
+      context: .
       dockerfile: toolbox.Dockerfile
-    image: kubelook-demo/toolbox:local
+    image: kubelook-verify/toolbox:local
     environment:
-      DEMO_NETWORK: kubelook-demo
+      DEMO_NETWORK: kubelook-verify
       DEMO_SIGNIN_URL: http://kubelook-signin:8300
       VAULT_ADDR: http://vault:8200
       VAULT_TOKEN: root

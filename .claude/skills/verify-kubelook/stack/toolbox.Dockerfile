@@ -1,10 +1,10 @@
-# The toolbox of the local demo (docker-compose.yaml): the Docker CLI, kind, kubectl and the Vault CLI. It creates the
+# The toolbox of the verify-kubelook stack (compose.yaml): the Docker CLI, kind, kubectl and the Vault CLI. It creates the
 # kind cluster through the host's Docker socket and keeps Vault, the cluster and the sign-in stand-in configured.
 FROM hashicorp/vault:2.2.1@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2 AS vault
 
 FROM docker:29-cli
 ARG TARGETARCH
-# The versions of hack/install-tools.sh.
+# The versions of hack/install-it-tools.sh.
 ARG KIND_VERSION=v0.33.0
 ARG KUBECTL_VERSION=v1.37.2
 RUN apk add --no-cache bash curl jq

@@ -5,12 +5,12 @@ description: Drive the real Kubelook web console in a browser, the way a user do
 
 # Verify Kubelook
 
-The surface is the web console at `http://localhost:8080`. This skill builds the working tree into the repository's local
-demo stack (`docker-compose.yaml`, `hack/demo/`) under its own Compose project, `kubelook-verify`, and drives it with
+The surface is the web console at `http://localhost:8080`. This skill builds the working tree into its own stack
+(`stack/compose.yaml`, with the toolbox and its files in `stack/`) as the Compose project `kubelook-verify`, and drives it with
 Playwright journeys in `journeys/`. Every script below is in `.claude/skills/verify-kubelook/scripts/` and runs from any
 directory.
 
-What the stack holds: Kubelook on PostgreSQL (`hack/demo/kubelook.yaml`), Vault in dev mode with the mount
+What the stack holds: Kubelook on PostgreSQL (`stack/kubelook.yaml`), Vault in dev mode with the mount
 `kubernetes/demo` and roles `devops-role` (cluster-admin) and `viewer-role` (view), the sign-in stand-in playing GitHub,
 and the kind cluster `kubelook-demo` with the namespace `shop`: Deployments `web`, `orders` (JSON logs, `order processed`),
 `worker` (busybox, `/data/hello.txt`), CronJob `report`, ConfigMap `shop-settings` (`region: eu-west`), Secret
@@ -22,13 +22,11 @@ Other surfaces, not covered here: the CLI subcommands (`bin/kubelook migrate|aud
 ## Isolation
 
 - One instance per machine. The host ports `8080`, `8200` and `8300` are fixed, so `launch.sh` refuses to start when anything
-  else publishes them. If the user's own demo (Compose project `kubelook-demo`) runs, it refuses and you ask the user. Never
-  stop the user's demo yourself.
-- The overlay `compose.verify.yaml` gives this skill its own network, PostgreSQL volume and image tags, so it never
-  overwrites the user's demo images or database.
-- The kind cluster `kubelook-demo` is shared with the user's demo: `hack/demo/toolbox.sh` hardcodes its name. Launch reuses
-  it if it exists and records in `.state/created-cluster` only a cluster it created; cleanup deletes only that one. Journeys
-  that change the cluster restore it in a `finally`.
+  else publishes them, and you ask the user. Never stop what holds them yourself.
+- The stack has its own network, PostgreSQL volume and image tags (all named `kubelook-verify`).
+- The kind cluster is named `kubelook-demo` (`stack/toolbox.sh`). Launch reuses it if it exists and records in
+  `.state/created-cluster` only a cluster it created; cleanup deletes only that one. Journeys that change the cluster restore
+  it in a `finally`.
 
 ## Launch
 
@@ -48,7 +46,7 @@ minutes, and later runs 1 to 2. Launch again after every code change: the image 
 .claude/skills/verify-kubelook/scripts/doctor.sh
 ```
 
-Read-only. It checks Docker, that the user's demo is not up, that this skill started the instance, that each service is
+Read-only. It checks Docker, that this skill started the instance, that each service is
 running, that the toolbox is healthy, that port 8080 belongs to `kubelook-verify`, the kind node, `/readyz`, the Vault mount, and that the
 running build (`/kubelook version`) matches the working tree's commit. It ends with `DOCTOR OK`, or `DOCTOR FAILED` after the
 `FAIL` lines. Run it first whenever anything looks off. A build mismatch means: run `launch.sh` again. On a dirty tree a
@@ -104,7 +102,7 @@ Proof standards:
 .claude/skills/verify-kubelook/scripts/cleanup.sh --images   # and the kubelook-verify/* images
 ```
 
-It removes only what `launch.sh` recorded in `.state/`, never the user's demo, and keeps `evidence/`. Run it after every
+It removes only what `launch.sh` recorded in `.state/` and keeps `evidence/`. Run it after every
 failed launch too. Leaving the stack up between journeys of one task is fine: re-run `launch.sh` after code changes.
 
 ## Gotchas

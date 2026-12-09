@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the working tree into the demo stack under the compose project kubelook-verify and waits until the console
+# Builds the working tree into the skill's stack (stack/compose.yaml) under the compose project kubelook-verify and waits until the console
 # is usable: PostgreSQL migrated, Vault configured with the kubernetes/demo mount and the userpass users, the kind
 # cluster ready with the shop workloads, the sign-in stand-in primed with alice, and /readyz answering 200.
 # First run: about 5-10 minutes (image builds, kind cluster). Later runs: about 1-2 minutes.
@@ -8,7 +8,6 @@ set -euo pipefail
 
 docker info >/dev/null 2>&1 || die "Docker is not running (on macOS: open -a OrbStack, or start Docker Desktop)"
 
-[ -z "$(project_running kubelook-demo)" ] || die "the user's own demo (compose project kubelook-demo) is running and holds the ports. Do not stop it yourself: ask the user."
 for p in 8080 8200 8300; do
   owner="$(port_owner "$p")"
   case "$owner" in "" | "$PROJECT"-*) ;; *) die "port $p is published by $owner; ask the user before stopping it" ;; esac
@@ -16,7 +15,7 @@ for p in 8080 8200 8300; do
 done
 
 mkdir -p "$STATE"
-# The kind cluster is shared with the user's demo. Remember whether this run created it, so cleanup deletes only that.
+# The kind cluster can predate this run. Remember whether this run created it, so cleanup deletes only that.
 if ! docker inspect "$NODE" >/dev/null 2>&1 && [ ! -f "$STATE/created-cluster" ]; then touch "$STATE/created-cluster"; fi
 touch "$STATE/started"
 

@@ -6,11 +6,11 @@ import (
 	"sync"
 )
 
-// item is one outbound frame.
+// item is one outbound frame. A latest frame carries the whole state of its channel, so a newer one replaces it.
 type item struct {
-	ch        int
-	droppable bool
-	data      []byte
+	ch     int
+	latest bool
+	data   []byte
 }
 
 // queue is the bounded outbound queue of a connection. Pushing never blocks.
@@ -35,20 +35,6 @@ func (q *queue) signal() {
 	}
 }
 
-// evict removes the oldest droppable item (of channel ch when ch >= 0, of any channel otherwise)
-// and counts the drop. It reports whether one was removed. Callers hold q.mu.
-func (q *queue) evict(ch int) bool {
-	for e := q.items.Front(); e != nil; e = e.Next() {
-		it := e.Value.(item)
-		if it.droppable && (ch < 0 || it.ch == ch) {
-			q.items.Remove(e)
-			q.dropOne(it.ch)
-			return true
-		}
-	}
-	return false
-}
-
 // dropOne counts a dropped frame of channel ch. Callers hold q.mu.
 func (q *queue) dropOne(ch int) {
 	q.drops[ch]++
@@ -57,15 +43,18 @@ func (q *queue) dropOne(ch int) {
 	}
 }
 
-// push adds a frame that must be delivered. When the queue is full it makes room by evicting the
-// oldest droppable frame; with none to evict it returns ErrSlowConsumer.
+// push adds a frame that must be delivered. When the queue is full it returns ErrSlowConsumer.
 func (q *queue) push(it item) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	return q.pushLocked(it)
+}
+
+func (q *queue) pushLocked(it item) error {
 	if q.closed {
 		return ErrClosed
 	}
-	if q.items.Len() >= q.cap && !q.evict(-1) {
+	if q.items.Len() >= q.cap {
 		return ErrSlowConsumer
 	}
 	q.items.PushBack(it)
@@ -73,21 +62,22 @@ func (q *queue) push(it item) error {
 	return nil
 }
 
-// pushDroppable adds a frame that may be dropped. When the queue is full the oldest droppable frame
-// of the same channel is evicted; with none, the new frame itself is dropped.
-func (q *queue) pushDroppable(it item) {
-	it.droppable = true
+// pushLatest adds a latest frame. A latest frame of the same channel still queued is replaced in place and counted as
+// dropped; otherwise the frame is pushed as one that must be delivered.
+func (q *queue) pushLatest(it item) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
-		return
+		return ErrClosed
 	}
-	if q.items.Len() >= q.cap && !q.evict(it.ch) {
-		q.dropOne(it.ch)
-		return
+	for e := q.items.Front(); e != nil; e = e.Next() {
+		if queued := e.Value.(item); queued.latest && queued.ch == it.ch {
+			e.Value = it
+			q.dropOne(it.ch)
+			return nil
+		}
 	}
-	q.items.PushBack(it)
-	q.signal()
+	return q.pushLocked(it)
 }
 
 // pushForce adds a control frame regardless of capacity.
