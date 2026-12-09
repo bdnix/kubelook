@@ -110,3 +110,5 @@ networkPolicy:
   enabled: false
   # Egress rules of the pod, added to DNS. NetworkPolicy filters by IP: see docs/deployment.md.
   egress: []
+
+# timing row chart
