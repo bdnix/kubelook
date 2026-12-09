@@ -50,17 +50,6 @@ func TestParse_BearerToken_Accepted(t *testing.T) {
 	assertNoExternalReferences(t, rc)
 }
 
-func TestParse_OIDCAuthProvider_AcceptedAndNotLeftToClientGo(t *testing.T) {
-	f, err := kubeconfig.Parse("o", load(t, "oidc"))
-	require.NoError(t, err)
-	assert.Equal(t, kubeconfig.OIDC, f.Contexts[0].Auth)
-	rc, err := f.RESTConfig("ctx")
-	require.NoError(t, err)
-	assert.Nil(t, rc.AuthProvider, "OIDC refresh is Kubelook's own (Step 3.1), not client-go's plugin")
-	assert.Equal(t, "id-token-1", rc.BearerToken)
-	assertNoExternalReferences(t, rc)
-}
-
 // assertNoExternalReferences asserts the REST config holds only in-memory data: no exec
 // plugin, no auth-provider and no file path anywhere.
 func assertNoExternalReferences(t *testing.T, rc *rest.Config) {
@@ -83,11 +72,10 @@ func TestParse_Rejections(t *testing.T) {
 		{"cert-path", []string{"file path references are not supported (client-certificate)"}, "u"},
 		{"key-path", []string{"file path references are not supported (client-key)"}, "u"},
 		{"ca-path", []string{"file path references are not supported (certificate-authority)"}, "c"},
-		{"oidc-ca-path", []string{"file path references are not supported (idp-certificate-authority)"}, "u"},
 		{"token-file", []string{"file path references are not supported (tokenFile)"}, "u"},
-		{"other-provider", []string{`auth-provider "gcp" is not supported`}, "u"},
+		{"oidc", []string{"auth-provider credentials are not supported", "client certificate or a token"}, "u"},
+		{"other-provider", []string{"auth-provider credentials are not supported"}, "u"},
 		{"basic-auth", []string{"username/password authentication is not supported"}, "u"},
-		{"oidc-incomplete", []string{"idp-issuer-url"}, "u"},
 		{"two-contexts-one-bad", []string{"exec credential plugins are not supported", `"eks-user"`}, "eks-user"},
 	}
 	for _, tc := range cases {
