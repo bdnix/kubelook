@@ -354,14 +354,6 @@ jobs:
             GOOS=linux GOARCH="$arch" make build-backend BIN="$RUNNER_TEMP/linux-$arch/out" \
               VERSION="$(cat VERSION)-ci.${GITHUB_SHA::7}" COMMIT="$GITHUB_SHA"
           done
-      - name: Measure an incremental build (temporary, for the timing report)
-        if: ${{ env.RUN == 'true' }}
-        run: |
-          echo "// timing" >> internal/ws/conn.go
-          start=$(date +%s%N)
-          GOOS=linux GOARCH=amd64 make build-backend BIN="$RUNNER_TEMP/timing" >/dev/null
-          echo "incremental build after a change to internal/ws: $(( ($(date +%s%N) - start) / 1000000 )) ms"
-          git checkout -- internal/ws/conn.go
       # The build context "build" replaces the Dockerfile's build stage with the binary built above.
       - name: Build the images
         if: ${{ env.RUN == 'true' }}

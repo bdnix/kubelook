@@ -14,15 +14,24 @@ pull request / merge queue / main
 ├── test-ui-browser
 ├── lint-chart
 ├── review-dependencies (pull requests and merge queue)
-└── build-image ─┬── test-e2e
-                 └── test-e2e-postgres
+├── build-image
+├── test-e2e            (starts its environment at once, then waits for the image of build-image)
+└── test-e2e-postgres   (the same)
                                                         │
 main only, after every check above passed:              ▼
 release ──► publish-image ──► publish-chart
 ```
 
-- **Every job runs on every pull request, in parallel.** The longest path is `build-image` and then `test-e2e`; every other job
-  finishes before it, so running all of them costs no wall time.
+- **Each job runs only for the changes it tests.** Every job starts at once and keeps its name (each is a required check). Its
+  first step lists the paths it tests (`dorny/paths-filter`, from the pull request's list of changed files); when a pull request
+  changes none of them, the job's other steps are skipped and it passes in seconds. Pushes to `main`, the merge queue, the release
+  pull request (a branch named `release-please--…`) and changes to the pipeline itself (`ci.yml`, `.github/actions`, the
+  `Makefile`) run every job. GitHub's workflow-level `paths:` filter is not used: a workflow it skips leaves its required checks
+  pending, which blocks the merge.
+- **The integration jobs do not wait for the build to start.** `test-e2e` and `test-e2e-postgres` start the cluster, Vault and
+  the sign-in stand-in at once (`make it-env`), wait for the image artifact of `build-image` (failing at once if that job ends
+  without one), then start Kubelook (`hack/it-kubelook.sh install`) and test it. `build-image` hands the image over before it
+  scans it; a failed scan still fails the build.
 - **Build once, without compiling in Docker.** `build-image` compiles the binary on the runner (Go cross-compiles it with CGO off,
   using the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the
   image build only copies the binary in. Pull requests build amd64, which the later jobs test; `main` also builds arm64 for the
