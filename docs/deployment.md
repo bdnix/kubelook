@@ -118,7 +118,6 @@ firewall or a NetworkPolicy. It must reach:
 - Vault (`vault.address`),
 - the database (PostgreSQL),
 - Google and GitHub (`accounts.google.com`, `github.com`, `api.github.com`, or your GitHub Enterprise Server),
-- the OIDC issuers named in uploaded kubeconfigs,
 - the Helm chart repositories and OCI registries your users add or you list in `helm.repositories`,
 - the OpenTelemetry endpoint (`telemetry.otlpEndpoint`) and the per-cluster Prometheus addresses, when configured,
 - and DNS.

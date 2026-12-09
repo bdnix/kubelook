@@ -4,7 +4,6 @@
 package kubeconfig
 
 import (
-	"encoding/base64"
 	"fmt"
 	"sort"
 	"strings"
@@ -21,8 +20,6 @@ const (
 	MaxBytes = 1 << 20
 	// MaxLabelLength is the longest accepted label.
 	MaxLabelLength = 63
-
-	oidcProvider = "oidc"
 )
 
 // AuthKind says how a context's user authenticates.
@@ -32,7 +29,6 @@ type AuthKind string
 const (
 	Certificate AuthKind = "certificate"
 	Token       AuthKind = "token"
-	OIDC        AuthKind = "oidc"
 	None        AuthKind = "none"
 )
 
@@ -144,7 +140,7 @@ func checkUser(name string, u *clientcmdapi.AuthInfo) (AuthKind, error) {
 		return "", &UnsupportedError{Kind: "user", Entry: name, Reason: "username/password authentication is not supported"}
 	}
 	if u.AuthProvider != nil {
-		return checkOIDC(name, u.AuthProvider)
+		return "", &UnsupportedError{Kind: "user", Entry: name, Reason: "auth-provider credentials are not supported: use a client certificate or a token"}
 	}
 	switch {
 	case u.Token != "":
@@ -155,22 +151,8 @@ func checkUser(name string, u *clientcmdapi.AuthInfo) (AuthKind, error) {
 	return None, nil
 }
 
-func checkOIDC(name string, p *clientcmdapi.AuthProviderConfig) (AuthKind, error) {
-	if p.Name != oidcProvider {
-		return "", &UnsupportedError{Kind: "user", Entry: name, Reason: fmt.Sprintf("auth-provider %q is not supported (only oidc)", p.Name)}
-	}
-	if p.Config["idp-certificate-authority"] != "" {
-		return "", pathError("user", name, "idp-certificate-authority")
-	}
-	if p.Config["idp-issuer-url"] == "" || p.Config["client-id"] == "" {
-		return "", &UnsupportedError{Kind: "user", Entry: name, Reason: "the oidc auth-provider needs idp-issuer-url and client-id"}
-	}
-	return OIDC, nil
-}
-
 // RESTConfig builds a client configuration for one context from the in-memory data only. It
-// never reads files or the environment. For OIDC users the current id-token is used as the bearer
-// token; refreshing it is Kubelook's own job (not client-go's auth-provider plugin).
+// never reads files or the environment.
 func (f *File) RESTConfig(context string) (*rest.Config, error) {
 	if _, ok := f.raw.Contexts[context]; !ok {
 		return nil, fmt.Errorf("context %q: %w", context, apperr.ErrNotFound)
@@ -179,13 +161,6 @@ func (f *File) RESTConfig(context string) (*rest.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("building client config for context %q: %w", context, err)
 	}
-	if p := cfg.AuthProvider; p != nil {
-		cfg.AuthProvider = nil
-		if cfg.BearerToken == "" {
-			cfg.BearerToken = p.Config["id-token"]
-		}
-	}
-	cfg.ExecProvider = nil
 	return cfg, nil
 }
 
@@ -196,59 +171,4 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-// OIDCSettings are the parameters of a context's oidc auth-provider.
-type OIDCSettings struct {
-	IssuerURL, ClientID, ClientSecret string
-	RefreshToken, IDToken             string
-	IDPCAData                         []byte // PEM; empty → system roots
-}
-
-// OIDC returns the oidc settings of the context's user; ok is false for any other kind of user.
-func (f *File) OIDC(context string) (s OIDCSettings, ok bool) {
-	ai := f.authInfo(context)
-	if ai == nil || ai.AuthProvider == nil || ai.AuthProvider.Name != oidcProvider {
-		return OIDCSettings{}, false
-	}
-	c := ai.AuthProvider.Config
-	s = OIDCSettings{
-		IssuerURL: c["idp-issuer-url"], ClientID: c["client-id"], ClientSecret: c["client-secret"],
-		RefreshToken: c["refresh-token"], IDToken: c["id-token"],
-	}
-	if data := c["idp-certificate-authority-data"]; data != "" {
-		if pem, err := base64.StdEncoding.DecodeString(data); err == nil {
-			s.IDPCAData = pem
-		}
-	}
-	return s, true
-}
-
-// SetOIDCTokens stores new tokens for the context's user (an empty refreshToken keeps the old one)
-// and returns the serialized kubeconfig.
-func (f *File) SetOIDCTokens(context, idToken, refreshToken string) ([]byte, error) {
-	ai := f.authInfo(context)
-	if ai == nil || ai.AuthProvider == nil {
-		return nil, fmt.Errorf("context %q has no oidc user: %w", context, apperr.ErrNotFound)
-	}
-	if ai.AuthProvider.Config == nil {
-		ai.AuthProvider.Config = map[string]string{}
-	}
-	ai.AuthProvider.Config["id-token"] = idToken
-	if refreshToken != "" {
-		ai.AuthProvider.Config["refresh-token"] = refreshToken
-	}
-	out, err := clientcmd.Write(*f.raw)
-	if err != nil {
-		return nil, fmt.Errorf("serializing kubeconfig: %w", err)
-	}
-	return out, nil
-}
-
-func (f *File) authInfo(context string) *clientcmdapi.AuthInfo {
-	cx, ok := f.raw.Contexts[context]
-	if !ok {
-		return nil
-	}
-	return f.raw.AuthInfos[cx.AuthInfo]
 }
