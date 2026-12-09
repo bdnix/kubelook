@@ -12,8 +12,6 @@ FILE ?=
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/bdnix/kubelook/internal/version.Version=$(VERSION) -X github.com/bdnix/kubelook/internal/version.Commit=$(COMMIT)
-IT_DATABASE ?= sqlite
-export IT_DATABASE
 COVER_TOOL := github.com/vladopajic/go-test-coverage/v2@v2.23.0
 
 .PHONY: docs-check chart-test it-tools it-env it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
@@ -85,9 +83,9 @@ image:
 verify: lint coverage build
 	@echo "VERIFY OK"
 
-# Integration environment: two kind clusters under test, a host cluster running Kubelook from its Helm chart, Vault,
-# PostgreSQL and an identity stand-in. Needs Docker and a cgroup v2 host. KUBELOOK_IMAGE_ARCHIVE names an image
-# archive to test instead of building kubelook:dev.
+# Integration environment: one kind cluster, Vault, a database server, an identity stand-in and Kubelook as two replicas
+# (hack/it-up.sh). Needs Docker and a cgroup v2 host. KUBELOOK_IMAGE_ARCHIVE names an image archive to test instead of
+# building kubelook:dev.
 it-up: it-tools
 	hack/it-up.sh
 
@@ -98,15 +96,11 @@ it-env: it-tools
 it-down:
 	hack/it-down.sh
 
-# With IT_DATABASE=postgres (the value `make it-up` was started with) it runs only the tests of what two replicas share
-# on PostgreSQL (build tag itpostgres); everything else runs on SQLite, and the store's queries are tested on PostgreSQL
-# by the unit tests (KUBELOOK_TEST_POSTGRES_URL, docs/development.md).
+# The store's and the audit log's tests against the environment's database server, then the integration suite.
 it:
-ifeq ($(IT_DATABASE),postgres)
-	go test -tags "integration itpostgres" -run '^TestPostgres_' -count=1 -p 1 -timeout 15m -v ./test/integration
-else
+	KUBELOOK_TEST_DATABASE_URL="postgres://postgres:postgres@127.0.0.1:15432/postgres?sslmode=disable" \
+	  go test -count=1 ./internal/store/... ./internal/audit/...
 	go test -tags integration -count=1 -p 1 -timeout 15m -v ./test/integration/...
-endif
 	@echo "INTEGRATION OK"
 
 e2e:

@@ -120,8 +120,7 @@ func TryDocker(args ...string) {
 // ClusterPath is the percent-encoded cluster ID for a URL path ("k:a/b" contains a slash).
 func ClusterPath(id string) string { return url.PathEscape(id) }
 
-// Replica1URL and Replica2URL (the second exists only with IT_DATABASE=postgres) reach one replica each
-// (hack/it-kubelook.sh). Both are configured with the public URL of BaseURL, as replicas behind one name are in production.
+// Replica1URL and Replica2URL reach one replica each (hack/it-kubelook.sh). Both are configured with the public URL of BaseURL, as replicas behind one name are in production.
 const (
 	Replica1URL = "http://localhost:18081"
 	Replica2URL = "http://localhost:18082"
@@ -139,12 +138,6 @@ func AppKey() string {
 		}
 	}
 	panic("KUBELOOK_ENCRYPTION_KEY not in .it/app.env")
-}
-
-// PG runs hack/it-pg.sh (see there for the subcommands) and returns its output.
-func PG(t testing.TB, args ...string) string {
-	t.Helper()
-	return run(t, filepath.Join(Root(), "hack", "it-pg.sh"), args...)
 }
 
 // Kubelook runs hack/it-kubelook.sh (see there for the subcommands: expose, kill, stop, rekey, install, uninstall).

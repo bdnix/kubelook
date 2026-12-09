@@ -1,5 +1,6 @@
 server: { publicURL: "http://localhost:18080" }
-database: { driver: sqlite, sqlitePath: /data/kubelook.db }
+# Migrated once by hack/it-kubelook.sh before the replicas start, so two replicas never migrate at the same time.
+database: { migrateOnStart: false }
 auth:
   restrictSignIn: true
   google: { clientId: kubelook-it, allowedDomains: [corp.example], issuerURL: "http://kubelook-it-fakeidp:8300/oidc" }

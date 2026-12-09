@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Kubelook in the integration environment: the image under test (kubelook:dev) runs as containers on the kind network,
-# next to Vault, the identity stand-in and, with IT_DATABASE=postgres, PostgreSQL. Replica 1 answers on
-# http://localhost:18080 (the public URL) and :18081; on PostgreSQL a second replica answers on :18082.
-# IT_DATABASE (hack/it-lib.sh) chooses: sqlite (default) is one replica on SQLite; postgres is two replicas on PostgreSQL.
+# Kubelook in the integration environment: the image under test (kubelook:dev) runs as two replicas on the kind network,
+# sharing one database (the container kubelook-it-db) and one encryption key, next to Vault and the identity stand-in.
+# Replica 1 answers on http://localhost:18080 (the public URL) and :18081, replica 2 on :18082.
 #
-#   it-kubelook.sh install          (re)create the replicas (on PostgreSQL: migrate and apply the roles first) and wait for them
-#   it-kubelook.sh expose           start every stopped replica and wait until all answer
+#   it-kubelook.sh install          migrate the database, then (re)create both replicas and wait for them
+#   it-kubelook.sh expose           start every stopped replica and wait until both answer
 #   it-kubelook.sh kill <1|2>       kill that replica at once, without a graceful shutdown
 #   it-kubelook.sh stop <1|2>       stop that replica with a graceful shutdown
 #   it-kubelook.sh rekey [key]      recreate the replicas with another encryption key (default: the one of .it/app.env)
@@ -13,41 +12,27 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 source "$ROOT/hack/it-lib.sh"
-DATABASE="$(it_database)"
-if [ "$DATABASE" = postgres ]; then REPLICAS=2; else REPLICAS=1; fi
 mkdir -p "$ROOT/.it"
 
 [ -f "$ROOT/.it/app.env" ] || { echo "KUBELOOK_ENCRYPTION_KEY=$(head -c 32 /dev/urandom | base64)" > "$ROOT/.it/app.env"; chmod 600 "$ROOT/.it/app.env"; }
 # shellcheck disable=SC1091
 source "$ROOT/.it/app.env"
+DATABASE_URL="postgres://postgres:postgres@kubelook-it-db:5432/kubelook"
 
 # step <text>: a timestamped line, so a slow step shows in the output the tests log.
 step() { echo "$(date -u +%T) $*"; }
 
-# run_replica <n> <key>: a fresh container of replica n.
-run_replica() {
-  local n="$1" key="$2"
-  local args=(-p "127.0.0.1:1808$n:8080")
-  if [ "$n" = 1 ]; then args+=(-p "127.0.0.1:18080:8080"); fi
-  if [ "$DATABASE" = postgres ]; then
-    args+=(-e "KUBELOOK_DATABASE_URL=postgres://kubelook_app:app@kubelook-it-postgres:5432/kubelook")
-  else
-    args+=(--tmpfs /data:mode=1777)
-  fi
-  remove_container "kubelook-it-$n"
-  docker run -d --name "kubelook-it-$n" --network kind --read-only --tmpfs /tmp "${args[@]}" \
-    -v "$ROOT/test/integration/config/$DATABASE.yaml:/etc/kubelook/config.yaml:ro" \
-    -e "KUBELOOK_ENCRYPTION_KEY=$key" -e KUBELOOK_GOOGLE_CLIENT_SECRET=it-secret -e KUBELOOK_GITHUB_CLIENT_SECRET=it-secret \
-    kubelook:dev serve >/dev/null
-}
-
-expose() {
-  local n
-  for n in $(seq 1 "$REPLICAS"); do
-    container_running "kubelook-it-$n" || docker start "kubelook-it-$n" >/dev/null
-  done
-  for n in $(seq 0 "$REPLICAS"); do wait_http "http://127.0.0.1:1808$n/readyz" 90; done
-  step "$REPLICAS replica(s) answer"
+# kubelook <key> <docker run options...> -- <command>: a Kubelook container with the environment's configuration.
+kubelook() {
+  local key="$1"; shift
+  local opts=()
+  while [ "$1" != -- ]; do opts+=("$1"); shift; done
+  shift
+  docker run --network kind --read-only --tmpfs /tmp "${opts[@]}" \
+    -v "$ROOT/test/integration/config/config.yaml:/etc/kubelook/config.yaml:ro" \
+    -e "KUBELOOK_ENCRYPTION_KEY=$key" -e "KUBELOOK_DATABASE_URL=$DATABASE_URL" \
+    -e KUBELOOK_GOOGLE_CLIENT_SECRET=it-secret -e KUBELOOK_GITHUB_CLIENT_SECRET=it-secret \
+    kubelook:dev "$@"
 }
 
 # image: kubelook:dev from KUBELOOK_IMAGE_ARCHIVE (CI passes the archive its build job made), or built when missing.
@@ -59,15 +44,24 @@ image() {
   fi
 }
 
+expose() {
+  local n
+  for n in 1 2; do container_running "kubelook-it-$n" || docker start "kubelook-it-$n" >/dev/null; done
+  for n in 0 1 2; do wait_http "http://127.0.0.1:1808$n/readyz" 90; done
+  step "both replicas answer"
+}
+
 install() {
   local key="${1:-$KUBELOOK_ENCRYPTION_KEY}" n
   image
-  if [ "$DATABASE" = postgres ]; then
-    step "migrate, then the roles"
-    "$ROOT/hack/it-pg.sh" oneoff migrate "KUBELOOK_MIGRATE_DATABASE_URL=postgres://postgres:postgres@kubelook-it-postgres:5432/kubelook" >/dev/null
-    "$ROOT/hack/it-pg.sh" roles 1
-  fi
-  for n in $(seq 1 "$REPLICAS"); do run_replica "$n" "$key"; done
+  step "migrate"
+  kubelook "$key" --rm -- migrate >/dev/null
+  for n in 1 2; do
+    remove_container "kubelook-it-$n"
+    local ports=(-p "127.0.0.1:1808$n:8080")
+    if [ "$n" = 1 ]; then ports+=(-p "127.0.0.1:18080:8080"); fi
+    kubelook "$key" -d --name "kubelook-it-$n" "${ports[@]}" -- serve >/dev/null
+  done
   expose
 }
 

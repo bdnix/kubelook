@@ -2,17 +2,15 @@
 # Creates the integration environment idempotently:
 #   - one kind cluster, alpha (Kubernetes 1.37): the cluster Kubelook manages in the tests. Vault mounts it twice, as
 #     kubernetes/alpha and kubernetes/beta, so the tests see two clusters with different roles (hack/vault-setup.sh);
-#   - Vault, PostgreSQL (only with IT_DATABASE=postgres) and the identity stand-in (which also serves the test chart
-#     repository) as containers;
-#   - Kubelook as containers next to them: one replica on SQLite, or with IT_DATABASE=postgres two replicas on PostgreSQL
-#     (hack/it-kubelook.sh).
+#   - Vault, a database server (PostgreSQL) and the identity stand-in (which also serves the test chart repository) as
+#     containers;
+#   - Kubelook as two replicas next to them, sharing that database (hack/it-kubelook.sh).
 # The image under test is the archive in KUBELOOK_IMAGE_ARCHIVE (CI passes the one its build job made), or else the
 # local kubelook:dev, built when missing (hack/it-kubelook.sh). With IT_ENV_ONLY=1 (make it-env) it stops before
 # Kubelook, so CI can start the environment while the image is still being built.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 source "$ROOT/hack/it-lib.sh"
-DATABASE="$(it_database)"
 mkdir -p "$ROOT/.it"
 
 # Asked of the Docker daemon, whose host runs the kind nodes (on macOS and Windows that is a VM, not this machine).
@@ -34,10 +32,8 @@ docker network inspect kind >/dev/null 2>&1 || { cat "$ROOT/.it/kind-alpha.log" 
 container_running kubelook-it-vault || { remove_container kubelook-it-vault; docker run -d --name kubelook-it-vault --network kind --cap-add IPC_LOCK \
   -p 127.0.0.1:18200:8200 -e VAULT_DEV_ROOT_TOKEN_ID=root -e VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200 \
   hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6 >/dev/null; }
-if [ "$DATABASE" = postgres ]; then
-  container_running kubelook-it-postgres || { remove_container kubelook-it-postgres; docker run -d --name kubelook-it-postgres --network kind \
-    -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=kubelook postgres:18.7-trixie >/dev/null; }
-fi
+container_running kubelook-it-db || { remove_container kubelook-it-db; docker run -d --name kubelook-it-db --network kind \
+  -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=kubelook postgres:18.7-trixie >/dev/null; }
 "$ROOT/hack/it-chartrepo.sh"
 # The stand-in is compiled here, with this machine's Go cache, for the Docker host's architecture; its Dockerfile only
 # copies the binary in (the build context "build" replaces the Dockerfile's build stage).
@@ -49,7 +45,7 @@ remove_container kubelook-it-fakeidp   # always recreated: the charts mount and 
 docker run -d --name kubelook-it-fakeidp --network kind -v "$ROOT/.it/charts:/charts:ro" \
   -p 127.0.0.1:8300:8300 kubelook-fakeidp:dev >/dev/null
 wait_http http://127.0.0.1:18200/v1/sys/health 60
-if [ "$DATABASE" = postgres ]; then wait_pg kubelook-it-postgres 60; fi
+wait_pg kubelook-it-db 60
 wait_http http://127.0.0.1:8300/healthz 30
 
 if [ -n "${cluster:-}" ] && ! wait "$cluster"; then cat "$ROOT/.it/kind-alpha.log" >&2; exit 1; fi

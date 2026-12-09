@@ -68,15 +68,6 @@ jobs:
     name: Lint & test Go code
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    # The store's and the audit log's tests run a second time on PostgreSQL (KUBELOOK_TEST_POSTGRES_URL).
-    services:
-      postgres:
-        image: postgres:18.7-trixie
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["127.0.0.1:5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
       # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
@@ -121,12 +112,6 @@ jobs:
       - name: Unit tests with coverage (>= 90%)
         if: ${{ env.RUN == 'true' }}
         run: make coverage-backend 2>&1 | tee go-coverage.txt
-      # The same flags as the coverage run, so the packages compiled there are reused.
-      - name: Store and audit tests on PostgreSQL
-        if: ${{ env.RUN == 'true' }}
-        run: go test -race -count=1 -shuffle=on -covermode=atomic -coverprofile=postgres-coverage.out ./internal/store/... ./internal/audit/...
-        env:
-          KUBELOOK_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
       - name: Vulnerability check (govulncheck)
         if: ${{ env.RUN == 'true' }}
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
@@ -329,7 +314,6 @@ jobs:
               - 'hack/vault-setup.sh'
               - 'hack/install-it-tools.sh'
               - 'deploy/helm/**'
-              - 'deploy/postgres/**'
       - name: Decide whether this job runs
         env:
           UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
@@ -400,9 +384,9 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
-  # Kubelook as a user meets it: the image runs as a container next to real Vault, the identity stand-in and one kind
-  # cluster (hack/it-up.sh), on SQLite. The browser suite, then the Go suite (its last test installs the Helm chart into
-  # the cluster).
+  # Kubelook as a user meets it: the image runs as two replicas sharing a database server, next to real Vault, the
+  # identity stand-in and one kind cluster (hack/it-up.sh). The browser suite, then the store's tests against that database
+  # and the Go integration suite (its last test installs the Helm chart into the cluster).
   test-e2e:
     name: Integration & e2e tests
     runs-on: ubuntu-24.04
@@ -499,110 +483,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # What two replicas share, on PostgreSQL: sessions and opened clusters, a replica that stops or dies, a job of a killed
-  # replica, the database roles and the key change (the Go tests with the build tag itpostgres). The store's queries on
-  # PostgreSQL are tested by test-go.
-  test-e2e-postgres:
-    name: Integration tests on PostgreSQL
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: read   # the paths filter
-      actions: read         # waiting for the image of build-image
-    env:
-      IT_DATABASE: postgres
-    steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
-              - 'internal/store/**'
-              - 'internal/session/**'
-              - 'internal/auth/**'
-              - 'internal/cluster/**'
-              - 'internal/crypto/**'
-              - 'internal/watch/**'
-              - 'internal/ws/**'
-              - 'internal/jobs/**'
-              - 'internal/audit/**'
-              - 'internal/config/**'
-              - 'internal/app/**'
-              - 'go.mod'
-              - 'go.sum'
-              - 'Dockerfile'
-              - 'deploy/postgres/**'
-              - 'test/integration/postgres_test.go'
-              - 'test/integration/it/**'
-              - 'test/integration/config/**'
-              - 'test/integration/kind/**'
-              - 'test/integration/testdata/**'
-              - 'test/integration/fakeidp/**'
-              - 'hack/it-*.sh'
-              - 'hack/vault-setup.sh'
-              - 'hack/install-it-tools.sh'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
-        with:
-          go-cache: test-e2e
-          tools: "true"
-      - name: Start the environment
-        if: ${{ env.RUN == 'true' }}
-        run: make it-env
-      # The image comes from build-image, which runs at the same time; this job starts the environment meanwhile.
-      - name: Wait for the image
-        if: ${{ env.RUN == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          for _ in $(seq 1 180); do
-            gh api "$api/artifacts" --jq '.artifacts[].name' | grep -qx images && exit 0
-            build="$(gh api "$api/jobs?per_page=100" --jq '.jobs[] | select(.name == "Build & scan image") | .conclusion')"
-            if [ -n "$build" ]; then echo "build-image ended ($build) without an image" >&2; exit 1; fi
-            sleep 5
-          done
-          echo "no image after 15 minutes" >&2; exit 1
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: images
-          path: ${{ runner.temp }}
-      - name: Start Kubelook
-        if: ${{ env.RUN == 'true' }}
-        run: hack/it-kubelook.sh install
-        env:
-          KUBELOOK_IMAGE_ARCHIVE: ${{ runner.temp }}/kubelook-amd64.tar
-      - name: Two-replica tests
-        if: ${{ env.RUN == 'true' }}
-        run: make it
-      - name: Collect logs
-        if: ${{ failure() && env.RUN == 'true' }}
-        run: hack/it-logs.sh it-logs
-      - name: Upload logs
-        if: ${{ failure() && env.RUN == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: integration-logs-postgres
-          path: it-logs
-          if-no-files-found: ignore
-          retention-days: 7
-
   # Pull requests and the merge queue (the action compares the merge group's base and head there). Not on pushes to
   # main: there is nothing to compare, and the change was reviewed on its way in.
   review-dependencies:
@@ -628,7 +508,7 @@ jobs:
   release:
     name: Prepare release
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [lint-actions, test-go, test-ui, test-ui-browser, lint-chart, build-image, test-e2e, test-e2e-postgres]
+    needs: [lint-actions, test-go, test-ui, test-ui-browser, lint-chart, build-image, test-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production   # restricted to the main branch in the repository settings (docs/ci.md)

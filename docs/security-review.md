@@ -17,7 +17,7 @@ without a test says so.
 | Tunnels into the cluster network | Not offered: the product has no port-forward or TCP tunnel feature | No test; the absence of a feature cannot be tested. A search for port-forward in `internal/` finds none |
 | Cross-site request forgery | `SameSite` cookie, a CSRF token on every request that is not `GET`, `HEAD` or `OPTIONS`, and an `Origin` check on WebSocket upgrades (`internal/session/middleware.go`, `internal/ws/mux.go`) | `TestWS_UpgradeNeedsASessionAndAllowedOrigin`; integration `TestSignIn_MutatingCallsNeedTheCSRFToken` |
 | Secret exposure in the UI | The server masks Secret values in every response and sends them only through the audited reveal (`internal/redact`) | `TestApply_Property_NoOriginalValueSurvives`; integration `TestRedaction_SecretsAreMaskedEverywhereButTheAuditedReveal` |
-| Audit tampering | The audit table accepts only inserts from the console's PostgreSQL role; a cleanup role deletes only old rows; every record is also on standard output | Integration `TestPostgres_AuditRecords_CannotBeReadChangedOrDeletedByTheApplicationRole`, `TestPostgres_AuditCleanup_RoleDeletesOnlyRecordsOlderThanTheRetentionPeriod`. SQLite cannot provide this |
+| Audit tampering | Every record is also written to standard output as a JSON line, which a log pipeline keeps outside the console's reach. Database-level protection (an insert-only audit table for the server's credentials) is the operator's choice, described in docs/database.md | `TestAudit_EveryMutationHasARequestedAndAnOutcomeRecordWithTheAccountAndTheVaultIdentity` (records reach the log); the database example in docs/database.md was checked on PostgreSQL 18 |
 
 ## The content security policy
 

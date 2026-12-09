@@ -14,7 +14,8 @@ documents a `docker run` alternative that is not a supported deployment.
   - GitHub: `<publicURL>/auth/github/callback`
 
   For GitHub, an organisation that restricts third-party applications must approve the application before its members can sign in.
-- **A database**: SQLite on a volume (one replica) or PostgreSQL (several replicas; see [postgres.md](postgres.md)).
+- **A database**: by default a file on the chart's volume (one replica), or a database server such as PostgreSQL (several
+  replicas). See [database.md](database.md).
 - **HTTPS** in front of the console. `server.publicURL` must be an `https://` address in production: the session cookie gets the `Secure`
   attribute only then.
 
@@ -36,7 +37,7 @@ kubectl -n kubelook create secret generic kubelook-oauth \
 Keep a copy of the encryption key where you keep your other deployment secrets. Replacing it signs every user out
 ([operations.md](operations.md)).
 
-## Install with SQLite (one replica)
+## Install
 
 ```yaml
 # values.yaml
@@ -58,32 +59,33 @@ vault:
 helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version <version> -n kubelook -f values.yaml
 ```
 
-The chart runs one replica with the strategy `Recreate` and a PersistentVolumeClaim (`persistence.size`, `persistence.storageClass`)
-for the SQLite file. Releases of the chart are listed in the GitHub releases of the repository; see [releasing.md](releasing.md) for how
-to verify an image and a chart.
+By default the database is a file on the chart's volume (`persistence.size`, `persistence.storageClass`): one replica, with the
+strategy `Recreate`. Releases of the chart are listed in the GitHub releases of the repository; see [releasing.md](releasing.md) for
+how to verify an image and a chart.
 
-## Install with PostgreSQL (several replicas)
+## Use a database server (several replicas)
 
-Prepare the database and its three Secrets first ([postgres.md](postgres.md)), then:
+Create a Secret with the database's URL (key `url`), then add:
 
 ```yaml
 replicaCount: 2
 database:
-  driver: postgres
-  existingSecret: kubelook-db            # key url: the application role
-  migrationSecret: kubelook-db-migrate   # key url: the role that changes the schema
-  rolesSecret: kubelook-db-roles         # keys appPassword, cleanupPassword (optional, see postgres.md)
+  existingSecret: kubelook-db              # key url: postgres://user:password@host:5432/kubelook
+  migrationSecret: kubelook-db-migrate     # optional, key url: credentials allowed to change the schema
+persistence:
+  enabled: false
 audit:
   retentionDays: 90
   cleanup:
-    credentialsSecret: kubelook-db-cleanup   # key url: the cleanup role
+    credentialsSecret: kubelook-db-cleanup # optional, key url: credentials allowed to delete audit records
 service:
   sessionAffinity: ClientIP
 ```
 
-On every install and upgrade a hook Job runs `kubelook migrate` (and, when `database.rolesSecret` is set, applies
-`deploy/postgres/roles.sql`) before the new pods start. A CronJob runs `kubelook audit-cleanup` on `audit.cleanup.schedule` when
-`audit.retentionDays` is above 0. A PodDisruptionBudget keeps one replica available.
+With `database.migrationSecret` a hook Job runs `kubelook migrate` before every install and upgrade; without it each replica
+migrates when it starts. A CronJob runs `kubelook audit-cleanup` on `audit.cleanup.schedule` when `audit.retentionDays` is above 0.
+A PodDisruptionBudget keeps one replica available. Kubelook creates no database roles; [database.md](database.md) describes how to
+give each task least-privilege credentials, if you want to.
 
 ## Ingress, WebSockets and idle timeouts
 

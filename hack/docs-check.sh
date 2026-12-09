@@ -8,7 +8,7 @@ fails=0
 fail() { echo "DOCS FAIL: $*" >&2; fails=$((fails + 1)); }
 
 # Required documents.
-for f in docs/deployment.md docs/configuration.md docs/vault-policy.md docs/postgres.md docs/docker-run.md docs/operations.md \
+for f in docs/deployment.md docs/configuration.md docs/vault-policy.md docs/database.md docs/docker-run.md docs/operations.md \
          docs/security-review.md docs/releasing.md docs/ci.md docs/spike-findings.md README.md; do
   [ -f "$f" ] || fail "missing $f"
 done
