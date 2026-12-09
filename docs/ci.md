@@ -8,23 +8,21 @@ release and publishing jobs have write permissions.
 
 ```
 pull request / merge queue / main
-changes ─┬── lint-actions          (workflows changed)
-         ├── test-go               (Go changed)
-         ├── test-ui               (web changed)
-         ├── test-ui-browser       (web changed)
-         ├── lint-chart            (chart changed)
-         └── build-image ─┬── test-e2e            (Kubelook changed)
-                          └── test-e2e-postgres   (what two replicas share changed)
-review-dependencies (pull requests and merge queue)
+├── lint-actions
+├── test-go
+├── test-ui
+├── test-ui-browser
+├── lint-chart
+├── review-dependencies (pull requests and merge queue)
+└── build-image ─┬── test-e2e
+                 └── test-e2e-postgres
                                                         │
 main only, after every check above passed:              ▼
 release ──► publish-image ──► publish-chart
 ```
 
-- **Only what a change can affect runs.** `changes` (`hack/ci-changes.sh`, tested by `make lint`) reads the changed files of the
-  pull request or merge group and decides which jobs run; a skipped job counts as passing. A change to the pipeline itself
-  (`ci.yml`, `.github/actions`, the `Makefile`) runs everything, and so do pushes to `main` and the release pull request (a branch
-  named `release-please--…`). A change to the docs runs nothing but `changes` and `review-dependencies`.
+- **Every job runs on every pull request, in parallel.** The longest path is `build-image` and then `test-e2e`; every other job
+  finishes before it, so running all of them costs no wall time.
 - **Build once, without compiling in Docker.** `build-image` compiles the binary on the runner (Go cross-compiles it with CGO off,
   using the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the
   image build only copies the binary in. Pull requests build amd64, which the later jobs test; `main` also builds arm64 for the
@@ -48,7 +46,6 @@ release ──► publish-image ──► publish-chart
 
 | Job ID | Name in the checks list | Proves |
 | --- | --- | --- |
-| `changes` | Detect changes | Which jobs this change needs (`hack/ci-changes.sh`); required, so a failure never skips the rest silently |
 | `lint-actions` | Lint GitHub Actions workflows | actionlint finds no error in the workflows; zizmor finds no security problem (template injection, excessive permissions, unpinned actions) |
 | `test-go` | Lint & test Go code | `golangci-lint` is clean; Go unit tests pass with `-race` and shuffled order; total statement coverage meets the Go threshold; the store and audit tests also pass on PostgreSQL; `govulncheck` finds no reachable vulnerability |
 | `test-ui` | Lint & test UI code | ESLint, Prettier and the TypeScript checks pass; web unit tests pass; coverage meets the web thresholds; `npm audit` finds no high or critical production advisory |
@@ -96,7 +93,7 @@ Then write `uses: <owner>/<repo>@<sha> # <tag>`. Dependabot rewrites both the SH
 These cannot be applied from the repository and must be set by an owner:
 
 - Protect `main`; require pull requests, and turn on the merge queue (the workflow runs on `merge_group`).
-- Require these checks: `Detect changes`, `Lint GitHub Actions workflows`, `Lint & test Go code`, `Lint & test UI code`,
+- Require these checks: `Lint GitHub Actions workflows`, `Lint & test Go code`, `Lint & test UI code`,
   `UI tests in Chrome`, `Lint & render Helm chart`, `Build & scan image`, `Integration & e2e tests`, `Integration tests on
   PostgreSQL` and `Review dependency changes`.
 - Keep the secret `GH_PAT` (the token release-please uses) as an environment secret of `production` ([releasing.md](releasing.md)).

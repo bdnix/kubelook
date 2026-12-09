@@ -22,42 +22,10 @@ defaults:
     shell: bash
 
 jobs:
-  # Which jobs this change needs (hack/ci-changes.sh, docs/ci.md). A job whose files did not change is skipped, and a
-  # skipped job counts as passing; this job is itself a required check, so a failure here never skips the rest silently.
-  # Pushes to main and the release pull request run everything.
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      workflows: ${{ steps.changes.outputs.workflows }}
-      go: ${{ steps.changes.outputs.go }}
-      web: ${{ steps.changes.outputs.web }}
-      chart: ${{ steps.changes.outputs.chart }}
-      image: ${{ steps.changes.outputs.image }}
-      postgres: ${{ steps.changes.outputs.postgres }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the changed files of the pull request or merge group
-          persist-credentials: false
-      - id: changes
-        run: |
-          changed=""
-          if [ -n "$BASE_SHA" ]; then changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"; fi
-          printf '%s\n' "$changed" | hack/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
-        env:
-          CI_EVENT: ${{ github.event_name }}
-          CI_HEAD_REF: ${{ github.head_ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-
   # The workflows themselves: actionlint for correctness, zizmor for security (template injection, permissions,
   # unpinned actions and the like).
   lint-actions:
     name: Lint GitHub Actions workflows
-    needs: [changes]
-    if: ${{ needs.changes.outputs.workflows == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -77,8 +45,6 @@ jobs:
 
   test-go:
     name: Lint & test Go code
-    needs: [changes]
-    if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     # The store's and the audit log's tests run a second time on PostgreSQL (KUBELOOK_TEST_POSTGRES_URL).
@@ -127,8 +93,6 @@ jobs:
 
   test-ui:
     name: Lint & test UI code
-    needs: [changes]
-    if: ${{ needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -166,8 +130,6 @@ jobs:
   # The full-stack browser tests (real backend, Vault, clusters) are Step 7.10.
   test-ui-browser:
     name: UI tests in Chrome
-    needs: [changes]
-    if: ${{ needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -198,8 +160,6 @@ jobs:
 
   lint-chart:
     name: Lint & render Helm chart
-    needs: [changes]
-    if: ${{ needs.changes.outputs.chart == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -222,8 +182,6 @@ jobs:
   # multi-architecture image it publishes. Both are scanned, and amd64 is smoke-tested, where they were built.
   build-image:
     name: Build & scan image
-    needs: [changes]
-    if: ${{ needs.changes.outputs.image == 'true' || needs.changes.outputs.postgres == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -292,8 +250,7 @@ jobs:
   # the Helm chart into the cluster).
   test-e2e:
     name: Integration & e2e tests
-    needs: [changes, build-image]
-    if: ${{ needs.changes.outputs.image == 'true' }}
+    needs: [build-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -338,8 +295,7 @@ jobs:
   # PostgreSQL are tested by test-go.
   test-e2e-postgres:
     name: Integration tests on PostgreSQL
-    needs: [changes, build-image]
-    if: ${{ needs.changes.outputs.postgres == 'true' }}
+    needs: [build-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

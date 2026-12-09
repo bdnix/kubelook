@@ -16,7 +16,7 @@ IT_DATABASE ?= sqlite
 export IT_DATABASE
 COVER_TOOL := github.com/vladopajic/go-test-coverage/v2@v2.23.0
 
-.PHONY: docs-check ci-changes-test chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
+.PHONY: docs-check chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
 
 # The developer tools: golangci-lint and govulncheck, built from Go source. `make verify` needs nothing else installed.
 tools:
@@ -39,11 +39,7 @@ lint-frontend:
 docs-check:
 	hack/docs-check.sh
 
-# Which changed files run which CI jobs (hack/ci-changes.sh).
-ci-changes-test:
-	hack/ci-changes-test.sh
-
-lint: lint-backend lint-frontend docs-check ci-changes-test
+lint: lint-backend lint-frontend docs-check
 	@echo "LINT OK"
 
 test-backend:
