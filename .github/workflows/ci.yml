@@ -164,92 +164,71 @@ jobs:
       - name: Lint with chart-testing (it calls helm, from bin/)
         run: PATH="$PWD/bin:$PATH" ct lint --config ct.yaml
 
-  # The image is built once per architecture, on a native runner, and every later job uses that build: the
-  # real-system tests load it, and on main the publishing job pushes it. Each architecture is smoke-tested and scanned
-  # where it was built.
+  # The binary is built natively (Go cross-compiles it without CGO) and the Dockerfile's final stage copies it in, so the
+  # image build does no compiling. Pull requests build amd64, which the later jobs test; main also builds arm64 for the
+  # multi-architecture image it publishes. Both are scanned, and amd64 is smoke-tested, where they were built.
   build-image:
-    name: Build & scan image (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    name: Build & scan image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ARCHS: ${{ github.event_name == 'push' && 'amd64 arm64' || 'amd64' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Version of the build
-        id: version
-        run: echo "version=$(cat VERSION)-ci.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # The Go module and build caches and the npm cache are BuildKit cache mounts (Dockerfile). GitHub's cache keeps
-      # image layers but not mount contents, so they are restored into the builder before the build. Only builds of
-      # main take them out again and save them (that takes about two minutes); pull requests restore main's.
-      - name: Restore the build's cache mounts
-        if: ${{ github.event_name != 'push' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/setup
         with:
-          path: cache-mount
-          key: buildkit-mounts-${{ matrix.arch }}-${{ hashFiles('go.sum', 'web/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            buildkit-mounts-${{ matrix.arch }}-${{ hashFiles('go.sum', 'web/package-lock.json') }}-
-            buildkit-mounts-${{ matrix.arch }}-
-      # Cache poisoning: GitHub scopes caches by branch, so this build of main restores only caches that builds of main
-      # saved; a pull request cannot poison what main publishes, and whoever can push to main controls the build anyway.
-      - name: Restore and save the build's cache mounts
-        if: ${{ github.event_name == 'push' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
-        with:
-          path: cache-mount
-          key: buildkit-mounts-${{ matrix.arch }}-${{ hashFiles('go.sum', 'web/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            buildkit-mounts-${{ matrix.arch }}-${{ hashFiles('go.sum', 'web/package-lock.json') }}-
-            buildkit-mounts-${{ matrix.arch }}-
-      - name: Inject the cache mounts into the builder
-        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
-        with:
-          cache-dir: cache-mount
-          dockerfile: Dockerfile
-          skip-extraction: ${{ github.event_name != 'push' }}
-      - name: Build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/${{ matrix.arch }}
-          tags: kubelook:dev
-          outputs: type=docker,dest=${{ runner.temp }}/kubelook-${{ matrix.arch }}.tar
-          build-args: |
-            VERSION=${{ steps.version.outputs.version }}
-            COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=image-${{ matrix.arch }}
-          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
-      - name: Smoke test (runs, as 65532:65532, without a shell)
-        env:
-          ARCHIVE: ${{ runner.temp }}/kubelook-${{ matrix.arch }}.tar
+          go: "true"
+          go-cache: build-image
+          node: "true"
+      - name: Build the web app
+        run: npm ci && cd .. && make build-frontend
+        working-directory: web
+      - name: Build the binaries
         run: |
-          docker load -q -i "$ARCHIVE"
-          docker run --rm kubelook:dev version
-          test "$(docker inspect -f '{{.Config.User}}' kubelook:dev)" = "65532:65532"
-          if docker run --rm --entrypoint /bin/sh kubelook:dev -c true 2>/dev/null; then echo "the image has a shell" >&2; exit 1; fi
-      - name: Scan (Trivy; fails on fixable HIGH or CRITICAL)
+          for arch in $ARCHS; do
+            GOOS=linux GOARCH="$arch" make build-backend BIN="$RUNNER_TEMP/linux-$arch/out" \
+              VERSION="$(cat VERSION)-ci.${GITHUB_SHA::7}" COMMIT="$GITHUB_SHA"
+          done
+      # The build context "build" replaces the Dockerfile's build stage with the binary built above.
+      - name: Build the images
+        run: |
+          for arch in $ARCHS; do
+            docker build -q --platform "linux/$arch" --build-context build="$RUNNER_TEMP/linux-$arch" -t "kubelook:dev-$arch" .
+            docker save -o "$RUNNER_TEMP/kubelook-$arch.tar" "kubelook:dev-$arch"
+          done
+      - name: Smoke test (runs, as 65532:65532, without a shell)
+        run: |
+          docker run --rm kubelook:dev-amd64 version
+          for arch in $ARCHS; do
+            test "$(docker inspect -f '{{.Config.User}}' "kubelook:dev-$arch")" = "65532:65532"
+          done
+          if docker run --rm --entrypoint /bin/sh kubelook:dev-amd64 -c true 2>/dev/null; then echo "the image has a shell" >&2; exit 1; fi
+      - name: Scan amd64 (Trivy; fails on fixable HIGH or CRITICAL)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: kubelook:dev
+          image-ref: kubelook:dev-amd64
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - name: Keep the image for the next jobs
+      - name: Scan arm64 (Trivy; fails on fixable HIGH or CRITICAL)
+        if: ${{ github.event_name == 'push' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: kubelook:dev-arm64
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Keep the images for the next jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: image-${{ matrix.arch }}
-          path: ${{ runner.temp }}/kubelook-${{ matrix.arch }}.tar
+          name: images
+          path: ${{ runner.temp }}/kubelook-*.tar
           if-no-files-found: error
           retention-days: 3
 
@@ -289,7 +268,7 @@ jobs:
           node: "true"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: image-amd64
+          name: images
           path: ${{ runner.temp }}
       - name: Install the end-to-end test runner
         working-directory: test/e2e
@@ -418,9 +397,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: image-*
+          name: images
           path: ${{ runner.temp }}
-          merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -432,8 +410,8 @@ jobs:
         id: arch
         run: |
           for arch in amd64 arm64; do
-            docker load -q -i "$RUNNER_TEMP/kubelook-$arch.tar"
-            docker tag kubelook:dev "$IMAGE:sha-$GITHUB_SHA-$arch"
+            loaded="$(docker load -q -i "$RUNNER_TEMP/kubelook-$arch.tar" | sed -n 's/^Loaded image: //p')"
+            docker tag "$loaded" "$IMAGE:sha-$GITHUB_SHA-$arch"
             docker push -q "$IMAGE:sha-$GITHUB_SHA-$arch"
             echo "$arch=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA-$arch" --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
           done

@@ -22,7 +22,8 @@ fi
 
 # 1. The image under test.
 if [ -n "${KUBELOOK_IMAGE_ARCHIVE:-}" ]; then
-  docker load -q -i "$KUBELOOK_IMAGE_ARCHIVE" >/dev/null
+  loaded="$(docker load -q -i "$KUBELOOK_IMAGE_ARCHIVE" | sed -n 's/^Loaded image: //p')"
+  docker tag "$loaded" kubelook:dev
 elif ! docker image inspect kubelook:dev >/dev/null 2>&1; then
   make -C "$ROOT" image
 fi
