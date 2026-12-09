@@ -278,6 +278,12 @@ func (c *Conn) open(in In) {
 	// opened and the held frames are queued before the opening mark goes, under the lock Send takes, so no frame of the
 	// channel can be queued ahead of them.
 	c.mu.Lock()
+	if c.ended {
+		delete(c.opening, in.Ch)
+		c.mu.Unlock()
+		chn.Close()
+		return
+	}
 	if it, e := encode(in.Ch, TypeOpened, nil); e == nil {
 		c.q.pushForce(it)
 	}
