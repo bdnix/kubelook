@@ -32,4 +32,4 @@ Preconditions:
 ## Gotchas
 
 - Use `busybox:1.37` for test pods: the kind node already has it, so the pod starts without a pull.
-- Always delete the test pod in a `finally`: the kind cluster is shared with the user's demo.
+- Always delete the test pod in a `finally`: the kind cluster outlives the run.

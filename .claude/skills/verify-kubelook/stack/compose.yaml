@@ -1,0 +1,105 @@
+# The verify-kubelook stack: the console built from the working tree, PostgreSQL, Vault (dev mode), a sign-in stand-in
+# for GitHub, and a kind cluster with something to look at. scripts/launch.sh starts it as the Compose project
+# kubelook-verify; never start it by hand and never expose it beyond localhost: the sign-in stand-in lets anyone in, Vault
+# runs in dev mode with the root token "root", and the encryption key below is public.
+#
+# The browser follows the sign-in redirect to the stand-in by the name Kubelook uses for it, kubelook-signin;
+# playwright.config.ts maps that name to 127.0.0.1.
+name: kubelook-verify
+
+networks:
+  default:
+    name: kubelook-verify
+
+volumes:
+  postgres: {}
+
+services:
+  kubelook:
+    build:
+      context: ../../../..
+      dockerfile: Dockerfile
+      args: {VERSION: verify, COMMIT: "${VERIFY_COMMIT:-unknown}"}
+    image: kubelook-verify/kubelook:local
+    command: [serve]
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      KUBELOOK_ENCRYPTION_KEY: "${KUBELOOK_ENCRYPTION_KEY:-H8FofKDtFfSJz8mwWwyEKxg2yTQ3dXOrt1YA5GoZpwA=}"
+      KUBELOOK_DATABASE_URL: "postgres://kubelook:kubelook@postgres:5432/kubelook"
+      KUBELOOK_GITHUB_CLIENT_SECRET: it-secret
+    volumes:
+      - ./kubelook.yaml:/etc/kubelook/config.yaml:ro
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      postgres: {condition: service_healthy}
+      vault: {condition: service_healthy}
+      kubelook-signin: {condition: service_started}
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18.6-trixie
+    environment:
+      POSTGRES_USER: kubelook
+      POSTGRES_PASSWORD: kubelook
+      POSTGRES_DB: kubelook
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, kubelook, -d, kubelook]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  vault:
+    image: hashicorp/vault:2.2.1@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
+    cap_add: [IPC_LOCK]
+    ports: ["127.0.0.1:8200:8200"]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: root
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      VAULT_ADDR: http://127.0.0.1:8200
+    healthcheck:
+      test: [CMD, vault, status]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # The identity stand-in of the integration tests: it plays GitHub (and Google, unused here) and approves every sign-in as the
+  # account the toolbox announced.
+  kubelook-signin:
+    build:
+      context: ../../../..
+      dockerfile: test/integration/fakeidp/Dockerfile
+    image: kubelook-verify/signin:local
+    ports: ["127.0.0.1:8300:8300"]
+    environment:
+      FAKEIDP_EXTERNAL_URL: http://kubelook-signin:8300
+    restart: unless-stopped
+
+  toolbox:
+    build:
+      context: .
+      dockerfile: toolbox.Dockerfile
+    image: kubelook-verify/toolbox:local
+    environment:
+      DEMO_NETWORK: kubelook-verify
+      DEMO_SIGNIN_URL: http://kubelook-signin:8300
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: root
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: [CMD, test, -f, /tmp/ready]
+      interval: 5s
+      timeout: 2s
+      retries: 120
+      start_period: 10m
+    depends_on:
+      vault: {condition: service_healthy}
+      kubelook-signin: {condition: service_started}
+    restart: unless-stopped

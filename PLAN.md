@@ -119,7 +119,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | Stage | Title | Kind | Depends on | Status | Pull request |
 | --- | --- | --- | --- | --- | --- |
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
-| 1 | Finish what is half done, remove leftovers | code | 0 | in progress | [#45](https://github.com/bdnix/kubelook/pull/45) |
+| 1 | Finish what is half done, remove leftovers | code | 0 | in review | [#45](https://github.com/bdnix/kubelook/pull/45) |
 | 2 | UI design in Figma and its specification | **gate** (design + document) | 0 | todo | – |
 | 3 | UI foundation: tokens, base styles, the shell, screenshot tests | code | 2 | todo | – |
 | 4 | Lists and tables | code | 3 | todo | – |
@@ -195,7 +195,7 @@ defect of the stage that owns that screen.
 
 # Stage 1 — Finish what is half done, remove leftovers
 
-**Status:** in progress · **Pull request:** [#45](https://github.com/bdnix/kubelook/pull/45) · **Depends on:** 0
+**Status:** in review · **Pull request:** [#45](https://github.com/bdnix/kubelook/pull/45) · **Depends on:** 0
 
 **Goal.** No feature is half wired, and no production code exists only for tests.
 
@@ -208,7 +208,7 @@ defect of the stage that owns that screen.
 | U1.5 | **Dead code check in CI** (needs D5). `hack/deadcode.sh` runs `deadcode` pinned in `hack/install-tools.sh` against `./cmd/...` and fails on any unreachable function outside `internal/testutil` and interface methods listed in an allowlist with a reason each; a `knip`-style check for `web/src` exports (only if D5 extends to web). Added to `make lint` | dropped (D5 = no) |
 | U1.6 | **PostgreSQL and multi-replica tests off the default pull request path (D9, D10).** The integration environment has two sizes: `IT_DATABASE=sqlite` (default, one replica) and `postgres` (two replicas on PostgreSQL, with the Go tests carrying the build tag `itpostgres`). CI job `test-e2e` (no new job, no rename) runs the SQLite pass on every pull request, and it then runs the PostgreSQL pass as further steps on pushes to `main`, on the release-please pull request, and on a pull request that changes a path that can affect what the replicas share (`hack/ci-select-postgres.sh` decides, as D10 says). Updates `docs/ci.md`, `docs/development.md` and the README | done |
 | U1.7 | **Remove OIDC kubeconfigs (D12).** Red: a kubeconfig with any `auth-provider` is rejected at upload with a clear message, as `exec` plugins are. Green: remove the OIDC refresh (`internal/cluster/oidc.go`), the pending browser copies (`GET /api/v1/credentials/pending`, `POST /api/v1/credentials/pending/ack`) and the web code of U1.1; update `docs/spec.md`, `docs/deployment.md` and `docs/security-review.md`. A saved OIDC kubeconfig is skipped on the server and dropped by the browser at the next restore, so no migration is needed | done |
-| U1.8 | **The verify-kubelook skill carries its own stack.** The local demo is gone (`docker-compose.yaml`, `hack/demo/`), and the project skill `.claude/skills/verify-kubelook` was built on it. Its compose file and toolbox move into the skill, so the skill launches as before | todo |
+| U1.8 | **The verify-kubelook skill carries its own stack.** The local demo is gone (`docker-compose.yaml`, `hack/demo/`), and the project skill `.claude/skills/verify-kubelook` was built on it. Its compose file and toolbox move into the skill, so the skill launches as before | done |
 
 **Acceptance.** `make verify`, `make test-ui`, `make it` green; `hack/deadcode.sh` prints nothing (if D5 = yes); §3.2
 wiring check holds for the pending-credentials endpoints.

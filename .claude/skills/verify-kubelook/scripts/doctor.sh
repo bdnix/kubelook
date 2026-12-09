@@ -6,7 +6,6 @@ bad=0
 check() { if eval "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
 
 check "Docker answers" "docker info"
-check "the user's demo (kubelook-demo) is not running" "[ -z \"\$(project_running kubelook-demo)\" ]"
 check "this run started the instance (.state/started)" "[ -f '$STATE/started' ]"
 for s in kubelook postgres vault kubelook-signin; do
   check "service $s is running" "[ \"\$(compose ps --status running -q $s)\" != '' ]"
