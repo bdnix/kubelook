@@ -267,30 +267,36 @@ func (c *Conn) open(in In) {
 
 	chn, err := f(c.ctx, c, in.Ch, in.D)
 
-	c.mu.Lock()
-	held := c.opening[in.Ch]
-	delete(c.opening, in.Ch)
-	if err == nil {
-		c.channels[in.Ch] = chn
-	}
-	c.mu.Unlock()
 	if err != nil {
+		c.mu.Lock()
+		delete(c.opening, in.Ch)
+		c.mu.Unlock()
 		c.kinds.Delete(in.Ch)
 		c.sendError(in.Ch, err)
 		return
 	}
+	// opened and the held frames are queued before the opening mark goes, under the lock Send takes, so no frame of the
+	// channel can be queued ahead of them.
+	c.mu.Lock()
 	if it, e := encode(in.Ch, TypeOpened, nil); e == nil {
 		c.q.pushForce(it)
 	}
-	for _, it := range held {
+	slow := false
+	for _, it := range c.opening[in.Ch] {
 		push := c.q.push
 		if it.latest {
 			push = c.q.pushLatest
 		}
 		if perr := push(it); errors.Is(perr, ErrSlowConsumer) {
-			c.CloseChannel(in.Ch, "slow_consumer")
-			return
+			slow = true
+			break
 		}
+	}
+	delete(c.opening, in.Ch)
+	c.channels[in.Ch] = chn
+	c.mu.Unlock()
+	if slow {
+		c.CloseChannel(in.Ch, "slow_consumer")
 	}
 }
 
