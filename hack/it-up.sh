@@ -7,7 +7,8 @@
 #   - Kubelook as containers next to them: one replica on SQLite, or with IT_DATABASE=postgres two replicas on PostgreSQL
 #     (hack/it-kubelook.sh).
 # The image under test is the archive in KUBELOOK_IMAGE_ARCHIVE (CI passes the one its build job made), or else the
-# local kubelook:dev, built when missing.
+# local kubelook:dev, built when missing (hack/it-kubelook.sh). With IT_ENV_ONLY=1 (make it-env) it stops before
+# Kubelook, so CI can start the environment while the image is still being built.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 source "$ROOT/hack/it-lib.sh"
@@ -27,16 +28,7 @@ if ! kind get clusters | grep -qx kubelook-it-alpha; then
   cluster=$!
 fi
 
-# 2. The image under test.
-if [ -n "${KUBELOOK_IMAGE_ARCHIVE:-}" ]; then
-  loaded="$(docker load -q -i "$KUBELOOK_IMAGE_ARCHIVE" | sed -n 's/^Loaded image: //p')"
-  docker tag "$loaded" kubelook:dev
-elif ! docker image inspect kubelook:dev >/dev/null 2>&1; then
-  make -C "$ROOT" image
-fi
-docker image inspect kubelook:dev >/dev/null || { echo "no image kubelook:dev" >&2; exit 1; }
-
-# 3. Vault, PostgreSQL and the identity stand-in, while the cluster starts. kind creates the Docker network "kind".
+# 2. Vault, PostgreSQL and the identity stand-in, while the cluster starts. kind creates the Docker network "kind".
 for _ in $(seq 1 120); do docker network inspect kind >/dev/null 2>&1 && break; sleep 1; done
 docker network inspect kind >/dev/null 2>&1 || { cat "$ROOT/.it/kind-alpha.log" >&2; exit 1; }
 container_running kubelook-it-vault || { remove_container kubelook-it-vault; docker run -d --name kubelook-it-vault --network kind --cap-add IPC_LOCK \
@@ -64,7 +56,8 @@ if [ -n "${cluster:-}" ] && ! wait "$cluster"; then cat "$ROOT/.it/kind-alpha.lo
 kind get kubeconfig --name kubelook-it-alpha > "$ROOT/.it/kubeconfig-alpha-host.yaml"                  # kubectl on the host
 kind get kubeconfig --name kubelook-it-alpha --internal > "$ROOT/.it/kubeconfig-alpha-internal.yaml"   # uploaded to Kubelook in tests
 
-# 4. Vault content and the cluster's fixtures, then Kubelook.
+# 3. Vault content and the cluster's fixtures, then Kubelook.
 "$ROOT/hack/vault-setup.sh"
+if [ -n "${IT_ENV_ONLY:-}" ]; then echo "IT ENV UP"; exit 0; fi
 "$ROOT/hack/it-kubelook.sh" install
 echo "IT UP"

@@ -50,8 +50,18 @@ expose() {
   step "$REPLICAS replica(s) answer"
 }
 
+# image: kubelook:dev from KUBELOOK_IMAGE_ARCHIVE (CI passes the archive its build job made), or built when missing.
+image() {
+  if [ -n "${KUBELOOK_IMAGE_ARCHIVE:-}" ]; then
+    docker tag "$(docker load -q -i "$KUBELOOK_IMAGE_ARCHIVE" | sed -n 's/^Loaded image: //p')" kubelook:dev
+  elif ! docker image inspect kubelook:dev >/dev/null 2>&1; then
+    make -C "$ROOT" image
+  fi
+}
+
 install() {
   local key="${1:-$KUBELOOK_ENCRYPTION_KEY}" n
+  image
   if [ "$DATABASE" = postgres ]; then
     step "migrate, then the roles"
     "$ROOT/hack/it-pg.sh" oneoff migrate "KUBELOOK_MIGRATE_DATABASE_URL=postgres://postgres:postgres@kubelook-it-postgres:5432/kubelook" >/dev/null
