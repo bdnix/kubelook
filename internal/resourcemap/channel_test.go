@@ -68,9 +68,9 @@ func (s *source) forResource(resource, namespace string) watch.Subscriber {
 }
 
 type frame struct {
-	ch        int
-	typ       string
-	d         any
+	ch     int
+	typ    string
+	d      any
 	latest bool
 }
 

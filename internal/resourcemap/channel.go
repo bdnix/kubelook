@@ -35,8 +35,9 @@ type Access interface {
 // Conn is the part of the WebSocket connection the channel uses (`*ws.Conn`).
 type Conn interface {
 	Send(ch int, typ string, d any) error
-	// SendDroppable queues a frame a slow browser may skip: each graph replaces the whole map, so an older one is worth nothing.
-	SendDroppable(ch int, typ string, d any)
+	// SendLatest queues a frame that replaces the channel's queued one: each graph is the whole map, so an older one is
+	// worth nothing.
+	SendLatest(ch int, typ string, d any) error
 	Session() session.Session
 	Hidden() bool
 	CloseChannel(ch int, reason string)
@@ -283,7 +284,7 @@ func (c *channel) flush() {
 	g.LeftOutNamespaces = append([]string(nil), c.leftOut...)
 	c.sent = true
 	c.mu.Unlock()
-	c.conn.SendDroppable(c.ch, "graph", g)
+	_ = c.conn.SendLatest(c.ch, "graph", g) // a full queue closes the channel as slow_consumer
 }
 
 // Handle refuses every op: a map channel is driven by the server.
