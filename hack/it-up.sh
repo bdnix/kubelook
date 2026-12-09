@@ -6,8 +6,7 @@
 #     containers;
 #   - Kubelook as two replicas next to them, sharing that database (hack/it-kubelook.sh).
 # The image under test is the archive in KUBELOOK_IMAGE_ARCHIVE (CI passes the one its build job made), or else the
-# local kubelook:dev, built when missing (hack/it-kubelook.sh). With IT_ENV_ONLY=1 (make it-env) it stops before
-# Kubelook, so CI can start the environment while the image is still being built.
+# local kubelook:dev, built when missing (hack/it-kubelook.sh).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 source "$ROOT/hack/it-lib.sh"
@@ -54,6 +53,5 @@ kind get kubeconfig --name kubelook-it-alpha --internal > "$ROOT/.it/kubeconfig-
 
 # 3. Vault content and the cluster's fixtures, then Kubelook.
 "$ROOT/hack/vault-setup.sh"
-if [ -n "${IT_ENV_ONLY:-}" ]; then echo "IT ENV UP"; exit 0; fi
 "$ROOT/hack/it-kubelook.sh" install
 echo "IT UP"

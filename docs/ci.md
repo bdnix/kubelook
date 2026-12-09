@@ -15,7 +15,7 @@ pull request / merge queue / main
 ├── lint-chart
 ├── review-dependencies (pull requests and merge queue)
 ├── build-image
-└── test-e2e            (starts its environment at once, then waits for the image of build-image)
+└── test-e2e            (needs the image of build-image)
                                                         │
 main only, after every check above passed:              ▼
 release ──► publish-image ──► publish-chart
@@ -27,10 +27,6 @@ release ──► publish-image ──► publish-chart
   pull request (a branch named `release-please--…`) and changes to the pipeline itself (`ci.yml`, `.github/actions`, the
   `Makefile`) run every job. GitHub's workflow-level `paths:` filter is not used: a workflow it skips leaves its required checks
   pending, which blocks the merge.
-- **The integration job does not wait for the build to start.** `test-e2e` starts the cluster, Vault, the database server and
-  the sign-in stand-in at once (`make it-env`), waits for the image artifact of `build-image` (failing at once if that job ends
-  without one), then starts Kubelook (`hack/it-kubelook.sh install`) and tests it. `build-image` hands the image over before it
-  scans it; a failed scan still fails the build.
 - **Build once, without compiling in Docker.** `build-image` compiles the binary on the runner (Go cross-compiles it with CGO off,
   using the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the
   image build only copies the binary in. Pull requests build amd64, which the later jobs test; `main` also builds arm64 for the

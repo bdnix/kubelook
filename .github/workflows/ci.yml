@@ -280,9 +280,8 @@ jobs:
         run: PATH="$PWD/bin:$PATH" ct lint --config ct.yaml
 
   # The binary is built natively (Go cross-compiles it without CGO) and the Dockerfile's final stage copies it in, so the
-  # image build does no compiling. Pull requests build amd64, which the integration jobs test; main also builds arm64 for
-  # the multi-architecture image it publishes. The image is handed over before it is scanned, so the integration jobs
-  # can start with it; a failed scan still fails this job.
+  # image build does no compiling. Pull requests build amd64, which the integration job tests; main also builds arm64 for
+  # the multi-architecture image it publishes. Each image is smoke-tested and scanned before it is handed over.
   build-image:
     name: Build & scan image
     runs-on: ubuntu-24.04
@@ -347,14 +346,6 @@ jobs:
             docker build -q --platform "linux/$arch" --build-context build="$RUNNER_TEMP/linux-$arch" -t "kubelook:dev-$arch" .
             docker save -o "$RUNNER_TEMP/kubelook-$arch.tar" "kubelook:dev-$arch"
           done
-      - name: Hand the images to the next jobs
-        if: ${{ env.RUN == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: images
-          path: ${{ runner.temp }}/kubelook-*.tar
-          if-no-files-found: error
-          retention-days: 3
       - name: Smoke test (runs, as 65532:65532, without a shell)
         if: ${{ env.RUN == 'true' }}
         run: |
@@ -383,18 +374,23 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+      - name: Hand the images to the next jobs
+        if: ${{ env.RUN == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: ${{ runner.temp }}/kubelook-*.tar
+          if-no-files-found: error
+          retention-days: 3
 
   # Kubelook as a user meets it: the image runs as two replicas sharing a database server, next to real Vault, the
   # identity stand-in and one kind cluster (hack/it-up.sh). The browser suite, then the store's tests against that database
   # and the Go integration suite (its last test installs the Helm chart into the cluster).
   test-e2e:
     name: Integration & e2e tests
+    needs: [build-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: read   # the paths filter
-      actions: read         # waiting for the image of build-image
     steps:
       # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
       # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
@@ -434,31 +430,14 @@ jobs:
           go-cache: test-e2e
           tools: "true"
           node: "true"
-      - name: Start the environment
-        if: ${{ env.RUN == 'true' }}
-        run: make it-env
-      # The image comes from build-image, which runs at the same time; this job starts the environment meanwhile.
-      - name: Wait for the image
-        if: ${{ env.RUN == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          for _ in $(seq 1 180); do
-            gh api "$api/artifacts" --jq '.artifacts[].name' | grep -qx images && exit 0
-            build="$(gh api "$api/jobs?per_page=100" --jq '.jobs[] | select(.name == "Build & scan image") | .conclusion')"
-            if [ -n "$build" ]; then echo "build-image ended ($build) without an image" >&2; exit 1; fi
-            sleep 5
-          done
-          echo "no image after 15 minutes" >&2; exit 1
       - if: ${{ env.RUN == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: images
           path: ${{ runner.temp }}
-      - name: Start Kubelook
+      - name: Start the environment
         if: ${{ env.RUN == 'true' }}
-        run: hack/it-kubelook.sh install
+        run: make it-up
         env:
           KUBELOOK_IMAGE_ARCHIVE: ${{ runner.temp }}/kubelook-amd64.tar
       - name: Browser end-to-end tests (in the runner's Google Chrome)
