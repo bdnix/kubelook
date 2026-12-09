@@ -46,8 +46,7 @@ func TestLoad_Minimal_AppliesEveryDefault(t *testing.T) {
 
 	assert.Equal(t, ":8080", c.Server.ListenAddress)
 	assert.Equal(t, "https://kubelook.example.com", c.Server.PublicURL)
-	assert.Equal(t, "sqlite", c.Database.Driver)
-	assert.Equal(t, "/data/kubelook.db", c.Database.SQLitePath)
+	assert.Equal(t, "sqlite:///data/kubelook.db", c.DatabaseURL, "a SQLite file on the data volume")
 	assert.True(t, c.Database.MigrateOnStart())
 	assert.Equal(t, 30*time.Minute, c.Session.IdleTimeout.D())
 	assert.Equal(t, 12*time.Hour, c.Session.MaxLifetime.D())
@@ -100,9 +99,7 @@ func TestLoad_Full_EveryFieldEqualsFileValue(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, ":9090", c.Server.ListenAddress)
-	assert.Equal(t, "postgres", c.Database.Driver)
-	assert.Equal(t, "/var/lib/kubelook/k.db", c.Database.SQLitePath)
-	assert.True(t, c.Database.MigrateOnStart())
+	assert.False(t, c.Database.MigrateOnStart())
 	assert.Equal(t, 10*time.Minute, c.Session.IdleTimeout.D())
 	assert.Equal(t, 2*time.Hour, c.Session.MaxLifetime.D())
 	assert.False(t, c.Auth.Restrict())
@@ -164,8 +161,7 @@ func TestLoad_Errors(t *testing.T) {
 		{"key not base64", base, map[string]string{"KUBELOOK_ENCRYPTION_KEY": "!!!"}, "base64"},
 		{"publicURL missing", "vault:\n  address: x\n", nil, "server.publicURL"},
 		{"publicURL not http", "server:\n  publicURL: ftp://x\n", nil, "server.publicURL"},
-		{"postgres without url", base + "database:\n  driver: postgres\n", nil, "KUBELOOK_DATABASE_URL"},
-		{"bad driver", base + "database:\n  driver: mysql\n", nil, "database.driver"},
+		{"database driver is no setting", base + "database:\n  driver: postgres\n", nil, "unknown field"},
 		{"helm version", base + "helm:\n  version: 5\n", nil, "helm.version must be 4, got 5"},
 		{"helm 3", base + "helm:\n  version: 3\n", nil, "helm.version 3 is no longer supported: Kubelook manages Helm 3 releases with the Helm 4 SDK"},
 		{"google id without secret", base + "auth:\n  google:\n    clientId: x\n", nil, "KUBELOOK_GOOGLE_CLIENT_SECRET"},
@@ -239,17 +235,13 @@ func TestLoad_ModuleDisabled(t *testing.T) {
 	assert.Equal(t, "auto", c.Modules["karpenter"].Enabled)
 }
 
-func TestMigrateOnStart_DefaultsByDriver(t *testing.T) {
-	url := map[string]string{"KUBELOOK_DATABASE_URL": "postgres://x"}
-	c, err := config.Load(write(t, base+"database:\n  driver: postgres\n"), env(url))
-	require.NoError(t, err)
-	assert.False(t, c.Database.MigrateOnStart())
-
-	c, err = config.Load(write(t, base+"database:\n  driver: postgres\n  migrateOnStart: true\n"), env(url))
-	require.NoError(t, err)
-	assert.True(t, c.Database.MigrateOnStart())
-
-	c, err = config.Load(write(t, base+"database:\n  migrateOnStart: false\n"), env(nil))
+func TestMigrateOnStart_IsTrueForEveryDatabaseUnlessTurnedOff(t *testing.T) {
+	for _, url := range []string{"", "postgres://x"} {
+		c, err := config.Load(write(t, base), env(map[string]string{"KUBELOOK_DATABASE_URL": url}))
+		require.NoError(t, err)
+		assert.True(t, c.Database.MigrateOnStart(), "database URL %q", url)
+	}
+	c, err := config.Load(write(t, base+"database:\n  migrateOnStart: false\n"), env(nil))
 	require.NoError(t, err)
 	assert.False(t, c.Database.MigrateOnStart())
 }

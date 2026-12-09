@@ -21,9 +21,9 @@ import (
 
 func loadConfig(t *testing.T, extra string) *config.Config {
 	t.Helper()
-	body := "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n  sqlitePath: " +
-		filepath.Join(t.TempDir(), "k.db") + "\n" + extra
-	cfg, err := config.Load(writeConfig(t, body), envFn(map[string]string{"KUBELOOK_ENCRYPTION_KEY": encKey}))
+	body := "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n" + extra
+	cfg, err := config.Load(writeConfig(t, body), envFn(map[string]string{"KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")}))
 	require.NoError(t, err)
 	return cfg
 }
@@ -97,7 +97,7 @@ func TestServe_MigrateOnStartTrue_CreatesTables(t *testing.T) {
 	r.cancel()
 	require.NoError(t, testutil.Recv(t, r.result))
 
-	db, err := store.Open(t.Context(), store.Options{Driver: "sqlite", SQLitePath: cfg.Database.SQLitePath})
+	db, err := store.Open(t.Context(), cfg.DatabaseURL)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	var n int
@@ -113,7 +113,7 @@ func TestServe_MigrateOnStartFalse_EmptyDatabase_Refuses(t *testing.T) {
 
 func TestServe_MigrateOnStartFalse_MigratedDatabase_Starts(t *testing.T) {
 	cfg := loadConfig(t, "  migrateOnStart: false\n")
-	db, err := store.Open(t.Context(), store.Options{Driver: "sqlite", SQLitePath: cfg.Database.SQLitePath})
+	db, err := store.Open(t.Context(), cfg.DatabaseURL)
 	require.NoError(t, err)
 	require.NoError(t, store.Migrate(t.Context(), db, store.Migrations()))
 	require.NoError(t, db.Close())
@@ -137,7 +137,7 @@ func TestServe_Shutdown_CallsEverySessionRegistryCloser(t *testing.T) {
 
 func TestServe_UnopenableDatabase_ReturnsError(t *testing.T) {
 	cfg := loadConfig(t, "")
-	cfg.Database.SQLitePath = "/nonexistent-dir/x/k.db"
+	cfg.DatabaseURL = "sqlite:///nonexistent-dir/x/k.db"
 	err := app.Serve(t.Context(), cfg, app.ServeOptions{Stdout: io.Discard})
 	assert.Error(t, err)
 }
@@ -150,10 +150,10 @@ func TestServe_UnbindableAddress_ReturnsError(t *testing.T) {
 }
 
 func TestServe_LogsListeningAndConfigWarnings(t *testing.T) {
-	body := "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n  sqlitePath: " +
-		filepath.Join(t.TempDir(), "k.db") + "\nauth:\n  google:\n    clientId: x\n"
+	body := "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\nauth:\n  google:\n    clientId: x\n"
 	cfg, err := config.Load(writeConfig(t, body), envFn(map[string]string{
 		"KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_GOOGLE_CLIENT_SECRET": "s",
+		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db"),
 	}))
 	require.NoError(t, err)
 
@@ -175,13 +175,13 @@ func TestMainWithContext_ServeMissingConfig_Exit1(t *testing.T) {
 }
 
 func TestMainWithContext_ServeCancelledContext_ExitsZero(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n  sqlitePath: "+
-		filepath.Join(t.TempDir(), "k.db")+"\n")
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	var out, errb strings.Builder
 	code := app.MainWithContext(ctx, []string{"serve"}, &out, &errb,
-		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey}))
+		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+			"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")}))
 	assert.Equal(t, 0, code, errb.String())
 	assert.Empty(t, errb.String())
 }
@@ -193,10 +193,10 @@ func TestServe_CancelledBeforeStart_ReturnsNil(t *testing.T) {
 }
 
 func TestMainWithContext_ServeFailure_Exit1WithMessage(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n  sqlitePath: /nonexistent-dir/x/k.db\n")
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n")
 	var out, errb strings.Builder
 	code := app.MainWithContext(t.Context(), []string{"serve"}, &out, &errb,
-		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey}))
+		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_DATABASE_URL": "sqlite:///nonexistent-dir/x/k.db"}))
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errb.String(), "serve:")
 }
@@ -210,20 +210,21 @@ func TestMainWithContext_BadLogLevel_Exit1(t *testing.T) {
 
 func TestMainWithContext_LogLevels_Accepted(t *testing.T) {
 	for _, level := range []string{"debug", "info", "warn", "error", "INFO"} {
-		cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n  sqlitePath: "+
-			filepath.Join(t.TempDir(), "k.db")+"\n")
+		cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n")
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		var out, errb strings.Builder
 		code := app.MainWithContext(ctx, []string{"serve"}, &out, &errb,
-			envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_LOG_LEVEL": level}))
+			envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_LOG_LEVEL": level,
+				"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")}))
 		assert.Equal(t, 0, code, level+": "+errb.String())
 	}
 }
 
-func TestMainWithContext_Migrate_SQLite_PrintsUpToDate(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  sqlitePath: "+filepath.Join(t.TempDir(), "k.db")+"\n")
-	env := envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey})
+func TestMainWithContext_Migrate_PrintsUpToDate(t *testing.T) {
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n")
+	env := envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")})
 	for i := 0; i < 2; i++ { // the second run changes nothing
 		var out, errb strings.Builder
 		code := app.MainWithContext(t.Context(), []string{"migrate"}, &out, &errb, env)
@@ -232,14 +233,17 @@ func TestMainWithContext_Migrate_SQLite_PrintsUpToDate(t *testing.T) {
 	}
 }
 
-func TestMainWithContext_Migrate_PostgresWithoutMigrateURL_Exit1(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  driver: postgres\n")
+// A deployment may migrate with its own credentials, for any database: then that URL is used, not the server's.
+func TestMainWithContext_Migrate_UsesTheMigrateURLWhenItIsSet(t *testing.T) {
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n")
 	var out, errb strings.Builder
 	code := app.MainWithContext(t.Context(), []string{"migrate"}, &out, &errb, envFn(map[string]string{
-		"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_DATABASE_URL": "postgres://x",
+		"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL":         "sqlite:///nonexistent-dir/x/k.db",
+		"KUBELOOK_MIGRATE_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db"),
 	}))
-	assert.Equal(t, 1, code)
-	assert.Contains(t, errb.String(), "KUBELOOK_MIGRATE_DATABASE_URL")
+	assert.Equal(t, 0, code, errb.String())
+	assert.Equal(t, "migrate: schema is up to date\n", out.String())
 }
 
 func TestMainWithContext_Migrate_MissingConfig_Exit1(t *testing.T) {
@@ -251,10 +255,10 @@ func TestMainWithContext_Migrate_MissingConfig_Exit1(t *testing.T) {
 }
 
 func TestMainWithContext_Migrate_UnopenableDatabase_Exit1(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  sqlitePath: /nonexistent-dir/x/k.db\n")
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n")
 	var out, errb strings.Builder
 	code := app.MainWithContext(t.Context(), []string{"migrate"}, &out, &errb,
-		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey}))
+		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_DATABASE_URL": "sqlite:///nonexistent-dir/x/k.db"}))
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errb.String(), "migrate:")
 }
@@ -269,10 +273,10 @@ func TestSignalContext_StopCancelsTheContext(t *testing.T) {
 func TestServe_ProvidersFollowTheConfiguredClientIDs(t *testing.T) {
 	body := func(extra string) *config.Config {
 		t.Helper()
-		path := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\ndatabase:\n  sqlitePath: "+
-			filepath.Join(t.TempDir(), "k.db")+"\n"+extra)
+		path := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n"+extra)
 		cfg, err := config.Load(path, envFn(map[string]string{
 			"KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_GOOGLE_CLIENT_SECRET": "g", "KUBELOOK_GITHUB_CLIENT_SECRET": "h",
+			"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db"),
 		}))
 		require.NoError(t, err)
 		return cfg
