@@ -52,6 +52,8 @@ type env struct {
 	closed   atomic.Int32
 	hidden   chan bool
 	sessions *store.Sessions
+	entered  chan struct{} // a "block" open has entered its factory
+	release  chan struct{} // closing it lets the "block" factory return
 }
 
 func fail(w http.ResponseWriter, _ *http.Request, err error) {
@@ -69,7 +71,7 @@ func fail(w http.ResponseWriter, _ *http.Request, err error) {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{clock: clock.NewFake(t0), hidden: make(chan bool, 8)}
+	e := &env{clock: clock.NewFake(t0), hidden: make(chan bool, 8), entered: make(chan struct{}, 1), release: make(chan struct{})}
 	db := storetest.New(t)
 	user, err := store.NewUsers(db, e.clock, func() string { return "u1" }).Upsert(t.Context(), "google", "s", "e", "n")
 	require.NoError(t, err)
@@ -87,6 +89,10 @@ func newEnv(t *testing.T) *env {
 		}
 		if string(d) == `"early"` {
 			_ = c.Send(ch, "early", nil) // sent before the factory returns
+		}
+		if string(d) == `"block"` {
+			e.entered <- struct{}{}
+			<-e.release
 		}
 		if string(d) == `"racer"` {
 			go func() { _ = c.Send(ch, "racer", nil) }() // may land while the channel is opening or just after
@@ -382,6 +388,25 @@ func TestSessionEnd_Closes4401AndEveryChannelOnce(t *testing.T) {
 	assert.Equal(t, websocket.StatusCode(ws.CloseSessionEnded), closeCode(t, c))
 	require.NoError(t, testutil.Recv(t, ended))
 	assert.EqualValues(t, 2, e.closed.Load(), "every channel is closed once")
+}
+
+// A channel whose factory returns after the connection closed is closed too, not left registered on a dead connection.
+func TestSessionEnd_WhileAChannelOpens_TheChannelIsStillClosed(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect(t)
+	send(t, c, "echo.open", 1, "block")
+	testutil.Recv(t, e.entered)
+	ended := make(chan error, 1)
+	go func() { ended <- e.mgr.End(t.Context(), e.sess.Hash) }()
+	select { // the close handshake waits for the reader, which is busy in the factory, until its own timeout
+	case err := <-ended:
+		require.NoError(t, err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("the session did not end")
+	}
+	close(e.release)
+	assert.Eventually(t, func() bool { return e.closed.Load() == 1 }, 5*time.Second, 10*time.Millisecond,
+		"the channel the factory returned is closed once")
 }
 
 func TestShutdown_Closes1001AndRefusesNewConnections(t *testing.T) {
