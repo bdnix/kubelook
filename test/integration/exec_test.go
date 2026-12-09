@@ -55,24 +55,21 @@ func awaitShell(t *testing.T, ch *it.Channel) string {
 	return opened.Shell
 }
 
-func TestExec_Shell_FallsBackToShAndEchoes_OnBothKubernetesVersions(t *testing.T) {
-	for _, cl := range []string{"alpha", "beta"} {
-		t.Run(cl, func(t *testing.T) {
-			c := devopsClient(t, "exec-"+cl)
-			pod := podOf(t, cl, "shell")
-			w := c.WS()
-			ch := w.Open("exec.open", map[string]any{"cluster": "v:" + cl, "namespace": "demo", "pod": pod, "cols": 80, "rows": 24})
-			// the mux's "opened" was consumed by Open; the shell's own "opened" names the shell it found
-			assert.Equal(t, "/bin/sh", awaitShell(t, ch), "busybox has no bash, so the fallback to sh is used")
-			ch.Send("exec.stdin", stdin("echo kubelook-$((6*7))\n"))
-			readUntil(t, ch, "kubelook-42", 30*time.Second)
-			ch.Send("exec.resize", map[string]int{"cols": 100, "rows": 30})
-			ch.Send("exec.stdin", stdin("exit\n"))
-			var exit struct{ Code int }
-			require.NoError(t, json.Unmarshal(ch.Next("exit", 30*time.Second), &exit))
-			assert.Equal(t, 0, exit.Code)
-		})
-	}
+func TestExec_Shell_FallsBackToShAndEchoes(t *testing.T) {
+	cl := "alpha"
+	c := devopsClient(t, "exec-"+cl)
+	pod := podOf(t, cl, "shell")
+	w := c.WS()
+	ch := w.Open("exec.open", map[string]any{"cluster": "v:" + cl, "namespace": "demo", "pod": pod, "cols": 80, "rows": 24})
+	// the mux's "opened" was consumed by Open; the shell's own "opened" names the shell it found
+	assert.Equal(t, "/bin/sh", awaitShell(t, ch), "busybox has no bash, so the fallback to sh is used")
+	ch.Send("exec.stdin", stdin("echo kubelook-$((6*7))\n"))
+	readUntil(t, ch, "kubelook-42", 30*time.Second)
+	ch.Send("exec.resize", map[string]int{"cols": 100, "rows": 30})
+	ch.Send("exec.stdin", stdin("exit\n"))
+	var exit struct{ Code int }
+	require.NoError(t, json.Unmarshal(ch.Next("exit", 30*time.Second), &exit))
+	assert.Equal(t, 0, exit.Code)
 }
 
 func TestExec_Audit_RecordsStartAndStopButNeverTheOutput(t *testing.T) {

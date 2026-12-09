@@ -78,8 +78,7 @@ func pgSignedIn(t *testing.T, sub string) *it.Client {
 	return c
 }
 
-// restoreReplicas waits for the Deployment to replace a stopped or killed replica, numbers it again and waits until
-// every address answers.
+// restoreReplicas starts a stopped or killed replica again and waits until every replica answers.
 func restoreReplicas(t *testing.T) {
 	t.Helper()
 	it.Kubelook(t, "expose")

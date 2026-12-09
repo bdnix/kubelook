@@ -32,7 +32,7 @@ func moduleStates(t *testing.T, c *it.Client, id string) map[string]bool {
 	return states
 }
 
-func TestModules_AlphaServesTheEcosystemCRDsAndBetaDoesNot(t *testing.T) {
+func TestModules_AnEcosystemModuleIsActiveExactlyWhenTheClusterServesItsCRDs(t *testing.T) {
 	c := devopsClient(t, "modules-detect")
 
 	alpha := moduleStates(t, c, "v:alpha")
@@ -40,12 +40,7 @@ func TestModules_AlphaServesTheEcosystemCRDsAndBetaDoesNot(t *testing.T) {
 		assert.True(t, alpha[name], "module %s is active on alpha", name)
 	}
 	assert.False(t, alpha["gatewayApi"], "the Gateway API CRDs are not installed on alpha")
-
-	beta := moduleStates(t, c, "v:beta")
-	for _, name := range []string{"keda", "externalSecrets", "certManager", "vaultSecrets", "karpenter", "trivy", "flux", "gatewayApi"} {
-		assert.False(t, beta[name], "module %s is inactive on beta", name)
-	}
-	assert.True(t, beta["permissions"], "the permissions module needs only RBAC, which every cluster serves")
+	assert.True(t, alpha["permissions"], "the permissions module needs only RBAC, which every cluster serves")
 }
 
 func customTarget(group, version, resource, ns, name string) map[string]string {

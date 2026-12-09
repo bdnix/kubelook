@@ -1,4 +1,4 @@
-server: { publicURL: "http://localhost:18081" }
+server: { publicURL: "http://localhost:18080" }
 database: { driver: postgres }
 auth:
   restrictSignIn: true

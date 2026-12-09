@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-// BaseURL is the address of Kubelook in the integration environment: both replicas of the release in the host cluster.
+// BaseURL is the public address of Kubelook in the integration environment (replica 1, hack/it-kubelook.sh).
 func BaseURL() string {
 	if v := os.Getenv("KUBELOOK_IT_BASE_URL"); v != "" {
 		return strings.TrimRight(v, "/")
@@ -78,11 +78,24 @@ func run(t testing.TB, name string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// Kubectl runs bin/kubectl against a cluster ("alpha" or "beta") with the host kubeconfig.
+// Kubectl runs bin/kubectl against the cluster ("alpha", the only one; Vault also mounts it as beta) with the host kubeconfig.
 func Kubectl(t testing.TB, cluster string, args ...string) string {
 	t.Helper()
 	all := append([]string{"--kubeconfig", filepath.Join(Root(), ".it", "kubeconfig-"+cluster+"-host.yaml")}, args...)
 	return run(t, filepath.Join(Root(), "bin", "kubectl"), all...)
+}
+
+// Helm runs bin/helm against the cluster.
+func Helm(t testing.TB, args ...string) string {
+	t.Helper()
+	all := append([]string{"--kubeconfig", filepath.Join(Root(), ".it", "kubeconfig-alpha-host.yaml")}, args...)
+	return run(t, filepath.Join(Root(), "bin", "helm"), all...)
+}
+
+// Kind runs bin/kind.
+func Kind(t testing.TB, args ...string) string {
+	t.Helper()
+	return run(t, filepath.Join(Root(), "bin", "kind"), args...)
 }
 
 // Vault runs the vault CLI inside the Vault container as the root token.
@@ -107,8 +120,8 @@ func TryDocker(args ...string) {
 // ClusterPath is the percent-encoded cluster ID for a URL path ("k:a/b" contains a slash).
 func ClusterPath(id string) string { return url.PathEscape(id) }
 
-// Replica1URL and Replica2URL (the second exists only with IT_DATABASE=postgres) reach one replica each (hack/it-kubelook.sh labels the pods and points a Service at each).
-// Both replicas are configured with the public URL of BaseURL, as replicas behind one name are in production.
+// Replica1URL and Replica2URL (the second exists only with IT_DATABASE=postgres) reach one replica each
+// (hack/it-kubelook.sh). Both are configured with the public URL of BaseURL, as replicas behind one name are in production.
 const (
 	Replica1URL = "http://localhost:18081"
 	Replica2URL = "http://localhost:18082"

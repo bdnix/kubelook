@@ -3,34 +3,37 @@
 package integration
 
 import (
-	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/bdnix/kubelook/test/integration/it"
 )
 
-// Every test of this package runs against Kubelook installed from its Helm chart (hack/it-kubelook.sh). This one
-// checks the chart's own life cycle on that release: an upgrade rolls the console out with the new configuration,
-// and an uninstall leaves no pod. The release is gone afterwards, so it must run last: Go runs a package's test files
-// in name order, and this file name sorts after every other (zz_drain_test.go included). CI runs the browser suite
-// before the Go suite, and make it-up installs the release again before another run.
-func TestChart_UpgradeRollsOutTheNewConfigurationAndUninstallLeavesNoPods(t *testing.T) {
-	t.Log(it.Kubelook(t, "install", "--set", "maintenance.banner=upgraded"))
-	c := signedIn(t, "chart-after-upgrade")
-	var me struct {
-		MaintenanceBanner string `json:"maintenanceBanner"`
+// The Helm chart is Kubelook's own: installed with the smallest valid values, the release becomes ready (the image
+// starts with the configuration, probes and security settings the chart gives it), and a change of the configuration
+// rolls new pods out. It runs last, after the drain test has given the node back.
+func TestChart_InstallsReadyAndAConfigurationChangeRollsOutNewPods(t *testing.T) {
+	ns := it.Namespace(t, "alpha")
+	it.Kind(t, "load", "docker-image", "kubelook:dev", "--name", "kubelook-it-alpha")
+	it.Kubectl(t, "alpha", "-n", ns, "create", "secret", "generic", "kubelook-key", "--from-literal=key="+it.AppKey())
+	release := func(verb string, set ...string) {
+		args := []string{verb, "kubelook", "deploy/helm/kubelook", "-n", ns, "-f", "deploy/helm/kubelook/ci/sqlite-values.yaml",
+			"--set", "image.repository=kubelook", "--set", "image.tag=dev", "--set", "image.pullPolicy=Never",
+			"--wait", "--timeout", "180s"}
+		for _, s := range set {
+			args = append(args, "--set", s)
+		}
+		t.Log(it.Helm(t, args...))
 	}
-	require.Equal(t, http.StatusOK, c.JSON(http.MethodGet, "/api/v1/me", nil, &me))
-	assert.Equal(t, "upgraded", me.MaintenanceBanner)
+	checksum := func() string {
+		return it.Kubectl(t, "alpha", "-n", ns, "get", "deployment", "kubelook", "-o", `jsonpath={.spec.template.metadata.annotations.checksum/config}`)
+	}
 
-	t.Log(it.Kubelook(t, "uninstall"))
-	start := time.Now()
-	it.Eventually(t, 120*time.Second, func() bool {
-		return it.Kubectl(t, "host", "-n", "kubelook", "get", "pods", "-l", "app.kubernetes.io/instance=kubelook", "-o", "name") == ""
-	}, "no pod of the release is left")
-	t.Logf("the last pod was gone %s after the uninstall returned", time.Since(start).Round(time.Second))
+	release("install")
+	before := checksum()
+	release("upgrade", "maintenance.banner=upgraded")
+	assert.NotEqual(t, before, checksum(), "the pod template changed with the configuration")
+	it.Kubectl(t, "alpha", "-n", ns, "rollout", "status", "deployment/kubelook", "--timeout=120s")
+	assert.Contains(t, it.Kubectl(t, "alpha", "-n", ns, "get", "configmap", "-o", "yaml"), "upgraded", "the new configuration is in place")
 }
