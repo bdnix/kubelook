@@ -1,0 +1,19 @@
+# Overlay on the repository's docker-compose.yaml (the local demo) for verification runs.
+# It renames everything the user's own demo could own, so a verification run never touches it:
+# the project (kubelook-verify, set with -p), the network, the PostgreSQL volume and the image tags.
+# Two things stay shared and are handled by the scripts: the host ports 8080/8200/8300, and the kind
+# cluster kubelook-demo, whose name hack/demo/toolbox.sh hardcodes.
+networks:
+  default:
+    name: kubelook-verify
+services:
+  kubelook:
+    image: kubelook-verify/kubelook:local
+    build:
+      args: {VERSION: verify, COMMIT: "${VERIFY_COMMIT:-unknown}"}
+  kubelook-signin:
+    image: kubelook-verify/signin:local
+  toolbox:
+    image: kubelook-verify/toolbox:local
+    environment:
+      DEMO_NETWORK: kubelook-verify
