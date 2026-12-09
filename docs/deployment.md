@@ -6,7 +6,7 @@ documents a `docker run` alternative that is not a supported deployment.
 ## Prerequisites
 
 - **Kubernetes 1.35 or newer** for the cluster the console runs in and for the clusters it manages (the integration suite runs against
-  1.35 and 1.37).
+  1.37).
 - **Vault** with one Kubernetes secrets engine mount per cluster at `kubernetes/<cluster>/`, each with `kubernetes_host` and
   `kubernetes_ca_cert` set. See [vault-policy.md](vault-policy.md). Kubelook can also run without Vault, with kubeconfig upload only.
 - **OAuth applications** for the providers you allow, with these redirect addresses (`<publicURL>` is `server.publicURL`):

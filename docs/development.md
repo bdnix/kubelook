@@ -35,7 +35,7 @@ cd web && npm ci
 | `make build` | web build, embed in the Go binary, `bin/kubelook` | `BUILD OK` |
 | `make test-ui` | browser tests of the built web app, with the API answered by the tests (`web/ui`) | `N passed` |
 | `make image` | the container image `kubelook:dev` | |
-| `make it-up` / `make it` / `make it-down` | the integration environment (two kind clusters under test, a host cluster running Kubelook from its Helm chart on SQLite, Vault, a sign-in stand-in; `IT_DATABASE=postgres` adds PostgreSQL and a second replica); the Go tests against it; remove it | `IT UP` / `INTEGRATION OK` / `IT DOWN` |
+| `make it-up` / `make it` / `make it-down` | the integration environment (Kubelook as a container on SQLite, one kind cluster, Vault, a sign-in stand-in; `IT_DATABASE=postgres` adds PostgreSQL and a second replica); the Go tests against it; remove it | `IT UP` / `INTEGRATION OK` / `IT DOWN` |
 | `make e2e` | the browser tests of the whole stack (`test/e2e`); needs `make it-up` | `E2E OK` |
 | `make chart-test` | lint, render and assert the Helm chart; needs no cluster, but installs Helm (`make it-tools`) | `CHART OK` |
 
@@ -107,18 +107,24 @@ PLAN.md              the current implementation plan, with the status of every s
 ### The whole stack, on your machine
 
 `make it-up` builds the image (or loads the archive named by `KUBELOOK_IMAGE_ARCHIVE`) and starts everything the product talks
-to: two kind clusters under test (alpha on Kubernetes 1.35, beta on 1.37), Vault with cluster mounts, tokens and policies,
-and a stand-in for Google and GitHub sign-in. It installs Kubelook from its Helm chart into a third kind cluster, `host`, with one
-replica on SQLite, and makes it reachable at `http://localhost:18080` and `:18081`. With `IT_DATABASE=postgres` (give the same value to
-`make it-up`, `make e2e` and `make it`) it also starts PostgreSQL and installs two replicas, reachable at `:18080` (either), `:18081`
-(replica 1) and `:18082` (replica 2), and `make it` runs the tests that need them (build tag `itpostgres`).
-`hack/it-kubelook.sh` installs, upgrades, restarts, stops and kills those replicas for the tests.
-Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; kubeconfigs
-for the three clusters are in `.it/kubeconfig-<cluster>-host.yaml`. `make it-down` removes it all. The console of this environment
+to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and two mounts of that cluster (`kubernetes/alpha` and
+`kubernetes/beta`, so Kubelook sees two clusters with different roles), and a stand-in for Google and GitHub sign-in. Kubelook runs
+next to them as a container on SQLite, reachable at `http://localhost:18080` and `:18081`. With `IT_DATABASE=postgres` (give the same
+value to `make it-up` and `make it`) it also starts PostgreSQL and runs two replicas, replica 1 at `:18080` and `:18081` and replica 2
+at `:18082`, and `make it` runs only the tests of what the replicas share (build tag `itpostgres`).
+`hack/it-kubelook.sh` creates, restarts, stops and kills those replicas for the tests.
+Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; the kubeconfig
+of the cluster is `.it/kubeconfig-alpha-host.yaml`. `make it-down` removes it all. The console of this environment
 admits the domain `corp.example` (Google) and the organisation `acme` (GitHub); the integration tests announce to the stand-in which
 account signs in next (`test/integration/it`).
 
-Run the browser suite before the Go suite (`make e2e && make it`): the last Go test upgrades and uninstalls the release; `make it-up` installs it again.
+Run the browser suite before the Go suite (`make e2e && make it`), as CI does: the Go suite's drain test evicts every pod of the
+cluster.
+
+The store's and the audit log's unit tests run on SQLite. With `KUBELOOK_TEST_POSTGRES_URL` set to a PostgreSQL server whose role
+may create databases (for example `postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable`), each test gets a fresh
+database there instead, which is how CI checks the queries on PostgreSQL:
+`KUBELOOK_TEST_POSTGRES_URL=... go test ./internal/store/... ./internal/audit/...`.
 
 ### Only the web app
 

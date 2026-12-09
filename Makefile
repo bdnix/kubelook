@@ -16,7 +16,7 @@ IT_DATABASE ?= sqlite
 export IT_DATABASE
 COVER_TOOL := github.com/vladopajic/go-test-coverage/v2@v2.23.0
 
-.PHONY: docs-check ci-select-test chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
+.PHONY: docs-check ci-changes-test chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
 
 # The developer tools: golangci-lint and govulncheck, built from Go source. `make verify` needs nothing else installed.
 tools:
@@ -39,11 +39,11 @@ lint-frontend:
 docs-check:
 	hack/docs-check.sh
 
-# Which changed files make CI run the PostgreSQL and two-replica integration tests (hack/ci-select-postgres.sh).
-ci-select-test:
-	hack/ci-select-postgres-test.sh
+# Which changed files run which CI jobs (hack/ci-changes.sh).
+ci-changes-test:
+	hack/ci-changes-test.sh
 
-lint: lint-backend lint-frontend docs-check ci-select-test
+lint: lint-backend lint-frontend docs-check ci-changes-test
 	@echo "LINT OK"
 
 test-backend:
@@ -98,10 +98,15 @@ it-up: it-tools
 it-down:
 	hack/it-down.sh
 
-# IT_DATABASE=postgres runs the tests of the two replicas on PostgreSQL as well (they carry the build tag itpostgres); it
-# must be the value `make it-up` was started with.
+# With IT_DATABASE=postgres (the value `make it-up` was started with) it runs only the tests of what two replicas share
+# on PostgreSQL (build tag itpostgres); everything else runs on SQLite, and the store's queries are tested on PostgreSQL
+# by the unit tests (KUBELOOK_TEST_POSTGRES_URL, docs/development.md).
 it:
-	go test -tags "integration$(if $(filter postgres,$(IT_DATABASE)), itpostgres)" -count=1 -p 1 -timeout 30m -v ./test/integration/...
+ifeq ($(IT_DATABASE),postgres)
+	go test -tags "integration itpostgres" -run '^TestPostgres_' -count=1 -p 1 -timeout 15m -v ./test/integration
+else
+	go test -tags integration -count=1 -p 1 -timeout 15m -v ./test/integration/...
+endif
 	@echo "INTEGRATION OK"
 
 e2e:

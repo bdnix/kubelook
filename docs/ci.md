@@ -8,32 +8,39 @@ release and publishing jobs have write permissions.
 
 ```
 pull request / merge queue / main
-├── lint-actions ────┐
-├── test-go ─────────┤
-├── test-ui ─────────┤
-├── test-ui-browser ─┤
-├── lint-chart ──────┤
-├── review-dependencies (pull requests and merge queue)
-└── build-image (amd64 + arm64, native runners) ──► test-e2e
+changes ─┬── lint-actions          (workflows changed)
+         ├── test-go               (Go changed)
+         ├── test-ui               (web changed)
+         ├── test-ui-browser       (web changed)
+         ├── lint-chart            (chart changed)
+         └── build-image ─┬── test-e2e            (Kubelook changed)
+                          └── test-e2e-postgres   (what two replicas share changed)
+review-dependencies (pull requests and merge queue)
                                                         │
 main only, after every check above passed:              ▼
 release ──► publish-image ──► publish-chart
 ```
 
-- **Build once.** The image is built once per architecture, on a native runner (`ubuntu-24.04` and `ubuntu-24.04-arm`), with
-  BuildKit's layer cache. Each build is smoke-tested and scanned on its own architecture and kept as an artifact. The integration
-  tests load the amd64 build, and on `main` the publishing job pushes both builds. Nothing is built twice, and what is published is
-  what was tested.
-- **One real-system environment, in two sizes.** `test-e2e` starts two kind clusters under test (Kubernetes 1.35 and 1.37), a third
-  kind cluster that runs Kubelook from its Helm chart, Vault and the sign-in stand-in. The clusters start in parallel. The browser
-  suite, the Go integration suite and the chart's life cycle (upgrade, uninstall) all run against that release. The first pass runs
-  one replica on SQLite (`IT_DATABASE=sqlite`) and is what every pull request runs. On pushes to `main`, on the release pull
-  request (a branch named `release-please--…`, so a release candidate is tested on it), and on a pull request or merge group that
-  changes what the replicas share (the store, sessions, sign-in, opened clusters, the encryption key, the watch hub, the WebSocket
-  layer, jobs, audit, configuration, the chart, the image, the dependencies, the integration environment or this pipeline;
-  `hack/ci-select-postgres.sh` decides, and `make lint` tests it) the job then removes the environment and repeats the browser and Go suites on PostgreSQL with two replicas (`IT_DATABASE=postgres`), adding the tests of what the replicas
-  share (the Go tests with the build tag `itpostgres`: sessions and opened clusters across replicas, a replica that stops or dies,
-  the audit roles, the key change).
+- **Only what a change can affect runs.** `changes` (`hack/ci-changes.sh`, tested by `make lint`) reads the changed files of the
+  pull request or merge group and decides which jobs run; a skipped job counts as passing. A change to the pipeline itself
+  (`ci.yml`, `.github/actions`, the `Makefile`) runs everything, and so do pushes to `main` and the release pull request (a branch
+  named `release-please--…`). A change to the docs runs nothing but `changes` and `review-dependencies`.
+- **Build once, without compiling in Docker.** `build-image` compiles the binary on the runner (Go cross-compiles it with CGO off,
+  using the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the
+  image build only copies the binary in. Pull requests build amd64, which the later jobs test; `main` also builds arm64 for the
+  multi-architecture image it publishes. Each image is scanned, the amd64 one smoke-tested, and both are kept as an artifact, so
+  what is published is what was tested.
+- **Kubelook as a user meets it, on SQLite.** `test-e2e` runs the image as a container next to real Vault, the sign-in stand-in
+  and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster twice, as `alpha` and `beta`, so Kubelook sees two clusters
+  with different roles. The browser suite and the Go integration suite run against it; the last Go test installs the Helm chart
+  into the cluster and upgrades it.
+- **What two replicas share, on PostgreSQL.** `test-e2e-postgres` starts the same environment with two Kubelook replicas on
+  PostgreSQL (`IT_DATABASE=postgres`) and runs the Go tests with the build tag `itpostgres`: sessions and opened clusters across
+  replicas, a replica that stops or dies, a job of a killed replica, the database roles and the key change. The store's queries
+  on PostgreSQL are tested by `test-go`, which runs the store and audit tests a second time against a PostgreSQL service.
+- **Only Kubelook is tested.** The suites check what Kubelook does with Kubernetes, Vault and PostgreSQL, not those systems
+  themselves: one Kubernetes version, no tests of Helm's or Kubernetes' own behaviour, and timings that Kubelook's unit tests
+  prove with a fake clock are not waited for in real time.
 - **Verified publishing.** After pushing, the publishing jobs verify the signature and the attestations from the registry, run the
   published image, and pull the published chart back and render it.
 
@@ -41,13 +48,15 @@ release ──► publish-image ──► publish-chart
 
 | Job ID | Name in the checks list | Proves |
 | --- | --- | --- |
+| `changes` | Detect changes | Which jobs this change needs (`hack/ci-changes.sh`); required, so a failure never skips the rest silently |
 | `lint-actions` | Lint GitHub Actions workflows | actionlint finds no error in the workflows; zizmor finds no security problem (template injection, excessive permissions, unpinned actions) |
-| `test-go` | Lint & test Go code | `golangci-lint` is clean; Go unit tests pass with `-race` and shuffled order; total statement coverage meets the Go threshold; `govulncheck` finds no reachable vulnerability |
+| `test-go` | Lint & test Go code | `golangci-lint` is clean; Go unit tests pass with `-race` and shuffled order; total statement coverage meets the Go threshold; the store and audit tests also pass on PostgreSQL; `govulncheck` finds no reachable vulnerability |
 | `test-ui` | Lint & test UI code | ESLint, Prettier and the TypeScript checks pass; web unit tests pass; coverage meets the web thresholds; `npm audit` finds no high or critical production advisory |
 | `test-ui-browser` | UI tests in Chrome | The built web app works in a real browser, with the API answered by the tests (`web/ui`) |
 | `lint-chart` | Lint & render Helm chart | The chart lints and renders with every values file in `deploy/helm/kubelook/ci`; the rendered objects have the required properties; the rendered `config.yaml` loads with the application's strict loader; invalid combinations fail; `ct lint` is clean |
-| `build-image` | Build & scan image (amd64), Build & scan image (arm64) | The image builds for the architecture, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy) |
-| `test-e2e` | Integration & e2e tests | Kubelook (one replica on SQLite) installed from its chart works against real Vault and two real Kubernetes clusters: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, the browser suite, and the chart upgrade and uninstall. On `main`, the release pull request and changes to what the replicas share, the same suites also pass against real PostgreSQL with two replicas, with sessions and opened clusters shared by both replicas, a replica that stops or dies, the audit roles and the key change |
+| `build-image` | Build & scan image | The image builds from the binary compiled on the runner, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy); amd64 on pull requests, amd64 and arm64 on `main` |
+| `test-e2e` | Integration & e2e tests | Kubelook (one replica on SQLite) works against real Vault and a real Kubernetes cluster: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, Helm jobs, the browser suite, and the Helm chart installs, becomes ready and rolls out a configuration change |
+| `test-e2e-postgres` | Integration tests on PostgreSQL | Two replicas on PostgreSQL share sessions and opened clusters, survive the other one stopping or dying, interrupt a dead replica's job with a retry offer; the database roles and the key change work |
 | `review-dependencies` | Review dependency changes | The change adds no dependency with a high-severity advisory (pull requests and the merge queue; not on pushes to `main`) |
 | `release` | Prepare release | On `main` only, after every check passed: keeps the release pull request up to date, or creates the tag and the GitHub release when that pull request was merged ([releasing.md](releasing.md)) |
 | `publish-image` | Publish container image | On `main` only: pushes the tested amd64 and arm64 builds as one image (`main`, `sha-<commit>`, and the version tags on a release), signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
@@ -57,8 +66,8 @@ There is no aggregate gate job: branch protection requires the check jobs direct
 Adding or renaming a required job means updating both.
 
 Locally: `make it-up && make e2e && make it` runs the real-system tests on SQLite with one replica (needs Docker with cgroup v2;
-`make it-down` removes the environment); `IT_DATABASE=postgres make it-up e2e it` runs them on PostgreSQL with two replicas and adds the
-replica tests, and `make verify` runs lint, unit tests with coverage and the build.
+`make it-down` removes the environment); `IT_DATABASE=postgres make it-up it` runs the two-replica tests on PostgreSQL, and
+`make verify` runs lint, unit tests with coverage and the build.
 
 ## Other workflows
 
@@ -87,9 +96,9 @@ Then write `uses: <owner>/<repo>@<sha> # <tag>`. Dependabot rewrites both the SH
 These cannot be applied from the repository and must be set by an owner:
 
 - Protect `main`; require pull requests, and turn on the merge queue (the workflow runs on `merge_group`).
-- Require these checks: `Lint GitHub Actions workflows`, `Lint & test Go code`, `Lint & test UI code`, `UI tests in Chrome`,
-  `Lint & render Helm chart`, `Build & scan image (amd64)`, `Build & scan image (arm64)`, `Integration & e2e tests` and `Review
-  dependency changes`.
+- Require these checks: `Detect changes`, `Lint GitHub Actions workflows`, `Lint & test Go code`, `Lint & test UI code`,
+  `UI tests in Chrome`, `Lint & render Helm chart`, `Build & scan image`, `Integration & e2e tests`, `Integration tests on
+  PostgreSQL` and `Review dependency changes`.
 - Keep the secret `GH_PAT` (the token release-please uses) as an environment secret of `production` ([releasing.md](releasing.md)).
 - Keep the environment `production` restricted to `main`; the release and publishing jobs and the `netshoot` workflow use it.
 - Restrict who can push to `main`, and disallow force pushes to it.

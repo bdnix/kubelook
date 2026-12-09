@@ -21,8 +21,9 @@ while IFS= read -r k; do
   grep -qF "\`$k\`" docs/configuration.md || fail "docs/configuration.md does not document the key \`$k\`"
 done <<< "$keys"
 
-# Every environment variable that the code reads.
-vars="$(grep -rhoE 'KUBELOOK_[A-Z_]+' --include='*.go' --exclude='*_test.go' cmd internal | sort -u)"
+# Every environment variable that the program reads (not the test-support packages, whose variables
+# docs/development.md describes).
+vars="$(grep -rhoE 'KUBELOOK_[A-Z_]+' --include='*.go' --exclude='*_test.go' --exclude-dir=testutil --exclude-dir=storetest cmd internal | sort -u)"
 while IFS= read -r v; do
   [ -z "$v" ] || grep -qF "\`$v\`" docs/configuration.md || fail "docs/configuration.md does not document the variable \`$v\`"
 done <<< "$vars"
