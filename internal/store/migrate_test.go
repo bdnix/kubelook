@@ -86,7 +86,7 @@ func TestMigrations_EmbeddedApplyCleanlyToEmptyDatabase(t *testing.T) {
 func TestStoretestNew_ReturnsMigratedDatabase(t *testing.T) {
 	db := storetest.New(t)
 	want := store.SQLite
-	if os.Getenv(storetest.PostgresEnv) != "" {
+	if os.Getenv(storetest.ServerEnv) != "" {
 		want = store.Postgres
 	}
 	assert.Equal(t, want, db.Dialect())

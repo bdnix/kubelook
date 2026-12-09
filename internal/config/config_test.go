@@ -191,9 +191,9 @@ func TestLoad_MissingFile_ReportsReadingConfig(t *testing.T) {
 }
 
 func TestLoad_ReportsAllProblemsAtOnce(t *testing.T) {
-	_, err := config.Load(write(t, "database:\n  driver: mysql\nhelm:\n  version: 9\n"), env(nil))
+	_, err := config.Load(write(t, "helm:\n  version: 9\nauth:\n  google:\n    clientId: x\n"), env(nil))
 	require.Error(t, err)
-	for _, want := range []string{"server.publicURL", "database.driver", "helm.version"} {
+	for _, want := range []string{"server.publicURL", "helm.version", "KUBELOOK_GOOGLE_CLIENT_SECRET"} {
 		assert.Contains(t, err.Error(), want)
 	}
 }

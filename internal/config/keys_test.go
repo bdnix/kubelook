@@ -54,5 +54,5 @@ func TestPrintKeys(t *testing.T) {
 		assert.Contains(t, keys, want)
 	}
 	assert.NotContains(t, keys, "EncryptionKey")
-	assert.Len(t, keys, 47, "a key was added or removed: update docs/configuration.md and this number")
+	assert.Len(t, keys, 45, "a key was added or removed: update docs/configuration.md and this number")
 }

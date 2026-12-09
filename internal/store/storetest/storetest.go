@@ -14,20 +14,19 @@ import (
 	"github.com/bdnix/kubelook/internal/store"
 )
 
-// PostgresEnv names a PostgreSQL server (a URL whose role may create databases). When it is set, New gives each test a
-// fresh database on that server instead of SQLite, so the same tests check the queries in both dialects.
-const PostgresEnv = "KUBELOOK_TEST_POSTGRES_URL"
+// ServerEnv names a database server (a URL whose role may create databases). When it is set, New gives each test a
+// fresh database on that server; otherwise each test gets a database file of its own. The tests are the same either way.
+const ServerEnv = "KUBELOOK_TEST_DATABASE_URL"
 
-// New returns a migrated database for the test: SQLite in the test's temporary directory, or a fresh PostgreSQL
-// database when PostgresEnv is set.
+// New returns a migrated database for the test.
 func New(t testing.TB) *store.DB {
 	t.Helper()
-	opts := store.Options{Driver: "sqlite", SQLitePath: filepath.Join(t.TempDir(), "kubelook.db")}
-	if server := os.Getenv(PostgresEnv); server != "" {
-		opts = store.Options{Driver: "postgres", URL: freshPostgres(t, server)}
+	dbURL := "sqlite://" + filepath.Join(t.TempDir(), "kubelook.db")
+	if server := os.Getenv(ServerEnv); server != "" {
+		dbURL = freshDatabase(t, server)
 	}
 	ctx := t.Context()
-	db, err := store.Open(ctx, opts)
+	db, err := store.Open(ctx, dbURL)
 	if err != nil {
 		t.Fatalf("opening test database: %v", err)
 	}
@@ -38,16 +37,16 @@ func New(t testing.TB) *store.DB {
 	return db
 }
 
-// freshPostgres creates an empty database on the server, drops it when the test ends, and returns its URL.
-func freshPostgres(t testing.TB, server string) string {
+// freshDatabase creates an empty database on the server, drops it when the test ends, and returns its URL.
+func freshDatabase(t testing.TB, server string) string {
 	t.Helper()
 	u, err := url.Parse(server)
 	if err != nil {
-		t.Fatalf("%s: %v", PostgresEnv, err)
+		t.Fatalf("%s: %v", ServerEnv, err)
 	}
 	admin, err := sql.Open("pgx", server)
 	if err != nil {
-		t.Fatalf("opening %s: %v", PostgresEnv, err)
+		t.Fatalf("opening %s: %v", ServerEnv, err)
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
