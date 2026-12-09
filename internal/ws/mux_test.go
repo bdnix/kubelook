@@ -88,6 +88,9 @@ func newEnv(t *testing.T) *env {
 		if string(d) == `"early"` {
 			_ = c.Send(ch, "early", nil) // sent before the factory returns
 		}
+		if string(d) == `"racer"` {
+			go func() { _ = c.Send(ch, "racer", nil) }() // may land while the channel is opening or just after
+		}
 		if string(d) == `"watchvis"` {
 			c.OnVisibility(func(h bool) { e.hidden <- h })
 		}
@@ -266,6 +269,29 @@ func TestChannels_FramesSentWhileOpeningFollowTheOpenedFrame(t *testing.T) {
 	send(t, c, "echo.open", 2, "early")
 	assert.Equal(t, "opened", recv(t, c).T)
 	assert.Equal(t, "early", recv(t, c).T)
+}
+
+// A frame another goroutine sends while the channel opens, or just after, still follows the opened frame.
+func TestChannels_AFrameSentFromAnotherGoroutineNeverPrecedesTheOpenedFrame(t *testing.T) {
+	e := newEnv(t)
+	for range 10 {
+		c := e.connect(t)
+		const n = ws.MaxChannels - 10
+		for ch := 1; ch <= n; ch++ {
+			send(t, c, "echo.open", ch, "racer")
+		}
+		opened := map[int]bool{}
+		for range 2 * n {
+			f := recv(t, c)
+			switch f.T {
+			case "opened":
+				opened[f.Ch] = true
+			case "racer":
+				require.True(t, opened[f.Ch], "channel %d: racer before opened", f.Ch)
+			}
+		}
+		_ = c.CloseNow()
+	}
 }
 
 func TestChannels_MoreThanHundredOpenChannels_ServerBusy(t *testing.T) {
