@@ -121,9 +121,10 @@ jobs:
       - name: Unit tests with coverage (>= 90%)
         if: ${{ env.RUN == 'true' }}
         run: make coverage-backend 2>&1 | tee go-coverage.txt
+      # The same flags as the coverage run, so the packages compiled there are reused.
       - name: Store and audit tests on PostgreSQL
         if: ${{ env.RUN == 'true' }}
-        run: go test -race -count=1 ./internal/store/... ./internal/audit/...
+        run: go test -race -count=1 -shuffle=on -covermode=atomic -coverprofile=postgres-coverage.out ./internal/store/... ./internal/audit/...
         env:
           KUBELOOK_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
       - name: Vulnerability check (govulncheck)
