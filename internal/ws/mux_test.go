@@ -398,10 +398,13 @@ func TestSessionEnd_WhileAChannelOpens_TheChannelIsStillClosed(t *testing.T) {
 	testutil.Recv(t, e.entered)
 	ended := make(chan error, 1)
 	go func() { ended <- e.mgr.End(t.Context(), e.sess.Hash) }()
-	select { // the close handshake waits for the reader, which is busy in the factory, until its own timeout
+	// The close handshake waits for the reader, which is busy in the factory, until the library's own timeout.
+	wait, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	select {
 	case err := <-ended:
 		require.NoError(t, err)
-	case <-time.After(20 * time.Second):
+	case <-wait.Done():
 		t.Fatal("the session did not end")
 	}
 	close(e.release)
