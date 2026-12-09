@@ -163,3 +163,5 @@ required check must be green before a merge ([ci.md](ci.md) lists them). A merge
 changed, a release ([releasing.md](releasing.md)).
 
 `AGENTS.md` has the instructions for coding agents that work in this repository.
+
+ timing row docs
