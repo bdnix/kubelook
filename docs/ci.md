@@ -27,9 +27,11 @@ release ──► publish-image ──► publish-chart
 - **One real-system environment, in two sizes.** `test-e2e` starts two kind clusters under test (Kubernetes 1.35 and 1.37), a third
   kind cluster that runs Kubelook from its Helm chart, Vault and the sign-in stand-in. The clusters start in parallel. The browser
   suite, the Go integration suite and the chart's life cycle (upgrade, uninstall) all run against that release. The first pass runs
-  one replica on SQLite (`IT_DATABASE=sqlite`) and is what every pull request runs. On pushes to `main` and on the release pull
-  request (a branch named `release-please--…`, so a release candidate is tested on it) the job then removes the environment and
-  repeats the browser and Go suites on PostgreSQL with two replicas (`IT_DATABASE=postgres`), adding the tests of what the replicas
+  one replica on SQLite (`IT_DATABASE=sqlite`) and is what every pull request runs. On pushes to `main`, on the release pull
+  request (a branch named `release-please--…`, so a release candidate is tested on it), and on a pull request or merge group that
+  changes what the replicas share (the store, sessions, sign-in, opened clusters, the encryption key, the watch hub, the WebSocket
+  layer, jobs, audit, configuration, the chart, the image, the dependencies, the integration environment or this pipeline;
+  `hack/ci-select-postgres.sh` decides, and `make lint` tests it) the job then removes the environment and repeats the browser and Go suites on PostgreSQL with two replicas (`IT_DATABASE=postgres`), adding the tests of what the replicas
   share (the Go tests with the build tag `itpostgres`: sessions and opened clusters across replicas, a replica that stops or dies,
   the audit roles, the key change).
 - **Verified publishing.** After pushing, the publishing jobs verify the signature and the attestations from the registry, run the
@@ -45,7 +47,7 @@ release ──► publish-image ──► publish-chart
 | `test-ui-browser` | UI tests in Chrome | The built web app works in a real browser, with the API answered by the tests (`web/ui`) |
 | `lint-chart` | Lint & render Helm chart | The chart lints and renders with every values file in `deploy/helm/kubelook/ci`; the rendered objects have the required properties; the rendered `config.yaml` loads with the application's strict loader; invalid combinations fail; `ct lint` is clean |
 | `build-image` | Build & scan image (amd64), Build & scan image (arm64) | The image builds for the architecture, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy) |
-| `test-e2e` | Integration & e2e tests | Kubelook (one replica on SQLite) installed from its chart works against real Vault and two real Kubernetes clusters: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, the browser suite, and the chart upgrade and uninstall. On `main` and the release pull request the same suites also pass against real PostgreSQL with two replicas, with sessions and opened clusters shared by both replicas, a replica that stops or dies, the audit roles and the key change |
+| `test-e2e` | Integration & e2e tests | Kubelook (one replica on SQLite) installed from its chart works against real Vault and two real Kubernetes clusters: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, the browser suite, and the chart upgrade and uninstall. On `main`, the release pull request and changes to what the replicas share, the same suites also pass against real PostgreSQL with two replicas, with sessions and opened clusters shared by both replicas, a replica that stops or dies, the audit roles and the key change |
 | `review-dependencies` | Review dependency changes | The change adds no dependency with a high-severity advisory (pull requests and the merge queue; not on pushes to `main`) |
 | `release` | Prepare release | On `main` only, after every check passed: keeps the release pull request up to date, or creates the tag and the GitHub release when that pull request was merged ([releasing.md](releasing.md)) |
 | `publish-image` | Publish container image | On `main` only: pushes the tested amd64 and arm64 builds as one image (`main`, `sha-<commit>`, and the version tags on a release), signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
