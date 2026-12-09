@@ -18,7 +18,7 @@ func TestChart_InstallsReadyAndAConfigurationChangeRollsOutNewPods(t *testing.T)
 	it.Kind(t, "load", "docker-image", "kubelook:dev", "--name", "kubelook-it-alpha")
 	it.Kubectl(t, "alpha", "-n", ns, "create", "secret", "generic", "kubelook-key", "--from-literal=key="+it.AppKey())
 	release := func(verb string, set ...string) {
-		args := []string{verb, "kubelook", "deploy/helm/kubelook", "-n", ns, "-f", "deploy/helm/kubelook/ci/sqlite-values.yaml",
+		args := []string{verb, "kubelook", "deploy/helm/kubelook", "-n", ns, "-f", "deploy/helm/kubelook/ci/minimal-values.yaml",
 			"--set", "image.repository=kubelook", "--set", "image.tag=dev", "--set", "image.pullPolicy=Never",
 			"--wait", "--timeout", "180s"}
 		for _, s := range set {

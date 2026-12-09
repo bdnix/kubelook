@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["encryption", "database", "helm", "audit"],
+  "required": ["encryption", "database", "persistence", "helm", "audit"],
   "properties": {
     "replicaCount": { "type": "integer", "minimum": 1 },
     "encryption": {
@@ -11,8 +11,15 @@
     },
     "database": {
       "type": "object",
-      "required": ["driver"],
-      "properties": { "driver": { "enum": ["sqlite", "postgres"] } }
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "migrationSecret": { "type": "string" }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": { "enabled": { "type": "boolean" } }
     },
     "helm": {
       "type": "object",
@@ -25,33 +32,19 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "database": { "properties": { "driver": { "const": "sqlite" } } } } },
+      "$comment": "A database file on a ReadWriteOnce volume can be used by one pod at a time.",
+      "if": { "properties": { "persistence": { "properties": { "enabled": { "const": true } } } } },
       "then": { "properties": { "replicaCount": { "maximum": 1 } } }
     },
     {
-      "if": { "properties": { "database": { "properties": { "driver": { "const": "postgres" } } } } },
-      "then": { "properties": { "database": { "required": ["existingSecret"], "properties": { "existingSecret": { "type": "string", "minLength": 1 } } } } }
+      "$comment": "Without the volume there is no database file: the database's URL is required.",
+      "if": { "properties": { "persistence": { "properties": { "enabled": { "const": false } } } } },
+      "then": { "properties": { "database": { "required": ["existingSecret"], "properties": { "existingSecret": { "minLength": 1 } } } } }
     },
     {
-      "if": {
-        "properties": {
-          "database": { "properties": { "driver": { "const": "postgres" } } },
-          "audit": { "properties": { "retentionDays": { "minimum": 1 } } }
-        }
-      },
-      "then": {
-        "properties": {
-          "audit": {
-            "required": ["cleanup"],
-            "properties": {
-              "cleanup": {
-                "required": ["credentialsSecret"],
-                "properties": { "credentialsSecret": { "type": "string", "minLength": 1 } }
-              }
-            }
-          }
-        }
-      }
+      "$comment": "The migration hook runs before the release's volume exists, so it needs a database server.",
+      "if": { "properties": { "database": { "required": ["migrationSecret"], "properties": { "migrationSecret": { "minLength": 1 } } } } },
+      "then": { "properties": { "persistence": { "properties": { "enabled": { "const": false } } } } }
     }
   ]
 }

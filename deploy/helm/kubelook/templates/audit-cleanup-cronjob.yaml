@@ -24,7 +24,7 @@ spec:
           {{- with .Values.hostAliases }}
           hostAliases: {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if not (include "kubelook.postgres" .) }}
+          {{- if .Values.persistence.enabled }}
           # A ReadWriteOnce volume: run on the node of the console.
           affinity:
             podAffinity:
@@ -43,7 +43,7 @@ spec:
               args: [audit-cleanup]
               env:
                 {{- include "kubelook.secretEnv" . | nindent 16 }}
-                {{- if include "kubelook.postgres" . }}
+                {{- if .Values.audit.cleanup.credentialsSecret }}
                 - name: KUBELOOK_AUDIT_CLEANUP_DATABASE_URL
                   valueFrom:
                     secretKeyRef:
@@ -54,8 +54,8 @@ spec:
               volumeMounts:
                 - {name: config, mountPath: /etc/kubelook, readOnly: true}
                 - {name: tmp, mountPath: /tmp}
-                {{- if not (include "kubelook.postgres" .) }}
-                - {name: data, mountPath: {{ include "kubelook.dataDir" . }}}
+                {{- if .Values.persistence.enabled }}
+                - {name: data, mountPath: /data}
                 {{- end }}
           volumes:
             - name: config
@@ -63,7 +63,7 @@ spec:
                 name: {{ include "kubelook.fullname" . }}
             - name: tmp
               emptyDir: {}
-            {{- if not (include "kubelook.postgres" .) }}
+            {{- if .Values.persistence.enabled }}
             - name: data
               persistentVolumeClaim:
                 claimName: {{ include "kubelook.fullname" . }}-data
