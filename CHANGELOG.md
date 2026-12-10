@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.0.0-rc.2](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.2...v1.0.0-rc.2) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **chart:** database.driver, database.sqlitePath and database.rolesSecret are removed; with a database server, set persistence.enabled: false.
+* database.driver and database.sqlitePath are removed from the configuration. database.migrateOnStart now defaults to true for every database. kubelook migrate and kubelook audit-cleanup use KUBELOOK_MIGRATE_DATABASE_URL and KUBELOOK_AUDIT_CLEANUP_DATABASE_URL when they are set and the server's URL otherwise, for any database.
+
+### Features
+
+* add resource lists, sign-in and credentials, YAML editing, and secrets features ([57a7fdd](https://github.com/bdnix/kubelook/commit/57a7fdd2a1a95429279ea6ef0fd1b83a389bdec5))
+* **chart:** the chart describes a database URL and a volume, not database products ([a3b16d5](https://github.com/bdnix/kubelook/commit/a3b16d525953feeb9b3a589374908ed899115998))
+* one database URL for every database ([f0028e6](https://github.com/bdnix/kubelook/commit/f0028e636564b0e8a3b21a9ea759aa1c01ac786e))
+* **U0.2:** a local demo of the whole stack with devbox ([9d0f3f2](https://github.com/bdnix/kubelook/commit/9d0f3f20a983f09464784ea598b8b1acbd53b8b4))
+* **U1.1:** re-sealed kubeconfig copies reach the browser ([11ee322](https://github.com/bdnix/kubelook/commit/11ee322761f676cf4ea2e2710a1764fc0713986c))
+* **U1.3:** the resource map sends its graph frames as droppable ([f1ccd66](https://github.com/bdnix/kubelook/commit/f1ccd661162df2dedb250ceaa963991c2c6ec5af))
+* **U1.6:** hack/ci-select-postgres.sh decides which changes run the PostgreSQL integration tests ([5d8ab8b](https://github.com/bdnix/kubelook/commit/5d8ab8ba8b9a5c10240c414a6527b0c960a3ff97))
+* **U1.6:** the PostgreSQL and two-replica integration tests run only when the change can affect them ([828b9d2](https://github.com/bdnix/kubelook/commit/828b9d21e82865b5d7c5cd3f7fbcdc0219d10b9e))
+* **U1.6:** the PostgreSQL pass also runs when a change can affect what the replicas share ([4af2f2c](https://github.com/bdnix/kubelook/commit/4af2f2c09b503542ab12891fbbf7f8b91dad0f5b))
+
+
+### Bug Fixes
+
+* **deps:** dompurify 3.5.1 through the monaco-editor override (GHSA-hrxw-jjj6-2g2j) ([d6dd24a](https://github.com/bdnix/kubelook/commit/d6dd24a2130cdb92a067e5920f3a9b0d680fd3c1))
+* **hack:** scripts run on macOS bash 3 and BSD tools as well as on Linux ([2a56d70](https://github.com/bdnix/kubelook/commit/2a56d700cb7709c149d44cbfd14894b4edfee775))
+* **jobs:** renew job leases on a goroutine of their own ([bc3680f](https://github.com/bdnix/kubelook/commit/bc3680f9ce9bdb93254f497c238fa26fc9579f82))
+* **jobs:** renew job leases on a goroutine of their own in Runner.Run ([89a34b2](https://github.com/bdnix/kubelook/commit/89a34b2ed069f755d6f5110e00f3683111095400))
+* **shell:** hold input until the shell is announced, so a container without bash falls back to sh ([#67](https://github.com/bdnix/kubelook/issues/67)) ([ffa2290](https://github.com/bdnix/kubelook/commit/ffa229063aa99c2405fcfce5a9681e01820c0cfe))
+* **U1.3:** map graphs are latest frames; the droppable queue is gone ([aeba68a](https://github.com/bdnix/kubelook/commit/aeba68ac799bc885ff1bd16b8c69298b8e9593a9))
+* **U1.4:** storagemigration.k8s.io and lifecycle.k8s.io are built-in groups, not custom resources ([564457e](https://github.com/bdnix/kubelook/commit/564457ed3e3094a84b084003a1e40a2db3098b24))
+* **ws:** a channel whose factory returns after the connection closed is closed ([f8e3cf2](https://github.com/bdnix/kubelook/commit/f8e3cf2f128daaf614ccd272aec54028d3571b0a))
+* **ws:** queue opened and the held frames before a channel stops opening ([4d9cdcc](https://github.com/bdnix/kubelook/commit/4d9cdcc427fec41fac14ef1f21939e48fa0d50ec))
+
 ## [0.1.0-rc.2](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.1...v0.1.0-rc.2) (2026-11-25)
 
 
