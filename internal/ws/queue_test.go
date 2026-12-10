@@ -99,3 +99,19 @@ func TestConn_Dropped_FramesAreReportedByChannelKind(t *testing.T) {
 
 	assert.Equal(t, map[string]int{"map": 1, "": 1}, m.byChannel)
 }
+
+func TestConn_Open_FramesHeldWhileOpeningOverflowTheQueue_SlowConsumerClosesTheChannel(t *testing.T) {
+	c := ws.DetachedConn(3)
+	chn := &fakeChannel{}
+	m := ws.NewMux(ws.Deps{})
+	m.Register("flood.open", func(_ context.Context, c *ws.Conn, ch int, _ json.RawMessage) (ws.Channel, error) {
+		for _, t := range []string{"a", "b", "c", "d"} {
+			_ = c.Send(ch, t, nil) // held until the channel is announced
+		}
+		return chn, nil
+	})
+	c.Open(m, ws.In{Op: "flood.open", Ch: 1})
+	assert.Equal(t, []string{"1:opened", "1:a", "1:b", "1:closed"}, types(c))
+	assert.Equal(t, "slow_consumer", c.Pending()[3]["d"].(map[string]any)["reason"])
+	assert.Equal(t, 1, chn.closed)
+}

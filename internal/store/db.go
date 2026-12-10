@@ -10,8 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
-	_ "modernc.org/sqlite"             // registers the "sqlite" driver
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
 
 // Dialect identifies the SQL flavour in use.
@@ -47,10 +48,11 @@ func Open(ctx context.Context, rawURL string) (*DB, error) {
 		}
 		return openSQLite(ctx, path)
 	case "postgres", "postgresql":
-		sdb, err := sql.Open("pgx", rawURL)
+		cfg, err := pgx.ParseConfig(rawURL) // checked now, so a bad URL fails at start and not at the first query
 		if err != nil {
-			return nil, fmt.Errorf("opening %s: %w", u.Redacted(), err)
+			return nil, fmt.Errorf("the database URL %s is not valid: %w", u.Redacted(), err)
 		}
+		sdb := stdlib.OpenDB(*cfg)
 		sdb.SetMaxOpenConns(20)
 		return &DB{DB: sdb, dialect: Postgres}, nil
 	default:

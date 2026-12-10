@@ -164,3 +164,15 @@ func TestInTx_Panic_RollsBackAndRepanics(t *testing.T) {
 	require.NoError(t, db.QueryRow(ctx, "SELECT COUNT(*) FROM t").Scan(&n))
 	assert.Equal(t, 0, n)
 }
+
+func TestOpen_BadURLs_ReturnErrorsWithoutThePassword(t *testing.T) {
+	for _, u := range []string{
+		"postgres://user:hunter2@h:notaport/db",      // not a URL
+		"sqlite:",                                    // names no file
+		"postgres://user:hunter2@h/db?sslmode=bogus", // the driver refuses it
+	} {
+		_, err := store.Open(t.Context(), u)
+		require.Error(t, err, u)
+		assert.NotContains(t, err.Error(), "hunter2", u)
+	}
+}

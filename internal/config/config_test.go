@@ -277,6 +277,13 @@ func TestLogValue_ContainsNoSecrets(t *testing.T) {
 	}
 }
 
+func TestLogValue_ADatabaseURLThatIsNotAURL_IsNotLogged(t *testing.T) {
+	c := config.Config{DatabaseURL: "postgres://user:hunter2@h:notaport/db"}
+	out := c.LogValue().String()
+	assert.Contains(t, out, "(not a URL)")
+	assert.NotContains(t, out, "hunter2")
+}
+
 func TestModule_UnmarshalJSON(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{`{"enabled":"auto"}`, "auto"},

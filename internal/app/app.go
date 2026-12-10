@@ -2,6 +2,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -72,7 +73,7 @@ func auditCleanup(ctx context.Context, stdout, stderr io.Writer, getenv func(str
 		_, _ = fmt.Fprintf(stderr, "audit-cleanup: %v\n", err)
 		return 1
 	}
-	db, err := store.Open(ctx, firstSet(getenv("KUBELOOK_AUDIT_CLEANUP_DATABASE_URL"), cfg.DatabaseURL))
+	db, err := store.Open(ctx, cmp.Or(getenv("KUBELOOK_AUDIT_CLEANUP_DATABASE_URL"), cfg.DatabaseURL))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "audit-cleanup: %v\n", err)
 		return 1
@@ -125,7 +126,7 @@ func migrate(ctx context.Context, stdout, stderr io.Writer, getenv func(string) 
 		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1
 	}
-	db, err := store.Open(ctx, firstSet(getenv("KUBELOOK_MIGRATE_DATABASE_URL"), cfg.DatabaseURL))
+	db, err := store.Open(ctx, cmp.Or(getenv("KUBELOOK_MIGRATE_DATABASE_URL"), cfg.DatabaseURL))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1
@@ -137,14 +138,4 @@ func migrate(ctx context.Context, stdout, stderr io.Writer, getenv func(string) 
 	}
 	_, _ = fmt.Fprintln(stdout, "migrate: schema is up to date")
 	return 0
-}
-
-// firstSet returns the first value that is not empty.
-func firstSet(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
