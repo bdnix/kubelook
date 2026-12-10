@@ -1,13 +1,15 @@
-# PostgreSQL, two replicas, audit cleanup on.
+# A database server reached by its URL: no volume, two replicas, migrations by a hook with their own credentials, and
+# audit cleanup with its own credentials.
 replicaCount: 2
 encryption:
   keySecret: kubelook-key
 server:
   publicURL: https://kubelook.example.org
 database:
-  driver: postgres
   existingSecret: kubelook-db
   migrationSecret: kubelook-db-migrate
+persistence:
+  enabled: false
 audit:
   retentionDays: 30
   cleanup:

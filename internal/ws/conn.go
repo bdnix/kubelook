@@ -37,6 +37,7 @@ type Conn struct {
 	mu        sync.Mutex
 	channels  map[int]Channel
 	opening   map[int][]item // frames sent by a factory before its channel was announced
+	ended     bool           // close has run: a channel whose factory returns now is closed, not registered
 	visSubs   map[int]func(bool)
 	nextSub   int
 	closeOnce sync.Once
@@ -171,6 +172,7 @@ func (c *Conn) close(code websocket.StatusCode, reason string) {
 		c.mu.Lock()
 		chans := c.channels
 		c.channels = map[int]Channel{}
+		c.ended = true
 		c.mu.Unlock()
 		for _, ch := range chans {
 			ch.Close()

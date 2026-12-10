@@ -2,9 +2,6 @@
 # to a stand-in that approves everyone, and the encryption key is published in compose.yaml.
 server:
   publicURL: "http://localhost:8080"
-database:
-  driver: postgres
-  migrateOnStart: true
 auth:
   restrictSignIn: true
   # GitHub only: Kubelook keys users by provider, so "alice via GitHub" and "alice via Google" would be two users with

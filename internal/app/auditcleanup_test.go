@@ -31,9 +31,11 @@ func runWith(env map[string]string, args ...string) (code int, stdout, stderr st
 	return code, out.String(), errb.String()
 }
 
-func TestMain_AuditCleanup_SQLite_DeletesOldRecordsAndReports(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "k.db")
-	db, err := store.Open(t.Context(), store.Options{Driver: "sqlite", SQLitePath: dbPath})
+// migratedWithOldRecords returns the URL of a migrated SQLite database with two audit records from 1970.
+func migratedWithOldRecords(t *testing.T) string {
+	t.Helper()
+	url := "sqlite://" + filepath.Join(t.TempDir(), "k.db")
+	db, err := store.Open(t.Context(), url)
 	require.NoError(t, err)
 	require.NoError(t, store.Migrate(t.Context(), db, store.Migrations()))
 	for id, ts := range map[string]int64{"old-1": 0, "old-2": 1000} { // 1970: far older than any retention
@@ -41,33 +43,33 @@ func TestMain_AuditCleanup_SQLite_DeletesOldRecordsAndReports(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.NoError(t, db.Close())
+	return url
+}
 
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  sqlitePath: "+dbPath+"\naudit:\n  retentionDays: 7\n")
-	code, out, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey}, "audit-cleanup")
+func TestMain_AuditCleanup_DeletesOldRecordsAndReports(t *testing.T) {
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\naudit:\n  retentionDays: 7\n")
+	code, out, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL": migratedWithOldRecords(t)}, "audit-cleanup")
 	assert.Equal(t, 0, code, errOut)
 	assert.Equal(t, "audit-cleanup: deleted 2 records\n", out)
 }
 
 func TestMain_AuditCleanup_RetentionZero_DeletesNothing(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "k.db")
-	db, err := store.Open(t.Context(), store.Options{Driver: "sqlite", SQLitePath: dbPath})
-	require.NoError(t, err)
-	require.NoError(t, store.Migrate(t.Context(), db, store.Migrations()))
-	require.NoError(t, db.Close())
-
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  sqlitePath: "+dbPath+"\n")
-	code, out, _ := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey}, "audit-cleanup")
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n")
+	code, out, _ := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL": migratedWithOldRecords(t)}, "audit-cleanup")
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "audit-cleanup: deleted 0 records\n", out)
 }
 
-func TestMain_AuditCleanup_PostgresWithoutCleanupURL_ExitsWithMessage(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  driver: postgres\n")
-	code, _, errOut := runWith(map[string]string{
-		"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_DATABASE_URL": "postgres://x",
-	}, "audit-cleanup")
-	assert.Equal(t, 1, code)
-	assert.Contains(t, errOut, "KUBELOOK_AUDIT_CLEANUP_DATABASE_URL")
+// A deployment may give the cleanup its own credentials, for any database: then that URL is used, not the server's.
+func TestMain_AuditCleanup_UsesTheCleanupURLWhenItIsSet(t *testing.T) {
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\naudit:\n  retentionDays: 7\n")
+	code, out, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL":               "sqlite:///nonexistent-dir/x/k.db",
+		"KUBELOOK_AUDIT_CLEANUP_DATABASE_URL": migratedWithOldRecords(t)}, "audit-cleanup")
+	assert.Equal(t, 0, code, errOut)
+	assert.Equal(t, "audit-cleanup: deleted 2 records\n", out)
 }
 
 func TestMain_AuditCleanup_MissingConfig_Exit1(t *testing.T) {
@@ -77,8 +79,9 @@ func TestMain_AuditCleanup_MissingConfig_Exit1(t *testing.T) {
 }
 
 func TestMain_AuditCleanup_UnmigratedDatabase_Exit1(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\ndatabase:\n  sqlitePath: "+filepath.Join(t.TempDir(), "empty.db")+"\naudit:\n  retentionDays: 7\n")
-	code, _, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey}, "audit-cleanup")
+	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\naudit:\n  retentionDays: 7\n")
+	code, _, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
+		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "empty.db")}, "audit-cleanup")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errOut, "audit-cleanup:")
 }

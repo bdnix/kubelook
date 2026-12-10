@@ -85,20 +85,18 @@ type Server struct {
 	PublicURL     string `json:"publicURL"`
 }
 
-// Database selects and locates the store.
+// Database configures the store. Which database it is comes from its URL (EnvDatabaseURL), never from the file.
 type Database struct {
-	Driver            string `json:"driver"`
-	SQLitePath        string `json:"sqlitePath"`
-	MigrateOnStartRaw *bool  `json:"migrateOnStart"`
+	MigrateOnStartRaw *bool `json:"migrateOnStart"`
 }
 
-// MigrateOnStart reports whether migrations run when the server starts.
+// MigrateOnStart reports whether migrations run when the server starts (true unless turned off, for every database).
 func (d Database) MigrateOnStart() bool {
-	if d.MigrateOnStartRaw != nil {
-		return *d.MigrateOnStartRaw
-	}
-	return d.Driver == "sqlite"
+	return d.MigrateOnStartRaw == nil || *d.MigrateOnStartRaw
 }
+
+// DefaultDatabaseURL is the database without EnvDatabaseURL: a SQLite file on the data volume.
+const DefaultDatabaseURL = "sqlite:///data/kubelook.db"
 
 // Session holds session lifetimes.
 type Session struct {
@@ -319,8 +317,6 @@ func orDefault[T comparable](v *T, d T) {
 
 func (c *Config) applyDefaults() {
 	orDefault(&c.Server.ListenAddress, ":8080")
-	orDefault(&c.Database.Driver, "sqlite")
-	orDefault(&c.Database.SQLitePath, "/data/kubelook.db")
 	orDefault(&c.Session.IdleTimeout, Duration(30*time.Minute))
 	orDefault(&c.Session.MaxLifetime, Duration(12*time.Hour))
 	orDefault(&c.Auth.Google.IssuerURL, "https://accounts.google.com")
@@ -359,6 +355,9 @@ func (c *Config) applyDefaults() {
 
 func (c *Config) readEnv(getenv func(string) string) error {
 	c.DatabaseURL = getenv(EnvDatabaseURL)
+	if c.DatabaseURL == "" {
+		c.DatabaseURL = DefaultDatabaseURL
+	}
 	c.GoogleSecret = getenv(EnvGoogleSecret)
 	c.GitHubSecret = getenv(EnvGitHubSecret)
 	enc := getenv(EnvEncryptionKey)
@@ -379,15 +378,6 @@ func (c *Config) validate() error {
 
 	if u, err := url.Parse(c.Server.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		add("server.publicURL must be an http or https URL")
-	}
-	switch c.Database.Driver {
-	case "sqlite":
-	case "postgres":
-		if c.DatabaseURL == "" {
-			add("database.driver is postgres: %s is required", EnvDatabaseURL)
-		}
-	default:
-		add("database.driver must be sqlite or postgres, got %q", c.Database.Driver)
 	}
 	switch {
 	case len(c.EncryptionKey) == 0:
@@ -447,10 +437,19 @@ func (c *Config) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("listenAddress", c.Server.ListenAddress),
 		slog.String("publicURL", c.Server.PublicURL),
-		slog.String("databaseDriver", c.Database.Driver),
+		slog.String("database", redactedURL(c.DatabaseURL)),
 		slog.Bool("vaultConfigured", c.Vault.Address != ""),
 		slog.Bool("googleConfigured", c.Auth.Google.ClientID != ""),
 		slog.Bool("githubConfigured", c.Auth.GitHub.ClientID != ""),
 		slog.Int("helmVersion", c.Helm.Version),
 	)
+}
+
+// redactedURL is the URL with its password replaced, or "(not a URL)": never the raw string, which may hold a password.
+func redactedURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(not a URL)"
+	}
+	return u.Redacted()
 }

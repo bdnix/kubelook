@@ -13,9 +13,9 @@ Where a key is not set, the default in the table applies. Durations are Go durat
 | Variable | Needed | Meaning |
 | --- | --- | --- |
 | `KUBELOOK_ENCRYPTION_KEY` | always | The key that encrypts what the console stores for a session: 32 random bytes, base64 (standard, padded). Create it with `head -c 32 /dev/urandom \| base64`. Changing it signs every user out; see [operations.md](operations.md) |
-| `KUBELOOK_DATABASE_URL` | `database.driver: postgres` | The PostgreSQL URL the console connects with. The commands `migrate` and `audit-cleanup` load the whole configuration and need it too |
-| `KUBELOOK_MIGRATE_DATABASE_URL` | `kubelook migrate` on PostgreSQL | A role that may change the schema (the database owner) |
-| `KUBELOOK_AUDIT_CLEANUP_DATABASE_URL` | `kubelook audit-cleanup` on PostgreSQL | The cleanup role, which can only delete audit records older than the retention period |
+| `KUBELOOK_DATABASE_URL` | no | The database: `sqlite:/path/to/file.db` for a database file, `postgres://user:password@host:5432/db` for a server. Default `sqlite:///data/kubelook.db`. See [database.md](database.md) |
+| `KUBELOOK_MIGRATE_DATABASE_URL` | no | Credentials `kubelook migrate` uses instead of `KUBELOOK_DATABASE_URL`, for example ones allowed to change the schema |
+| `KUBELOOK_AUDIT_CLEANUP_DATABASE_URL` | no | Credentials `kubelook audit-cleanup` uses instead of `KUBELOOK_DATABASE_URL`, for example ones allowed to delete audit records |
 | `KUBELOOK_GOOGLE_CLIENT_SECRET` | `auth.google.clientId` is set | OAuth client secret of the Google application |
 | `KUBELOOK_GITHUB_CLIENT_SECRET` | `auth.github.clientId` is set | OAuth client secret of the GitHub application |
 | `KUBELOOK_CONFIG` | no | Path of the configuration file; default `/etc/kubelook/config.yaml` |
@@ -33,9 +33,7 @@ In the chart these come from Secrets that you create and name in the values: `en
 | --- | --- | --- |
 | `server.listenAddress` | `:8080` | Address the server listens on. The chart derives the container port from it |
 | `server.publicURL` | required | The address users open. An `http` or `https` URL. It is the base of the sign-in redirect addresses, and the session cookie gets the `Secure` attribute when it starts with `https://`. Production needs `https://` |
-| `database.driver` | `sqlite` | `sqlite` (one replica) or `postgres` (several replicas) |
-| `database.sqlitePath` | `/data/kubelook.db` | The SQLite file. The chart mounts its volume at the directory of this path |
-| `database.migrateOnStart` | `true` for `sqlite`, `false` for `postgres` | Apply the schema migrations when the server starts. With PostgreSQL the chart runs `kubelook migrate` in a hook instead |
+| `database.migrateOnStart` | `true` | Apply the schema migrations when the server starts. Turn it off when `kubelook migrate` runs separately, for example with its own credentials; the chart does that when `database.migrationSecret` is set |
 | `session.idleTimeout` | `30m` | A session ends after this long without interaction and without an open stream |
 | `session.maxLifetime` | `12h` | The longest a session lives |
 
@@ -94,7 +92,7 @@ In the chart these come from Secrets that you create and name in the values: `en
 | --- | --- | --- |
 | `watch.maxPerUser` | `50` | Watches one user holds at once |
 | `memory.refuseNewWorkPercent` | `80` | Above this share of the memory limit, new watches, shells and Helm jobs are refused with "server busy" |
-| `audit.retentionDays` | `0` | Days to keep audit records; `0` keeps them forever. On PostgreSQL it should equal the `retention_days` given to `deploy/postgres/roles.sql` |
+| `audit.retentionDays` | `0` | Days to keep audit records; `0` keeps them forever. `kubelook audit-cleanup` deletes older ones |
 | `maintenance.banner` | none | A message shown to every signed-in user on every page |
 | `telemetry.otlpEndpoint` | none | Where traces are exported (OpenTelemetry). Empty: no export |
 | `egress.blockLocalAddresses` | `true` | Refuse loopback, link-local (cloud metadata included) and unspecified addresses for addresses a user supplies |
@@ -104,11 +102,12 @@ In the chart these come from Secrets that you create and name in the values: `en
 | Value | Default | Meaning |
 | --- | --- | --- |
 | `image.repository`, `image.tag`, `image.digest`, `image.pullPolicy` | `ghcr.io/bdnix/kubelook`, the chart's app version, none, `IfNotPresent` | The image. A digest replaces the tag |
-| `replicaCount` | `1` | Replicas. More than 1 needs PostgreSQL |
+| `replicaCount` | `1` | Replicas. More than 1 needs a database server (`persistence.enabled: false`) |
 | `encryption.keySecret` | required | Secret with the key `key` |
-| `database.existingSecret`, `database.migrationSecret`, `database.rolesSecret` | none | Secrets for PostgreSQL; see [postgres.md](postgres.md) |
-| `audit.cleanup.schedule`, `audit.cleanup.credentialsSecret` | `17 3 * * *`, none | Schedule and PostgreSQL credentials of the cleanup CronJob, which exists when `audit.retentionDays` is above 0 |
-| `persistence.size`, `persistence.storageClass` | `1Gi`, cluster default | The SQLite volume |
+| `database.existingSecret` | none | Secret with the key `url`: the database's URL. Without it the database is a file on the chart's volume |
+| `database.migrationSecret` | none | Secret with the key `url`: credentials for a hook Job that runs `kubelook migrate` before every install and upgrade; the server then does not migrate on start. Needs a database server |
+| `audit.cleanup.schedule`, `audit.cleanup.credentialsSecret` | `17 3 * * *`, none | Schedule and optional credentials (key `url`) of the cleanup CronJob, which exists when `audit.retentionDays` is above 0 |
+| `persistence.enabled`, `persistence.size`, `persistence.storageClass` | `true`, `1Gi`, cluster default | A volume at `/data` for a database file: one replica, pods replaced on upgrades. Turn it off with a database server |
 | `service.type`, `service.port`, `service.sessionAffinity` | `ClusterIP`, `80`, `None` | The Service |
 | `ingress.*` | off | `enabled`, `className`, `annotations`, `hosts`, `tls` |
 | `resources` | memory limit `512Mi` | Container resources |

@@ -21,10 +21,11 @@ docker run -d --name kubelook -p 8080:8080 \
   ghcr.io/bdnix/kubelook:<version> serve
 ```
 
-The volume must be writable by the user `65532`. `config.yaml` is the file described in [configuration.md](configuration.md); its
-`database.sqlitePath` is `/data/kubelook.db` by default. Put an HTTPS reverse proxy in front.
+The volume must be writable by the user `65532`: without `KUBELOOK_DATABASE_URL` the database is the file
+`/data/kubelook.db` on it ([database.md](database.md)). `config.yaml` is the file described in [configuration.md](configuration.md).
+Put an HTTPS reverse proxy in front.
 
-## Migrations (PostgreSQL)
+## Migrations with their own credentials (optional)
 
 ```bash
 docker run --rm -v "$PWD/config.yaml:/etc/kubelook/config.yaml:ro" \
@@ -34,7 +35,7 @@ docker run --rm -v "$PWD/config.yaml:/etc/kubelook/config.yaml:ro" \
   ghcr.io/bdnix/kubelook:<version> migrate
 ```
 
-Then apply `deploy/postgres/roles.sql` as described in [postgres.md](postgres.md).
+Set `database.migrateOnStart: false` in `config.yaml` when you migrate this way ([database.md](database.md)).
 
 ## Audit cleanup with cron
 

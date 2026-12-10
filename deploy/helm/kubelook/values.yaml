@@ -24,16 +24,13 @@ server:
   publicURL: ""
 
 database:
-  # sqlite (one replica, a PersistentVolumeClaim) or postgres.
-  driver: sqlite
-  sqlitePath: /data/kubelook.db
-  # Secret with the key `url`: the application's PostgreSQL URL. Required with postgres.
+  # Secret with the key `url`: the database's URL, for example postgres://user:password@host:5432/kubelook.
+  # Empty: a database file on the volume of `persistence` (sqlite:///data/kubelook.db).
   existingSecret: ""
-  # Secret with the key `url`: a role that may change the schema. The migrate hook Job uses it.
+  # Optional. Secret with the key `url`: credentials allowed to change the schema. When set, a hook Job runs
+  # `kubelook migrate` with them before every install and upgrade, and the server no longer migrates when it starts.
+  # The hook runs before the release's objects exist, so it needs a database server, not a file on the release's volume.
   migrationSecret: ""
-  # Optional. Secret with the keys `appPassword` and `cleanupPassword`. When set, the migrate hook Job also applies
-  # deploy/postgres/roles.sql (the insert-only application role and the cleanup role) with audit.retentionDays.
-  rolesSecret: ""
 
 auth:
   restrictSignIn: true
@@ -63,7 +60,7 @@ audit:
   retentionDays: 0
   cleanup:
     schedule: "17 3 * * *"
-    # PostgreSQL only. Secret with the key `url`: the cleanup role. Required with postgres and retentionDays > 0.
+    # Optional. Secret with the key `url`: credentials allowed to delete audit records. Empty: the database's URL.
     credentialsSecret: ""
 
 maintenance:
@@ -73,6 +70,9 @@ maintenance:
 # nodeShell, watch, memory, modules, prometheus, telemetry, egress. See docs/configuration.md.
 
 persistence:
+  # A volume mounted at /data, for a database file (the default database). A file can be used by one pod at a time, so
+  # with the volume the chart runs one replica and replaces the pod on upgrades. Turn it off with a database server.
+  enabled: true
   size: 1Gi
   storageClass: ""
 

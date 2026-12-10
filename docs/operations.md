@@ -44,7 +44,7 @@ What happens when a replica stops (PostgreSQL deployments; the tests are in `tes
   interrupted job is never retried automatically: the user sees what is left and clicks Retry, or Roll back
   (`TestPostgres_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFromTheOther`).
 
-With SQLite there is one replica: a restart ends every connection, and the browsers reconnect when it is back.
+With a database file there is one replica: a restart ends every connection, and the browsers reconnect when it is back.
 
 ## When Vault is unreachable
 
@@ -95,7 +95,7 @@ proves this against a real cluster.
 
 ### Reading the audit log
 
-The console has no audit viewer, and its own database role cannot read `audit_events`. Read the records with SQL, as the database
+The console has no audit viewer and never reads `audit_events`. Read the records with SQL, as the database
 owner or through a read-only role you create, or from the JSON lines in your log pipeline. No console user can read another user's
 records through the console. For example, as the database owner:
 
@@ -105,7 +105,7 @@ FROM audit_events WHERE time > (extract(epoch FROM now() - interval '1 day') * 1
 ```
 
 (`time` is Unix milliseconds.) The cleanup command `kubelook audit-cleanup` deletes records older than `audit.retentionDays`; see
-[postgres.md](postgres.md).
+[database.md](database.md).
 
 ## Known limits
 

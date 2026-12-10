@@ -12,11 +12,8 @@ FILE ?=
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/bdnix/kubelook/internal/version.Version=$(VERSION) -X github.com/bdnix/kubelook/internal/version.Commit=$(COMMIT)
-IT_DATABASE ?= sqlite
-export IT_DATABASE
-COVER_TOOL := github.com/vladopajic/go-test-coverage/v2@v2.23.0
 
-.PHONY: docs-check ci-select-test chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
+.PHONY: chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
 
 # The developer tools: golangci-lint and govulncheck, built from Go source. `make verify` needs nothing else installed.
 tools:
@@ -36,14 +33,7 @@ lint-backend:
 lint-frontend:
 	cd web && npm run lint && npm run format:check && npm run typecheck
 
-docs-check:
-	hack/docs-check.sh
-
-# Which changed files make CI run the PostgreSQL and two-replica integration tests (hack/ci-select-postgres.sh).
-ci-select-test:
-	hack/ci-select-postgres-test.sh
-
-lint: lint-backend lint-frontend docs-check ci-select-test
+lint: lint-backend lint-frontend
 	@echo "LINT OK"
 
 test-backend:
@@ -60,9 +50,10 @@ test: test-backend test-frontend
 test-ui:
 	cd web && npx playwright test
 
+# Coverage reports for Codecov, which holds the gates (codecov.yml). The docs tests (docs/) run with the unit tests.
 coverage-backend:
 	go test -race -count=1 -shuffle=on -covermode=atomic -coverprofile=coverage.out ./...
-	go run $(COVER_TOOL) --config=.testcoverage.yml
+	go tool cover -func=coverage.out | tail -1
 
 coverage-frontend:
 	cd web && npx vitest run --coverage
@@ -89,19 +80,20 @@ image:
 verify: lint coverage build
 	@echo "VERIFY OK"
 
-# Integration environment: two kind clusters under test, a host cluster running Kubelook from its Helm chart, Vault,
-# PostgreSQL and an identity stand-in. Needs Docker and a cgroup v2 host. KUBELOOK_IMAGE_ARCHIVE names an image
-# archive to test instead of building kubelook:dev.
+# Integration environment: one kind cluster, Vault, a database server, an identity stand-in and Kubelook as two replicas
+# (hack/it-up.sh). Needs Docker and a cgroup v2 host. KUBELOOK_IMAGE_ARCHIVE names an image archive to test instead of
+# building kubelook:dev.
 it-up: it-tools
 	hack/it-up.sh
 
 it-down:
 	hack/it-down.sh
 
-# IT_DATABASE=postgres runs the tests of the two replicas on PostgreSQL as well (they carry the build tag itpostgres); it
-# must be the value `make it-up` was started with.
+# The store's and the audit log's tests against the environment's database server, then the integration suite.
 it:
-	go test -tags "integration$(if $(filter postgres,$(IT_DATABASE)), itpostgres)" -count=1 -p 1 -timeout 30m -v ./test/integration/...
+	KUBELOOK_TEST_DATABASE_URL="postgres://postgres:postgres@127.0.0.1:15432/postgres?sslmode=disable" \
+	  go test -count=1 ./internal/store/... ./internal/audit/...
+	go test -tags integration -count=1 -p 1 -timeout 15m -v ./test/integration/...
 	@echo "INTEGRATION OK"
 
 e2e:

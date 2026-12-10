@@ -1,4 +1,4 @@
-# The cluster of the local demo. Same node image as the integration environment's beta cluster.
+# The cluster of the verify-kubelook stack. Same node image as the integration environment's cluster.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:

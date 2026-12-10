@@ -1,4 +1,4 @@
-# SQLite, one replica, no audit cleanup: the smallest valid installation.
+# The smallest valid installation: the database is a file on the chart's volume, one replica, no audit cleanup.
 encryption:
   keySecret: kubelook-key
 server:

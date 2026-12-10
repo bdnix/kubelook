@@ -5,6 +5,7 @@ package it
 import (
 	"bufio"
 	"encoding/json"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -20,16 +21,21 @@ type AuditLine struct {
 	Raw     string         `json:"-"`
 }
 
-// podSelector selects the Kubelook pods of the release in the host cluster (not its migrate or cleanup jobs).
-const podSelector = "app.kubernetes.io/name=kubelook,app.kubernetes.io/instance=kubelook,!app.kubernetes.io/component"
-
-// Logs returns what the Kubelook pods have written so far (standard output and error), all replicas together.
+// Logs returns what the Kubelook containers have written so far (standard output and error), all replicas together.
+// A replica that does not exist (the second one on SQLite) is skipped.
 func Logs(t testing.TB) string {
 	t.Helper()
-	return Kubectl(t, "host", "-n", "kubelook", "logs", "-l", podSelector, "--tail=-1", "--max-log-requests=10")
+	var all strings.Builder
+	for _, name := range []string{"kubelook-it-1", "kubelook-it-2"} {
+		out, err := exec.CommandContext(t.Context(), "docker", "logs", name).CombinedOutput() //nolint:gosec // G204: test helper
+		if err == nil {
+			all.Write(out)
+		}
+	}
+	return all.String()
 }
 
-// AuditLines returns the audit records in the log of the Kubelook pods. Lines that are not audit JSON are skipped.
+// AuditLines returns the audit records in the log of the Kubelook containers. Lines that are not audit JSON are skipped.
 func AuditLines(t testing.TB) []AuditLine {
 	t.Helper()
 	var out []AuditLine

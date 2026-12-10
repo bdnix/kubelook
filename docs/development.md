@@ -31,11 +31,11 @@ cd web && npm ci
 | `make lint` | golangci-lint, ESLint, Prettier check, `tsc`, and the documentation check | `LINT OK` |
 | `make test-backend PKG=./internal/x/...` | Go tests of one package with `-race -shuffle=on` | `ok` |
 | `make test-frontend FILE=src/x.test.tsx` | Vitest, one file or all | `Test Files  N passed` |
-| `make coverage` | all unit tests with both coverage gates | `COVERAGE OK` |
+| `make coverage` | all unit tests with coverage reports (`coverage.out`, `web/coverage/lcov.info`); Codecov gates them in CI | `COVERAGE OK` |
 | `make build` | web build, embed in the Go binary, `bin/kubelook` | `BUILD OK` |
 | `make test-ui` | browser tests of the built web app, with the API answered by the tests (`web/ui`) | `N passed` |
 | `make image` | the container image `kubelook:dev` | |
-| `make it-up` / `make it` / `make it-down` | the integration environment (two kind clusters under test, a host cluster running Kubelook from its Helm chart on SQLite, Vault, a sign-in stand-in; `IT_DATABASE=postgres` adds PostgreSQL and a second replica); the Go tests against it; remove it | `IT UP` / `INTEGRATION OK` / `IT DOWN` |
+| `make it-up` / `make it` / `make it-down` | the integration environment (two Kubelook replicas sharing a database server, one kind cluster, Vault, a sign-in stand-in); the store's tests against that database and the integration tests; remove it | `IT UP` / `INTEGRATION OK` / `IT DOWN` |
 | `make e2e` | the browser tests of the whole stack (`test/e2e`); needs `make it-up` | `E2E OK` |
 | `make chart-test` | lint, render and assert the Helm chart; needs no cluster, but installs Helm (`make it-tools`) | `CHART OK` |
 
@@ -59,7 +59,7 @@ internal/            all Go code; one package per concern
   telemetry/ egress/ httpapi/ webui/ testutil/           hardening, the HTTP layer, the embedded web app
   apperr/ version/                                       shared error values, the build version
 web/                 the React single-page app (src/), its unit tests beside the code, and web/ui (browser tests)
-deploy/helm/         the Helm chart; deploy/postgres/roles.sql the hardened database roles
+deploy/helm/         the Helm chart
 test/                integration (build tag integration) and e2e (Playwright)
 hack/                scripts: tools, the integration environment, chart tests, release scripts, docs check
 docs/                the documentation; docs/plans/ holds the finished implementation plans
@@ -86,9 +86,9 @@ PLAN.md              the current implementation plan, with the status of every s
   only `http` and `https`. Monaco and xterm are used only inside `web/src/adapters`.
 - **API conventions.** REST under `/api/v1`, JSON with `camelCase` fields, errors as `{"error":{"code","message"}}` through the one
   function `httpapi.writeError`, and an `X-CSRF-Token` on every request that is not `GET`, `HEAD` or `OPTIONS`.
-- **Coverage.** Go total statement coverage must be at least 90% (`.testcoverage.yml`); the web app needs 90% of lines, statements
-  and functions and 80% of branches (`web/vite.config.ts`). Every exclusion has a reason in a comment next to it, and a new one needs
-  one. Never lower a threshold or skip a test to get green.
+- **Coverage.** Codecov gates it (`codecov.yml`): at least 90% of the backend's and of the frontend's lines, and of the lines a change
+  adds or changes. Every exclusion has a reason in a comment next to it, and a new one needs one. Never lower a gate or skip a test to
+  get green.
 - **Dependencies.** Do not add or upgrade a dependency as part of a feature; Dependabot does upgrades. The exception is a published
   advisory that fails a required check: bump the affected dependency to the nearest fixed version in its own `fix(deps):` commit.
 
@@ -96,10 +96,9 @@ PLAN.md              the current implementation plan, with the status of every s
 
 1. Add the field to `internal/config/config.go` (a `json` tag with the key name), its default in `applyDefaults`, its validation in
    `validate`, and the tests in `internal/config`.
-2. `TestPrintKeys` counts the keys: update the number in `internal/config/keys_test.go`.
-3. Document the key in `docs/configuration.md`. `hack/docs-check.sh` (part of `make lint`) fails when a key or an environment
-   variable that the code reads is missing there.
-4. If the Helm chart should expose it, add a default to `deploy/helm/kubelook/values.yaml` when it needs one: the chart writes every
+2. Document the key in `docs/configuration.md`. The docs tests (`docs/docs_test.go`, part of the unit tests) fail when a key or an
+   environment variable that the code reads is documented nowhere, or a relative link leads nowhere.
+3. If the Helm chart should expose it, add a default to `deploy/helm/kubelook/values.yaml` when it needs one: the chart writes every
    top-level key it knows into `config.yaml`, and the strict loader refuses unknown keys. `make chart-test` checks the rendered file.
 
 ## Running it
@@ -107,18 +106,22 @@ PLAN.md              the current implementation plan, with the status of every s
 ### The whole stack, on your machine
 
 `make it-up` builds the image (or loads the archive named by `KUBELOOK_IMAGE_ARCHIVE`) and starts everything the product talks
-to: two kind clusters under test (alpha on Kubernetes 1.35, beta on 1.37), Vault with cluster mounts, tokens and policies,
-and a stand-in for Google and GitHub sign-in. It installs Kubelook from its Helm chart into a third kind cluster, `host`, with one
-replica on SQLite, and makes it reachable at `http://localhost:18080` and `:18081`. With `IT_DATABASE=postgres` (give the same value to
-`make it-up`, `make e2e` and `make it`) it also starts PostgreSQL and installs two replicas, reachable at `:18080` (either), `:18081`
-(replica 1) and `:18082` (replica 2), and `make it` runs the tests that need them (build tag `itpostgres`).
-`hack/it-kubelook.sh` installs, upgrades, restarts, stops and kills those replicas for the tests.
-Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; kubeconfigs
-for the three clusters are in `.it/kubeconfig-<cluster>-host.yaml`. `make it-down` removes it all. The console of this environment
+to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and two mounts of that cluster (`kubernetes/alpha` and
+`kubernetes/beta`, so Kubelook sees two clusters with different roles), a database server (PostgreSQL), and a stand-in for Google
+and GitHub sign-in. Kubelook runs next to them as two replicas sharing that database: replica 1 at `http://localhost:18080` and
+`:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` migrates the database once, then creates, restarts, stops and kills the
+replicas for the tests.
+Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; the kubeconfig
+of the cluster is `.it/kubeconfig-alpha-host.yaml`. `make it-down` removes it all. The console of this environment
 admits the domain `corp.example` (Google) and the organisation `acme` (GitHub); the integration tests announce to the stand-in which
 account signs in next (`test/integration/it`).
 
-Run the browser suite before the Go suite (`make e2e && make it`): the last Go test upgrades and uninstalls the release; `make it-up` installs it again.
+Run the browser suite before the Go suite (`make e2e && make it`), as CI does: the Go suite's drain test evicts every pod of the
+cluster.
+
+The store's and the audit log's tests give each test a database file of its own. With `KUBELOOK_TEST_DATABASE_URL` set to a
+database server whose credentials may create databases, each test gets a fresh database there instead; the tests are the same.
+`make it` runs them that way against the environment's database server.
 
 ### Only the web app
 
