@@ -1,9 +1,10 @@
 name: CI
 
-# The pipeline (docs/ci.md): every job starts at once and runs only when a pull request changes its paths; the
-# real-system tests start their environment while the image is built and then test that image; on main, after every check passed, release-please updates the release pull request or cuts
-# the release, and the publishing jobs push the very images that were tested, sign and attest them, and verify what
-# they published. Nothing is published from pull requests or the merge queue.
+# The pipeline (docs/ci.md). Plan decides which jobs a change needs. Stage 1 runs the static checks and unit tests;
+# only when all of it passed does the image get built, the browser tests run and, with that image, the end-to-end
+# tests. Coverage goes to Codecov, which holds the coverage gates. On main, after every job passed, release-please
+# updates the release pull request or cuts the release; only a release publishes the tested image and the chart, with
+# the release version.
 on:
   pull_request:
   merge_group:
@@ -12,7 +13,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read   # the paths filter of each job lists the files a pull request changes
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -23,285 +23,47 @@ defaults:
     shell: bash
 
 jobs:
-  # The workflows themselves: actionlint for correctness, zizmor for security (template injection, permissions,
-  # unpinned actions and the like).
-  lint-actions:
-    name: Lint GitHub Actions workflows
+  # Which jobs this change needs. A job that is not needed is skipped without a runner, and GitHub counts a skipped
+  # job as passed. Everything runs on pushes to main, in the merge queue, on the release pull request, and when the
+  # pipeline itself changes.
+  plan:
+    name: Plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read   # the paths filter lists the files a pull request changes
+    outputs:
+      pipeline: ${{ steps.plan.outputs.pipeline }}
+      backend: ${{ steps.plan.outputs.backend }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+      deployment: ${{ steps.plan.outputs.deployment }}
+      build: ${{ steps.plan.outputs.build }}
     steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
+      - id: changes
         if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
+            pipeline:
               - '.github/**'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
-        with:
-          go-cache: lint-actions
-          go: "true"
-      - name: actionlint
-        if: ${{ env.RUN == 'true' }}
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - name: zizmor
-        if: ${{ env.RUN == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}   # for the audits that look actions up on GitHub
-        run: pipx run zizmor==1.33.1 --no-progress --config .github/zizmor.yml .github/workflows .github/actions
-
-  test-go:
-    name: Lint & test Go code
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
               - 'Makefile'
+              - 'hack/**'
+              - 'codecov.yml'
+            backend:
               - '**/*.go'
               - 'go.mod'
               - 'go.sum'
-              - 'internal/**'
-              - 'cmd/**'
               - '.golangci.yml'
-              - '.testcoverage.yml'
-              - 'hack/coverage-summary.sh'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
-        with:
-          go-cache: test-go
-          go: "true"
-      - name: Lint
-        if: ${{ env.RUN == 'true' }}
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-          # Its cache is saved only when its key changes (weekly), so it went stale; the job's Go cache keeps
-          # ~/.cache/golangci-lint instead, refreshed by every build of main.
-          skip-cache: true
-      - name: Unit tests with coverage (>= 90%)
-        if: ${{ env.RUN == 'true' }}
-        run: make coverage-backend 2>&1 | tee go-coverage.txt
-      - name: Vulnerability check (govulncheck)
-        if: ${{ env.RUN == 'true' }}
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-      - name: Report coverage
-        if: ${{ !cancelled() && env.RUN == 'true' }}
-        run: hack/coverage-summary.sh backend >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload coverage report
-        if: ${{ !cancelled() && env.RUN == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-backend
-          path: coverage.out
-          if-no-files-found: warn
-          retention-days: 14
-
-  test-ui:
-    name: Lint & test UI code
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
+              - '**/*.md'
+            frontend:
               - 'web/**'
-              - 'hack/coverage-summary.sh'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
-        with:
-          node: "true"
-      - name: Install dependencies
-        if: ${{ env.RUN == 'true' }}
-        run: npm ci
-        working-directory: web
-      - name: Lint and type check
-        if: ${{ env.RUN == 'true' }}
-        run: make lint-frontend
-      - name: Unit tests with coverage (>= 90%)
-        if: ${{ env.RUN == 'true' }}
-        run: make coverage-frontend 2>&1 | tee web-coverage.txt
-      - name: Dependency audit (npm audit)
-        if: ${{ env.RUN == 'true' }}
-        run: npm audit --omit=dev --audit-level=high
-        working-directory: web
-      - name: Report coverage
-        if: ${{ !cancelled() && env.RUN == 'true' }}
-        run: hack/coverage-summary.sh frontend >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload coverage report
-        if: ${{ !cancelled() && env.RUN == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-frontend
-          path: |
-            web/coverage/lcov.info
-            web/coverage/coverage-summary.json
-          if-no-files-found: warn
-          retention-days: 14
-
-  # The built web app in real Chromium, with the API answered by the tests (web/ui).
-  test-ui-browser:
-    name: UI tests in Chrome
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
-              - 'web/**'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
-        with:
-          node: "true"
-      - name: Install dependencies
-        if: ${{ env.RUN == 'true' }}
-        run: npm ci
-        working-directory: web
-      - name: Build application and run UI tests (in the runner's Google Chrome)
-        if: ${{ env.RUN == 'true' }}
-        run: make test-ui
-        env:
-          PLAYWRIGHT_CHROMIUM_EXECUTABLE: /usr/bin/google-chrome
-      - name: Upload test report
-        if: ${{ failure() && env.RUN == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report
-          path: |
-            web/playwright-report
-            web/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  lint-chart:
-    name: Lint & render Helm chart
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
+            deployment:
               - 'deploy/**'
               - 'ct.yaml'
-              - 'hack/chart-test.sh'
-              - 'hack/install-it-tools.sh'
               - 'internal/config/**'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
-        with:
-          go-cache: lint-chart
-          tools: "true"
-      - name: Lint, render and assert
-        if: ${{ env.RUN == 'true' }}
-        run: make chart-test
-      - if: ${{ env.RUN == 'true' }}
-        uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510 # v2.9.0
-      - name: Lint with chart-testing (it calls helm, from bin/)
-        if: ${{ env.RUN == 'true' }}
-        run: PATH="$PWD/bin:$PATH" ct lint --config ct.yaml
-
-  # The binary is built natively (Go cross-compiles it without CGO) and the Dockerfile's final stage copies it in, so the
-  # image build does no compiling. Pull requests build amd64, which the integration job tests; main also builds arm64 for
-  # the multi-architecture image it publishes. Each image is smoke-tested and scanned before it is handed over.
-  build-image:
-    name: Build & scan image
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      ARCHS: ${{ github.event_name == 'push' && 'amd64 arm64' || 'amd64' }}
-    steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
-              - 'internal/**'
+            build:
               - 'cmd/**'
+              - 'internal/**'
               - 'go.mod'
               - 'go.sum'
               - 'web/**'
@@ -309,30 +71,237 @@ jobs:
               - '.dockerignore'
               - 'VERSION'
               - 'test/**'
-              - 'hack/it-*.sh'
-              - 'hack/vault-setup.sh'
-              - 'hack/install-it-tools.sh'
               - 'deploy/helm/**'
-      - name: Decide whether this job runs
+      - id: plan
         env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          FILTERED: ${{ steps.changes.outcome == 'success' }}
+          PIPELINE: ${{ steps.changes.outputs.pipeline }}
+          BACKEND: ${{ steps.changes.outputs.backend }}
+          FRONTEND: ${{ steps.changes.outputs.frontend }}
+          DEPLOYMENT: ${{ steps.changes.outputs.deployment }}
+          BUILD: ${{ steps.changes.outputs.build }}
+        run: |
+          if [ "$FILTERED" != true ] || [ "$PIPELINE" = true ]; then
+            PIPELINE=true BACKEND=true FRONTEND=true DEPLOYMENT=true BUILD=true
+          fi
+          { echo "pipeline=$PIPELINE"; echo "backend=$BACKEND"; echo "frontend=$FRONTEND"
+            echo "deployment=$DEPLOYMENT"; echo "build=$BUILD"; } | tee -a "$GITHUB_OUTPUT"
+
+  # Stage 1: static checks and unit tests, no services and no browser. A failure here skips everything after it.
+
+  backend:
+    name: "Backend: lint and unit tests"
+    needs: [plan]
+    if: ${{ needs.plan.outputs.backend == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
+        with:
+          go-cache: backend
+          go: "true"
+      - name: Lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          # Its cache is saved only when its key changes (weekly), so it went stale; the job's Go cache keeps
+          # ~/.cache/golangci-lint instead, refreshed by every build of main.
+          skip-cache: true
+      - name: Unit tests with coverage, and the docs tests
+        run: make coverage-backend
+      - name: Vulnerability check (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: Hand the coverage report to the Coverage job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-backend
+          path: coverage.out
+          if-no-files-found: error
+          retention-days: 3
+
+
+  frontend:
+    name: "Frontend: lint and unit tests"
+    needs: [plan]
+    if: ${{ needs.plan.outputs.frontend == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node: "true"
+      - name: Install dependencies
+        run: npm ci
+        working-directory: web
+      - name: Lint and type check
+        run: make lint-frontend
+      - name: Unit tests with coverage
+        run: make coverage-frontend
+      - name: Dependency audit (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: web
+      - name: Hand the coverage report to the Coverage job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-frontend
+          path: web/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 3
+
+
+  deployment:
+    name: "Deployment: lint and render"
+    needs: [plan]
+    if: ${{ needs.plan.outputs.deployment == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          go-cache: deployment
+          tools: "true"
+      - name: Lint, render and assert
+        run: make chart-test
+      - uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510 # v2.9.0
+      - name: Lint with chart-testing (it calls helm, from bin/)
+        run: PATH="$PWD/bin:$PATH" ct lint --config ct.yaml
+
+
+  # The workflows themselves: actionlint for correctness, zizmor for security (template injection, permissions,
+  # unpinned actions and the like).
+  pipeline:
+    name: "Pipeline: lint"
+    needs: [plan]
+    if: ${{ needs.plan.outputs.pipeline == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          go-cache: pipeline
+          go: "true"
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}   # for the audits that look actions up on GitHub
+        run: pipx run zizmor==1.33.1 --no-progress --config .github/zizmor.yml .github/workflows .github/actions
+
+
+  # Pull requests and the merge queue (the action compares the merge group's base and head there). Not on pushes to
+  # main: there is nothing to compare, and the change was reviewed on its way in.
+  dependencies:
+    name: "Dependencies: review"
+    needs: [plan]
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Review added and changed dependencies
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+
+  # Sends the unit-test coverage of the parts that were tested to Codecov, then asks Codecov to report on the commit:
+  # codecov/project/backend, codecov/project/frontend and codecov/patch hold the 90% gates (codecov.yml). A part that
+  # was not tested keeps its last report; a change that touches no code gets an empty upload, so the statuses still
+  # report.
+  coverage:
+    name: "Coverage: upload"
+    needs: [plan, backend, frontend]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BACKEND: ${{ needs.backend.result == 'success' }}
+      FRONTEND: ${{ needs.frontend.result == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ env.BACKEND == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-backend
+      - if: ${{ env.FRONTEND == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-frontend
+          path: web/coverage
+      - name: Upload the backend report
+        if: ${{ env.BACKEND == 'true' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.out
+          disable_search: true
+          flags: backend
+          fail_ci_if_error: true
+      - name: Upload the frontend report
+        if: ${{ env.FRONTEND == 'true' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: web/coverage/lcov.info
+          disable_search: true
+          flags: frontend
+          fail_ci_if_error: true
+      - name: No code changed (empty upload)
+        if: ${{ env.BACKEND != 'true' && env.FRONTEND != 'true' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          run_command: empty-upload
+          fail_ci_if_error: true
+      - name: Ask Codecov to report on the commit
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          run_command: send-notifications
+          fail_ci_if_error: true
+
+  # After stage 1 passed. The binary is built natively (Go cross-compiles it without CGO) and the Dockerfile's final
+  # stage copies it in, so the image build does no compiling. Pull requests build amd64, which End-to-end tests; main
+  # also builds arm64 for the multi-architecture image a release publishes. Each image is smoke-tested and scanned
+  # before it is handed over.
+  build:
+    name: "Build: image and scan"
+    needs: [plan, backend, frontend, deployment, pipeline, dependencies]
+    if: ${{ needs.plan.outputs.build == 'true' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ARCHS: ${{ github.event_name == 'push' && 'amd64 arm64' || 'amd64' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
         with:
           go: "true"
-          go-cache: build-image
+          go-cache: build
           node: "true"
       - name: Build the web app
-        if: ${{ env.RUN == 'true' }}
         run: npm ci && cd .. && make build-frontend
         working-directory: web
       - name: Build the binaries
-        if: ${{ env.RUN == 'true' }}
         run: |
           for arch in $ARCHS; do
             GOOS=linux GOARCH="$arch" make build-backend BIN="$RUNNER_TEMP/linux-$arch/out" \
@@ -340,14 +309,12 @@ jobs:
           done
       # The build context "build" replaces the Dockerfile's build stage with the binary built above.
       - name: Build the images
-        if: ${{ env.RUN == 'true' }}
         run: |
           for arch in $ARCHS; do
             docker build -q --platform "linux/$arch" --build-context build="$RUNNER_TEMP/linux-$arch" -t "kubelook:dev-$arch" .
             docker save -o "$RUNNER_TEMP/kubelook-$arch.tar" "kubelook:dev-$arch"
           done
       - name: Smoke test (runs, as 65532:65532, without a shell)
-        if: ${{ env.RUN == 'true' }}
         run: |
           docker run --rm kubelook:dev-amd64 version
           for arch in $ARCHS; do
@@ -355,7 +322,6 @@ jobs:
           done
           if docker run --rm --entrypoint /bin/sh kubelook:dev-amd64 -c true 2>/dev/null; then echo "the image has a shell" >&2; exit 1; fi
       - name: Scan amd64 (Trivy; fails on fixable HIGH or CRITICAL)
-        if: ${{ env.RUN == 'true' }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
@@ -375,7 +341,6 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
       - name: Hand the images to the next jobs
-        if: ${{ env.RUN == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: images
@@ -383,76 +348,77 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Kubelook as a user meets it: the image runs as two replicas sharing a database server, next to real Vault, the
-  # identity stand-in and one kind cluster (hack/it-up.sh). The browser suite, then the store's tests against that database
-  # and the Go integration suite (its last test installs the Helm chart into the cluster).
-  test-e2e:
-    name: Integration & e2e tests
-    needs: [build-image]
+
+  # After stage 1 passed: the built web app in a real browser, with the API answered by the tests (web/ui).
+  frontend-browser:
+    name: "Frontend: browser tests"
+    needs: [plan, backend, frontend, deployment, pipeline, dependencies]
+    if: ${{ needs.plan.outputs.frontend == 'true' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      # Runs only when a pull request changes one of these paths; otherwise the steps below are skipped and the job
-      # passes in seconds. Pushes to main, the merge queue and the release pull request always run it.
-      - id: paths
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            run:
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - 'Makefile'
-              - 'internal/**'
-              - 'cmd/**'
-              - 'go.mod'
-              - 'go.sum'
-              - 'web/**'
-              - 'Dockerfile'
-              - '.dockerignore'
-              - 'VERSION'
-              - 'test/**'
-              - 'hack/it-*.sh'
-              - 'hack/vault-setup.sh'
-              - 'hack/install-it-tools.sh'
-              - 'deploy/helm/**'
-      - name: Decide whether this job runs
-        env:
-          UNAFFECTED: ${{ steps.paths.outputs.run == 'false' }}
-        run: if [ "$UNAFFECTED" = true ]; then echo "RUN=false" >> "$GITHUB_ENV"; else echo "RUN=true" >> "$GITHUB_ENV"; fi
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-        if: ${{ env.RUN == 'true' }}
         with:
-          go-cache: test-e2e
+          node: "true"
+      - name: Install dependencies
+        run: npm ci
+        working-directory: web
+      - name: Build application and run UI tests (in the runner's Google Chrome)
+        run: make test-ui
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE: /usr/bin/google-chrome
+      - name: Upload test report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+
+  # Kubelook as a user meets it: the image runs as two replicas sharing a database server, next to real Vault, the
+  # identity stand-in and one kind cluster (hack/it-up.sh). The browser suite, then the store's tests against that
+  # database and the integration suite (its last test installs the Helm chart into the cluster).
+  e2e:
+    name: "End-to-end: full stack"
+    needs: [plan, build]
+    if: ${{ needs.plan.outputs.build == 'true' && !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          go-cache: e2e
           tools: "true"
           node: "true"
-      - if: ${{ env.RUN == 'true' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: images
           path: ${{ runner.temp }}
       - name: Start the environment
-        if: ${{ env.RUN == 'true' }}
         run: make it-up
         env:
           KUBELOOK_IMAGE_ARCHIVE: ${{ runner.temp }}/kubelook-amd64.tar
       - name: Browser end-to-end tests (in the runner's Google Chrome)
-        if: ${{ env.RUN == 'true' }}
         run: make e2e
         env:
           PLAYWRIGHT_CHROMIUM_EXECUTABLE: /usr/bin/google-chrome
       - name: Integration tests
-        if: ${{ env.RUN == 'true' }}
         run: make it
       - name: Collect logs
-        if: ${{ failure() && env.RUN == 'true' }}
+        if: ${{ failure() }}
         run: hack/it-logs.sh it-logs
       - name: Upload logs
-        if: ${{ failure() && env.RUN == 'true' }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-logs
@@ -462,32 +428,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Pull requests and the merge queue (the action compares the merge group's base and head there). Not on pushes to
-  # main: there is nothing to compare, and the change was reviewed on its way in.
-  review-dependencies:
-    name: Review dependency changes
-    if: ${{ github.event_name != 'push' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Review added and changed dependencies
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-
-  # Publishes only from pushes to main. A build is a release build when v<VERSION> is not a tag yet: the release
-  # is created by the last job, which creates the tag on the tested commit (docs/releasing.md).
 
   # On main, after every check passed: release-please keeps the release pull request up to date, and when that pull
   # request was merged it creates the tag and the GitHub release (docs/releasing.md). It runs here, after the checks,
   # so a release is never cut from a commit whose checks failed.
   release:
-    name: Prepare release
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [lint-actions, test-go, test-ui, test-ui-browser, lint-chart, build-image, test-e2e]
+    name: "Release: prepare"
+    needs: [plan, backend, frontend, deployment, pipeline, coverage, build, frontend-browser, e2e]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production   # restricted to the main branch in the repository settings (docs/ci.md)
@@ -507,11 +455,12 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Pushes the images the build job made and the tests used (never a rebuild), as one multi-architecture image; signs
-  # it; attests provenance and the SBOM of each architecture; then verifies all of it from the registry.
+  # Only when a release was cut: pushes the images the build job made and the tests used (never a rebuild), as one
+  # multi-architecture image tagged with the release version; signs it; attests provenance and the SBOM of each
+  # architecture; then verifies all of it from the registry.
   publish-image:
-    name: Publish container image
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    name: "Release: publish image"
+    if: ${{ needs.release.outputs.release_created == 'true' }}
     needs: [release]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -525,7 +474,6 @@ jobs:
       digest: ${{ steps.manifest.outputs.digest }}
     env:
       IMAGE: ghcr.io/bdnix/kubelook
-      RELEASE: ${{ needs.release.outputs.release_created }}
       VERSION: ${{ needs.release.outputs.version }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -544,9 +492,9 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             loaded="$(docker load -q -i "$RUNNER_TEMP/kubelook-$arch.tar" | sed -n 's/^Loaded image: //p')"
-            docker tag "$loaded" "$IMAGE:sha-$GITHUB_SHA-$arch"
-            docker push -q "$IMAGE:sha-$GITHUB_SHA-$arch"
-            echo "$arch=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA-$arch" --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
+            docker tag "$loaded" "$IMAGE:$VERSION-$arch"
+            docker push -q "$IMAGE:$VERSION-$arch"
+            echo "$arch=$(docker buildx imagetools inspect "$IMAGE:$VERSION-$arch" --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
           done
       - name: Create the multi-architecture image
         id: manifest
@@ -554,14 +502,11 @@ jobs:
           AMD64: ${{ steps.arch.outputs.amd64 }}
           ARM64: ${{ steps.arch.outputs.arm64 }}
         run: |
-          tags=(-t "$IMAGE:main" -t "$IMAGE:sha-$GITHUB_SHA")
-          if [ "$RELEASE" = "true" ]; then
-            tags+=(-t "$IMAGE:$VERSION")
-            # The moving <major>.<minor> tag only for final versions, never for release candidates.
-            [[ "$VERSION" == *-* ]] || tags+=(-t "$IMAGE:${VERSION%.*}")
-          fi
+          tags=(-t "$IMAGE:$VERSION")
+          # The moving <major>.<minor> tag only for final versions, never for release candidates.
+          [[ "$VERSION" == *-* ]] || tags+=(-t "$IMAGE:${VERSION%.*}")
           docker buildx imagetools create "${tags[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
-          echo "digest=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
+          echo "digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign (keyless)
         env:
@@ -613,10 +558,11 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml"
           docker run --rm "$IMAGE@$DIGEST" version
 
-  # The chart as an OCI artifact, pinned to the digest of the image just published; then pulled back and rendered.
-  publish-chart:
-    name: Publish Helm chart
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  # Only when a release was cut: the chart as an OCI artifact with the release version, pinned to the digest of the
+  # image just published; then pulled back and rendered, and attached to the GitHub release.
+  publish-deployment:
+    name: "Release: publish deployment"
+    if: ${{ needs.release.outputs.release_created == 'true' }}
     needs: [release, publish-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -625,7 +571,6 @@ jobs:
       contents: write   # the chart archive is attached to the GitHub release
       packages: write
     env:
-      RELEASE: ${{ needs.release.outputs.release_created }}
       VERSION: ${{ needs.release.outputs.version }}
       TAG: ${{ needs.release.outputs.tag_name }}
       DIGEST: ${{ needs.publish-image.outputs.digest }}
@@ -638,7 +583,7 @@ jobs:
           tools: "true"
       - name: Package the chart
         run: |
-          if [ "$RELEASE" = "true" ]; then chart_version="$VERSION"; else chart_version="$(cat VERSION)-main.${GITHUB_SHA::7}"; fi
+          chart_version="$VERSION"
           rm -rf "$RUNNER_TEMP/chart" && mkdir -p "$RUNNER_TEMP/chart" "$RUNNER_TEMP/out"
           cp -R deploy/helm/kubelook "$RUNNER_TEMP/chart/kubelook"
           sed -i -E "s#^(  digest: )\"\"\$#\1\"$DIGEST\"#" "$RUNNER_TEMP/chart/kubelook/values.yaml"
@@ -662,7 +607,6 @@ jobs:
           bin/helm template kubelook "$RUNNER_TEMP/pulled/kubelook-$CHART_VERSION.tgz" -f deploy/helm/kubelook/ci/minimal-values.yaml \
             | grep -q "image: \"ghcr.io/bdnix/kubelook@$DIGEST\""
       - name: Attach the chart to the release
-        if: ${{ env.RELEASE == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

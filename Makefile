@@ -12,9 +12,8 @@ FILE ?=
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/bdnix/kubelook/internal/version.Version=$(VERSION) -X github.com/bdnix/kubelook/internal/version.Commit=$(COMMIT)
-COVER_TOOL := github.com/vladopajic/go-test-coverage/v2@v2.23.0
 
-.PHONY: docs-check chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
+.PHONY: chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
 
 # The developer tools: golangci-lint and govulncheck, built from Go source. `make verify` needs nothing else installed.
 tools:
@@ -34,10 +33,7 @@ lint-backend:
 lint-frontend:
 	cd web && npm run lint && npm run format:check && npm run typecheck
 
-docs-check:
-	hack/docs-check.sh
-
-lint: lint-backend lint-frontend docs-check
+lint: lint-backend lint-frontend
 	@echo "LINT OK"
 
 test-backend:
@@ -54,9 +50,10 @@ test: test-backend test-frontend
 test-ui:
 	cd web && npx playwright test
 
+# Coverage reports for Codecov, which holds the gates (codecov.yml). The docs tests (docs/) run with the unit tests.
 coverage-backend:
 	go test -race -count=1 -shuffle=on -covermode=atomic -coverprofile=coverage.out ./...
-	go run $(COVER_TOOL) --config=.testcoverage.yml
+	go tool cover -func=coverage.out | tail -1
 
 coverage-frontend:
 	cd web && npx vitest run --coverage

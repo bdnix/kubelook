@@ -7,64 +7,71 @@ release and publishing jobs have write permissions.
 ## How the pipeline is built
 
 ```
-pull request / merge queue / main
-├── lint-actions
-├── test-go
-├── test-ui
-├── test-ui-browser
-├── lint-chart
-├── review-dependencies (pull requests and merge queue)
-├── build-image
-└── test-e2e            (needs the image of build-image)
-                                                        │
-main only, after every check above passed:              ▼
-release ──► publish-image ──► publish-chart
+pull request · merge queue · push to main
+Plan ─┬─ Stage 1: Backend: lint and unit tests · Frontend: lint and unit tests · Deployment: lint and render
+      │           Pipeline: lint · Dependencies: review
+      │              └── Coverage: upload (after Backend and Frontend) ──► Codecov: codecov/project/backend,
+      │                                                                    codecov/project/frontend, codecov/patch
+      └─ after stage 1 passed: Build: image and scan ──► End-to-end: full stack
+                               Frontend: browser tests
+main, after every job passed:  Release: prepare ──► Release: publish image ──► Release: publish deployment (a release only)
 ```
 
-- **Each job runs only for the changes it tests.** Every job starts at once and keeps its name (each is a required check). Its
-  first step lists the paths it tests (`dorny/paths-filter`, from the pull request's list of changed files); when a pull request
-  changes none of them, the job's other steps are skipped and it passes in seconds. Pushes to `main`, the merge queue, the release
-  pull request (a branch named `release-please--…`) and changes to the pipeline itself (`ci.yml`, `.github/actions`, the
-  `Makefile`) run every job. GitHub's workflow-level `paths:` filter is not used: a workflow it skips leaves its required checks
-  pending, which blocks the merge.
-- **Build once, without compiling in Docker.** `build-image` compiles the binary on the runner (Go cross-compiles it with CGO off,
-  using the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the
-  image build only copies the binary in. Pull requests build amd64, which the later jobs test; `main` also builds arm64 for the
-  multi-architecture image it publishes. Each image is scanned, the amd64 one smoke-tested, and both are kept as an artifact, so
-  what is published is what was tested.
-- **Kubelook as a user meets it.** `test-e2e` runs the image as two replicas sharing a database server, next to real Vault, the
-  sign-in stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster twice, as `alpha` and `beta`, so Kubelook sees
-  two clusters with different roles. The browser suite runs first; then `make it` runs the store's and the audit log's tests
-  against that database server, and the Go integration suite, including what two replicas share (sessions and opened clusters, a
-  replica that stops or dies, a job of a killed replica) and the key change. Its last test installs the Helm chart into the
-  cluster and upgrades it.
+- **Plan decides what a change needs.** It lists the files a pull request changes (`dorny/paths-filter`) and says which jobs
+  test them. A job that is not needed is skipped without starting a runner, and GitHub counts a skipped job as passed. Pushes to
+  `main`, the merge queue, the release pull request (a branch named `release-please--…`) and changes to the pipeline itself
+  (`.github/**`, `Makefile`, `hack/**`, `codecov.yml`) run every job. GitHub's workflow-level `paths:` filter is not used: a
+  workflow it skips leaves its required checks pending, which blocks the merge.
+- **Fail fast.** Stage 1 is the static checks and unit tests: no services, no browser. If any of it fails, nothing after it starts:
+  no image is built, no browser starts, no environment comes up.
+- **Coverage gates live in Codecov.** The Coverage job uploads the unit-test reports of the parts that were tested, under the flags
+  `backend` and `frontend`, and asks Codecov to report. `codecov.yml` sets the gates: each part at least 90% of its lines
+  (`codecov/project/backend`, `codecov/project/frontend`) and at least 90% of the lines a change adds or changes
+  (`codecov/patch`). A part that was not tested keeps its last report (carryforward); a change that touches no code gets an empty
+  upload, so the statuses still report.
+- **Build once, without compiling in Docker.** `build` compiles the binary on the runner (Go cross-compiles it with CGO off, using
+  the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the image
+  build only copies the binary in. Pull requests build amd64, which End-to-end tests; `main` also builds arm64 for the
+  multi-architecture image a release publishes. Each image is smoke-tested and scanned before it is handed over, so what is
+  published is what was tested.
+- **Kubelook as a user meets it.** `e2e` runs the image as two replicas sharing a database server, next to real Vault, the sign-in
+  stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster twice, as `alpha` and `beta`, so Kubelook sees two
+  clusters with different roles. The browser suite runs first; then `make it` runs the store's and the audit log's tests against
+  that database server, and the Go integration suite, including what two replicas share (sessions and opened clusters, a replica
+  that stops or dies, a job of a killed replica) and the key change. Its last test installs the Helm chart into the cluster and
+  upgrades it.
 - **Only Kubelook is tested.** The suites check what Kubelook does with Kubernetes, Vault and its database, not those systems
   themselves: one Kubernetes version, no tests of Helm's or Kubernetes' own behaviour, and timings that Kubelook's unit tests
   prove with a fake clock are not waited for in real time.
-- **Verified publishing.** After pushing, the publishing jobs verify the signature and the attestations from the registry, run the
-  published image, and pull the published chart back and render it.
+- **Only a release publishes**, with the release version ([releasing.md](releasing.md)). After pushing, the publishing jobs verify
+  the signature and the attestations from the registry, run the published image, and pull the published chart back and render it.
 
 ## Jobs and what each proves
 
-| Job ID | Name in the checks list | Proves |
-| --- | --- | --- |
-| `lint-actions` | Lint GitHub Actions workflows | actionlint finds no error in the workflows; zizmor finds no security problem (template injection, excessive permissions, unpinned actions) |
-| `test-go` | Lint & test Go code | `golangci-lint` is clean; Go unit tests pass with `-race` and shuffled order; total statement coverage meets the Go threshold; `govulncheck` finds no reachable vulnerability |
-| `test-ui` | Lint & test UI code | ESLint, Prettier and the TypeScript checks pass; web unit tests pass; coverage meets the web thresholds; `npm audit` finds no high or critical production advisory |
-| `test-ui-browser` | UI tests in Chrome | The built web app works in a real browser, with the API answered by the tests (`web/ui`) |
-| `lint-chart` | Lint & render Helm chart | The chart lints and renders with every values file in `deploy/helm/kubelook/ci`; the rendered objects have the required properties; the rendered `config.yaml` loads with the application's strict loader; invalid combinations fail; `ct lint` is clean |
-| `build-image` | Build & scan image | The image builds from the binary compiled on the runner, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy); amd64 on pull requests, amd64 and arm64 on `main` |
-| `test-e2e` | Integration & e2e tests | Kubelook, as two replicas sharing a database server, works against real Vault and a real Kubernetes cluster: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, Helm jobs, the browser suite, sessions and jobs shared by the replicas, the key change, the store's queries on the database server, and the Helm chart installs, becomes ready and rolls out a configuration change |
-| `review-dependencies` | Review dependency changes | The change adds no dependency with a high-severity advisory (pull requests and the merge queue; not on pushes to `main`) |
-| `release` | Prepare release | On `main` only, after every check passed: keeps the release pull request up to date, or creates the tag and the GitHub release when that pull request was merged ([releasing.md](releasing.md)) |
-| `publish-image` | Publish container image | On `main` only: pushes the tested amd64 and arm64 builds as one image (`main`, `sha-<commit>`, and the version tags on a release), signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
-| `publish-chart` | Publish Helm chart | On `main` only: publishes the chart pinned to that image's digest, pulls it back and renders it, and on a release attaches it to the GitHub release |
+Job names name a part of the product or of the process, never a language or a tool, so a change of tools needs no rename.
 
-There is no aggregate gate job: branch protection requires the check jobs directly, and `release` lists them in `needs`.
-Adding or renaming a required job means updating both.
+| Job ID | Name in the checks list | Runs when | Proves |
+| --- | --- | --- | --- |
+| `plan` | Plan | always | Which jobs the change needs |
+| `backend` | Backend: lint and unit tests | backend code, `go.mod`/`go.sum`, its lint config, or any Markdown changed | `golangci-lint` is clean; unit tests pass with `-race` and shuffled order; `govulncheck` finds no reachable vulnerability; the docs tests (`docs/docs_test.go`) find every configuration key and environment variable documented and every relative link valid |
+| `frontend` | Frontend: lint and unit tests | `web/**` changed | ESLint, Prettier and the TypeScript checks pass; unit tests pass; `npm audit` finds no high or critical production advisory |
+| `deployment` | Deployment: lint and render | `deploy/**`, `ct.yaml` or `internal/config/**` changed | The chart lints and renders with every values file in `deploy/helm/kubelook/ci`; the rendered objects have the required properties; the rendered `config.yaml` loads with the application's strict loader; invalid combinations fail; `ct lint` is clean |
+| `pipeline` | Pipeline: lint | the pipeline changed | actionlint finds no error in the workflows; zizmor finds no security problem |
+| `dependencies` | Dependencies: review | pull requests and the merge queue | The change adds no dependency with a high-severity advisory |
+| `coverage` | Coverage: upload | after Backend and Frontend passed or were skipped | Codecov received the reports and was asked to report |
+| `build` | Build: image and scan | after stage 1, when anything in the image or its tests changed | The image builds from the binary compiled on the runner, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy) |
+| `frontend-browser` | Frontend: browser tests | after stage 1, when `web/**` changed | The built web app works in a real browser, with the API answered by the tests (`web/ui`) |
+| `e2e` | End-to-end: full stack | after Build | Kubelook, as two replicas sharing a database server, works against real Vault and a real Kubernetes cluster: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, Helm jobs, the browser suite, sessions and jobs shared by the replicas, the key change, the store's queries on the database server, and the Helm chart installs, becomes ready and rolls out a configuration change |
+| `release` | Release: prepare | push to `main`, after every job passed | Keeps the release pull request up to date, or creates the tag and the GitHub release when that pull request was merged ([releasing.md](releasing.md)) |
+| `publish-image` | Release: publish image | a release was cut | Pushes the tested amd64 and arm64 builds as one image with the release version, signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
+| `publish-deployment` | Release: publish deployment | a release was cut | Publishes the chart with the release version, pinned to that image's digest, pulls it back and renders it, and attaches it to the GitHub release |
 
-Locally: `make it-up && make e2e && make it` runs the real-system tests (needs Docker with cgroup v2; `make it-down` removes the
-environment), and `make verify` runs lint, unit tests with coverage and the build.
+There is no aggregate gate job: branch protection requires the jobs directly, and `release` lists them in `needs`. Adding or
+renaming a required job means updating both.
+
+Locally: `make verify` runs lint, the unit tests (the docs tests included) with coverage, and the build;
+`make it-up && make e2e && make it` runs the real-system tests (needs Docker with cgroup v2; `make it-down` removes the
+environment).
 
 ## Other workflows
 
@@ -74,9 +81,9 @@ environment), and `make verify` runs lint, unit tests with coverage and the buil
 
 ## Coverage rules
 
-Coverage is enforced by the configuration, which is the only source of truth: `.testcoverage.yml` for Go (total statement coverage,
-and the excluded paths) and `web/vite.config.ts` for the web app (thresholds and excluded paths). Each exclusion has its reason in a
-comment there; a new exclusion needs one too.
+Codecov holds the gates (`codecov.yml`): at least 90% of each part's lines and of the lines a change adds or changes. What is not
+product code is excluded there (Go) and in `web/vite.config.ts` (the web app), each exclusion with its reason in a comment; a new
+exclusion needs one too.
 
 ## Updating a pinned action
 
@@ -93,10 +100,12 @@ Then write `uses: <owner>/<repo>@<sha> # <tag>`. Dependabot rewrites both the SH
 These cannot be applied from the repository and must be set by an owner:
 
 - Protect `main`; require pull requests, and turn on the merge queue (the workflow runs on `merge_group`).
-- Require these checks: `Lint GitHub Actions workflows`, `Lint & test Go code`, `Lint & test UI code`,
-  `UI tests in Chrome`, `Lint & render Helm chart`, `Build & scan image`, `Integration & e2e tests` and `Review dependency changes`.
+- Require these checks: `Plan`, `Backend: lint and unit tests`, `Frontend: lint and unit tests`, `Deployment: lint and render`,
+  `Pipeline: lint`, `Dependencies: review`, `Coverage: upload`, `Build: image and scan`, `Frontend: browser tests`,
+  `End-to-end: full stack`, `codecov/project/backend`, `codecov/project/frontend` and `codecov/patch`.
+- Keep the secret `CODECOV_TOKEN` as an Actions secret and a Dependabot secret, so that Dependabot's pull requests upload too.
 - Keep the secret `GH_PAT` (the token release-please uses) as an environment secret of `production` ([releasing.md](releasing.md)).
 - Keep the environment `production` restricted to `main`; the release and publishing jobs and the `netshoot` workflow use it.
 - Restrict who can push to `main`, and disallow force pushes to it.
-- Enable the dependency graph and Dependabot alerts (`review-dependencies` fails without the dependency graph).
+- Enable the dependency graph and Dependabot alerts (`Dependencies: review` fails without the dependency graph).
 - Set the default workflow permissions of GitHub Actions to read-only.

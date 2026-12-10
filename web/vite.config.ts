@@ -34,7 +34,6 @@ export default defineConfig({
         'src/**/*.test.{ts,tsx}',
         'src/**/*.d.ts', // type declarations
       ],
-      thresholds: { lines: 90, statements: 90, functions: 90, branches: 80 },
     },
   },
 });
