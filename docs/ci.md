@@ -27,8 +27,8 @@ main, after every job passed:  Release: prepare ──► Release: publish image
 - **Coverage gates live in Codecov.** The Coverage job uploads the unit-test reports of the parts that were tested, under the flags
   `backend` and `frontend`, and asks Codecov to report. `codecov.yml` sets the gates: each part at least 90% of its lines
   (`codecov/project/backend`, `codecov/project/frontend`) and at least 90% of the lines a change adds or changes
-  (`codecov/patch`). A part that was not tested keeps its last report (carryforward); a change that touches no code gets an empty
-  upload, so the statuses still report.
+  (`codecov/patch`). A part that was not tested keeps its last report (carryforward); a change that touches no backend or frontend code
+  gets an empty upload that passes the statuses.
 - **Build once, without compiling in Docker.** `build` compiles the binary on the runner (Go cross-compiles it with CGO off, using
   the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the image
   build only copies the binary in. Pull requests build amd64, which End-to-end tests; `main` also builds arm64 for the
