@@ -31,7 +31,7 @@ cd web && npm ci
 | `make lint` | golangci-lint, ESLint, Prettier check, `tsc`, and the documentation check | `LINT OK` |
 | `make test-backend PKG=./internal/x/...` | Go tests of one package with `-race -shuffle=on` | `ok` |
 | `make test-frontend FILE=src/x.test.tsx` | Vitest, one file or all | `Test Files  N passed` |
-| `make coverage` | all unit tests with both coverage gates | `COVERAGE OK` |
+| `make coverage` | all unit tests with coverage reports (`coverage.out`, `web/coverage/lcov.info`); Codecov gates them in CI | `COVERAGE OK` |
 | `make build` | web build, embed in the Go binary, `bin/kubelook` | `BUILD OK` |
 | `make test-ui` | browser tests of the built web app, with the API answered by the tests (`web/ui`) | `N passed` |
 | `make image` | the container image `kubelook:dev` | |
@@ -86,9 +86,9 @@ PLAN.md              the current implementation plan, with the status of every s
   only `http` and `https`. Monaco and xterm are used only inside `web/src/adapters`.
 - **API conventions.** REST under `/api/v1`, JSON with `camelCase` fields, errors as `{"error":{"code","message"}}` through the one
   function `httpapi.writeError`, and an `X-CSRF-Token` on every request that is not `GET`, `HEAD` or `OPTIONS`.
-- **Coverage.** Go total statement coverage must be at least 90% (`.testcoverage.yml`); the web app needs 90% of lines, statements
-  and functions and 80% of branches (`web/vite.config.ts`). Every exclusion has a reason in a comment next to it, and a new one needs
-  one. Never lower a threshold or skip a test to get green.
+- **Coverage.** Codecov gates it (`codecov.yml`): at least 90% of the backend's and of the frontend's lines, and of the lines a change
+  adds or changes. Every exclusion has a reason in a comment next to it, and a new one needs one. Never lower a gate or skip a test to
+  get green.
 - **Dependencies.** Do not add or upgrade a dependency as part of a feature; Dependabot does upgrades. The exception is a published
   advisory that fails a required check: bump the affected dependency to the nearest fixed version in its own `fix(deps):` commit.
 
@@ -96,10 +96,9 @@ PLAN.md              the current implementation plan, with the status of every s
 
 1. Add the field to `internal/config/config.go` (a `json` tag with the key name), its default in `applyDefaults`, its validation in
    `validate`, and the tests in `internal/config`.
-2. `TestPrintKeys` counts the keys: update the number in `internal/config/keys_test.go`.
-3. Document the key in `docs/configuration.md`. `hack/docs-check.sh` (part of `make lint`) fails when a key or an environment
-   variable that the code reads is missing there.
-4. If the Helm chart should expose it, add a default to `deploy/helm/kubelook/values.yaml` when it needs one: the chart writes every
+2. Document the key in `docs/configuration.md`. The docs tests (`docs/docs_test.go`, part of the unit tests) fail when a key or an
+   environment variable that the code reads is documented nowhere, or a relative link leads nowhere.
+3. If the Helm chart should expose it, add a default to `deploy/helm/kubelook/values.yaml` when it needs one: the chart writes every
    top-level key it knows into `config.yaml`, and the strict loader refuses unknown keys. `make chart-test` checks the rendered file.
 
 ## Running it
