@@ -4,6 +4,7 @@ import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Severity } from '../kinds/types';
+import { PodsScreen } from './PodsScreen';
 import { TokenSheet } from './TokenSheet';
 
 const severities: Severity[] = ['ok', 'warning', 'error', 'unknown'];
@@ -13,8 +14,10 @@ const ignore = () => undefined;
  * The sections of the gallery, in the order the owner approves them (PLAN.md §3.4). `gallery.html?section=<id>`
  * shows one section, which is what a screenshot test takes.
  */
-const sections: { id: string; title: string; content: ReactNode }[] = [
+const sections: { id: string; title: string; content: ReactNode; screen?: boolean }[] = [
   { id: 'tokens', title: 'Tokens', content: <TokenSheet /> },
+  // A whole screen, shown full size without the gallery's heading.
+  { id: 'screen-pods', title: 'Pods screen', content: <PodsScreen />, screen: true },
   {
     id: 'button',
     title: 'Button',
@@ -52,6 +55,13 @@ const sections: { id: string; title: string; content: ReactNode }[] = [
 export function Gallery() {
   const only = new URLSearchParams(window.location.search).get('section');
   const shown = only ? sections.filter((s) => s.id === only) : sections;
+  const screen = shown.length === 1 && shown[0]?.screen ? shown[0] : undefined;
+  if (screen)
+    return (
+      <section id={screen.id} aria-label={screen.title}>
+        {screen.content}
+      </section>
+    );
   return (
     <Container size={1360} py="lg">
       <Title order={1} mb="lg">

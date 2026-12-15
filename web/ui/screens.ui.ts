@@ -25,3 +25,12 @@ for (const direction of ['slate', 'mantine', 'violet']) {
     await screen(page, `tokens-${direction}`);
   });
 }
+
+// A real screen in each candidate look, to judge the look in use.
+for (const direction of ['slate', 'mantine', 'violet']) {
+  test(`the pods screen in the ${direction} direction`, async ({ page }) => {
+    await page.goto(`/gallery.html?section=screen-pods&direction=${direction}`);
+    await expect(page.getByRole('region', { name: 'Pods screen' })).toBeVisible();
+    await screen(page, `pods-${direction}`);
+  });
+}
