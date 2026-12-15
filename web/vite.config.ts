@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+// `vite build --mode ui` is the build the UI tests open (playwright.config.ts): the app plus the gallery of
+// components (PLAN.md §3.4), in its own folder, so the production build in dist/ never contains the gallery.
+export default defineConfig(({ mode }) => ({
+  ...(mode === 'ui' && { input: { main: 'index.html', gallery: 'gallery.html' } }),
   plugins: [react()],
   resolve: {
     alias: [
@@ -15,7 +18,7 @@ export default defineConfig({
       },
     ],
   },
-  build: { outDir: 'dist', sourcemap: false },
+  build: { outDir: mode === 'ui' ? 'dist-ui' : 'dist', sourcemap: false },
   server: { proxy: { '/api': 'http://localhost:8080', '/auth': 'http://localhost:8080' } },
   test: {
     environment: 'jsdom',
@@ -31,9 +34,10 @@ export default defineConfig({
         'src/adapters/monaco/**',
         'src/adapters/xterm/**',
         'src/test/**', // test helpers
+        'src/gallery/**', // the gallery page of the UI tests, not in the production build
         'src/**/*.test.{ts,tsx}',
         'src/**/*.d.ts', // type declarations
       ],
     },
   },
-});
+}));

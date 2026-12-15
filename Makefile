@@ -13,7 +13,7 @@ VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/bdnix/kubelook/internal/version.Version=$(VERSION) -X github.com/bdnix/kubelook/internal/version.Commit=$(COMMIT)
 
-.PHONY: chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
+.PHONY: chart-test it-tools it-up it-down it e2e tools fmt lint lint-backend lint-frontend test test-backend test-frontend test-ui test-ui-screens test-ui-update coverage coverage-backend coverage-frontend build build-frontend build-backend image verify clean
 
 # The developer tools: golangci-lint and govulncheck, built from Go source. `make verify` needs nothing else installed.
 tools:
@@ -50,6 +50,14 @@ test: test-backend test-frontend
 test-ui:
 	cd web && npx playwright test
 
+# The UI tests inside the pinned Playwright image, as CI runs them, with the screenshots compared (needs Docker).
+test-ui-screens:
+	hack/ui-image.sh
+
+# The same, rewriting the screenshot baselines that differ. Review the new images before committing them.
+test-ui-update:
+	hack/ui-image.sh --update-snapshots
+
 # Coverage reports for Codecov, which holds the gates (codecov.yml). The docs tests (docs/) run with the unit tests.
 coverage-backend:
 	go test -race -count=1 -shuffle=on -covermode=atomic -coverprofile=coverage.out ./...
@@ -63,6 +71,7 @@ coverage: coverage-backend coverage-frontend
 
 build-frontend:
 	cd web && npm run build
+	@! test -e web/dist/gallery.html || { echo "the production build contains the gallery"; exit 1; }
 	mkdir -p internal/webui/dist
 	find internal/webui/dist -mindepth 1 ! -name placeholder.txt -delete
 	cp -R web/dist/. internal/webui/dist/
