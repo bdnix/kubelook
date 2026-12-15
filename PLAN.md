@@ -119,8 +119,8 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | Stage | Title | Kind | Depends on | Status | Pull request |
 | --- | --- | --- | --- | --- | --- |
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
-| 1 | Finish what is half done, remove leftovers | code | 0 | in review | [#45](https://github.com/bdnix/kubelook/pull/45) |
-| 2 | UI design in Figma and its specification | **gate** (design + document) | 0 | todo | – |
+| 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
+| 2 | UI design in Figma and its specification | **gate** (design + document) | 0 | in progress | – |
 | 3 | UI foundation: tokens, base styles, the shell, screenshot tests | code | 2 | todo | – |
 | 4 | Lists and tables | code | 3 | todo | – |
 | 5 | Details drawer, dialogs and forms | code | 4 | todo | – |
@@ -197,7 +197,7 @@ defect of the stage that owns that screen.
 
 # Stage 1 — Finish what is half done, remove leftovers
 
-**Status:** in review · **Pull request:** [#45](https://github.com/bdnix/kubelook/pull/45) · **Depends on:** 0
+**Status:** done · **Pull request:** [#45](https://github.com/bdnix/kubelook/pull/45) · **Depends on:** 0
 
 **Goal.** No feature is half wired, and no production code exists only for tests.
 
@@ -219,7 +219,7 @@ wiring check holds for the pending-credentials endpoints.
 
 # Stage 2 — UI design in Figma and its specification (gate)
 
-**Status:** todo · **Pull request:** – · **Depends on:** 0 · **Needs:** D1, D3, D8, D8a, D8b
+**Status:** in progress · **Pull request:** – · **Depends on:** 0 · **Needs:** D1, D3, D8, D8a, D8b
 
 **Goal.** A design the owner approves in Figma before any styling is built, so the stages after it build the same thing
 (§3.4). Output: the Figma file, `docs/ui-spec.md` (the written companion with the frame links), referenced from
@@ -227,7 +227,7 @@ wiring check holds for the pending-credentials endpoints.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U2.0 | **The Figma file.** Needs D8a. Create or receive the file; one file for the whole product, so organise it by pages (Foundations, Components, Shell, Screens, Flows) or, if the Starter plan limits the pages of a file, by sections on fewer pages; put its link in `docs/ui-spec.md`; check that the agent can write to it (a test frame, then removed). `whoami` lists the account's seat as `View`: if writing fails, or the Figma MCP limits for that seat are too low for this stage, mark this step `blocked` with the reason and the owner decides (a different seat or plan, or designing by hand with the agent reading the file) | todo |
+| U2.0 | **The Figma file.** Needs D8a. Create or receive the file; one file for the whole product, so organise it by pages (Foundations, Components, Shell, Screens, Flows) or, if the Starter plan limits the pages of a file, by sections on fewer pages; put its link in `docs/ui-spec.md`; check that the agent can write to it (a test frame, then removed). `whoami` lists the account's seat as `View`: if writing fails, or the Figma MCP limits for that seat are too low for this stage, mark this step `blocked` with the reason and the owner decides (a different seat or plan, or designing by hand with the agent reading the file) | done |
 | U2.1 | **Design direction.** Mantine (D1a) themed after Headlamp's look (D3), with Inter (D2): in Figma the variables (primary colour, grey scale, radius, spacing, font sizes) and text styles; the density (rows per screen on 1440×900); the icon set (Tabler icons, which Mantine uses in its own docs, bundled as React components; CSP forbids remote images; owner confirms the dependency here); the colour tokens for both themes (Figma variable modes) including status colours (ok, warning, error, unknown, pending) with their contrast ratios (WCAG AA). Also picks the community Mantine kit of D8b, and writes the Mantine theme object it implies into `docs/ui-spec.md` as a table of token to value, so U3.2 has one list to implement | todo |
 | U2.2 | **The shell.** Frames and sizes: the cluster rail (cluster name or initials with a status dot and a tooltip, grouped by source, favourites first, collapsible to icons), the resource sidebar (collapsible sections, current item marked, module and CRD groups), a top bar (cluster name and role, breadcrumbs, namespace filter, command palette hint, user menu with Settings and Sign out), the banners (where they sit, how they stack), the drawer (resizable width), the dock (collapsible, resizable height, tab bar). Built with auto layout so the resize and collapse behaviour is visible in the file | todo |
 | U2.3 | **Components.** Each shared component as a Figma component with variants for its states (default, hover, focus, disabled, loading, error, empty): button (primary, secondary, danger, icon), input, select, checkbox, tabs, table (sticky header, column alignment by type, truncation with tooltip, row selection, sort indicators, row hover, zebra or not), status badge, usage bar, dialog, confirm dialog, menu, toast or inline result, banner, empty state, skeleton loader. Every colour, size and radius uses a variable of U2.1, none a raw value | todo |
