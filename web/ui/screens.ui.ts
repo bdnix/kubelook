@@ -6,7 +6,6 @@ installGuard();
 
 // One screenshot per gallery section, so each design is approved on its own (PLAN.md §3.4).
 for (const [id, title] of [
-  ['tokens', 'Tokens'],
   ['button', 'Button'],
   ['banner', 'Banner'],
   ['status-badge', 'Status badge'],
@@ -15,5 +14,14 @@ for (const [id, title] of [
     await page.goto(`/gallery.html?section=${id}`);
     await expect(page.getByRole('region', { name: title })).toBeVisible();
     await screen(page, `gallery-${id}`);
+  });
+}
+
+// The candidate looks of D3, side by side for the owner to choose from.
+for (const direction of ['slate', 'mantine', 'violet']) {
+  test(`the token sheet of the ${direction} direction`, async ({ page }) => {
+    await page.goto(`/gallery.html?section=tokens&direction=${direction}`);
+    await expect(page.getByRole('region', { name: 'Tokens' })).toBeVisible();
+    await screen(page, `tokens-${direction}`);
   });
 }
