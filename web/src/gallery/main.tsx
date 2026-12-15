@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles/theme.css';
+import { ThemeProvider } from '../theme/ThemeProvider';
 import { Gallery } from './Gallery';
 
 const root = document.getElementById('root');
@@ -9,6 +10,8 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <Gallery />
+    <ThemeProvider>
+      <Gallery />
+    </ThemeProvider>
   </StrictMode>,
 );

@@ -1,15 +1,22 @@
+import { Container, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Severity } from '../kinds/types';
+import { TokenSheet } from './TokenSheet';
 
 const severities: Severity[] = ['ok', 'warning', 'error', 'unknown'];
 const ignore = () => undefined;
 
-/** Each shared component in its states, in the order the design is approved (PLAN.md §3.4). */
-const sections: { title: string; content: ReactNode }[] = [
+/**
+ * The sections of the gallery, in the order the owner approves them (PLAN.md §3.4). `gallery.html?section=<id>`
+ * shows one section, which is what a screenshot test takes.
+ */
+const sections: { id: string; title: string; content: ReactNode }[] = [
+  { id: 'tokens', title: 'Tokens', content: <TokenSheet /> },
   {
+    id: 'button',
     title: 'Button',
     content: (
       <>
@@ -18,6 +25,7 @@ const sections: { title: string; content: ReactNode }[] = [
     ),
   },
   {
+    id: 'banner',
     title: 'Banner',
     content: (
       <>
@@ -30,6 +38,7 @@ const sections: { title: string; content: ReactNode }[] = [
     ),
   },
   {
+    id: 'status-badge',
     title: 'Status badge',
     content: severities.map((severity) => (
       <p key={severity}>
@@ -41,15 +50,21 @@ const sections: { title: string; content: ReactNode }[] = [
 
 /** The design gallery the UI tests screenshot. It is not part of the production build (vite.config.ts). */
 export function Gallery() {
+  const only = new URLSearchParams(window.location.search).get('section');
+  const shown = only ? sections.filter((s) => s.id === only) : sections;
   return (
-    <main>
-      <h1>Gallery</h1>
-      {sections.map(({ title, content }) => (
-        <section key={title} aria-label={title}>
-          <h2>{title}</h2>
+    <Container size={1360} py="lg">
+      <Title order={1} mb="lg">
+        Gallery
+      </Title>
+      {shown.map(({ id, title, content }) => (
+        <section key={id} id={id} aria-label={title}>
+          <Title order={2} mb="md">
+            {title}
+          </Title>
           {content}
         </section>
       ))}
-    </main>
+    </Container>
   );
 }

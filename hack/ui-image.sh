@@ -13,9 +13,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 version=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' "$root/web/package.json")
 [ -n "$version" ] || { echo "ui-image: no @playwright/test version in web/package.json" >&2; exit 1; }
 
-# node_modules is a volume of its own: the image installs Linux packages without touching the host's.
+# The whole repository is mounted (a UI test reads the server's CSP from internal/httpapi); node_modules is a volume
+# of its own, so the image installs Linux packages without touching the host's.
 exec docker run --rm --init --ipc=host --platform linux/amd64 \
   -e CI -e KUBELOOK_SCREENSHOTS=1 \
-  -v "$root/web:/web" -v /web/node_modules -w /web \
+  -v "$root:/repo" -v /repo/web/node_modules -w /repo/web \
   "mcr.microsoft.com/playwright:v$version-noble" \
   bash -c 'npm ci --no-audit --no-fund --loglevel=error && npx playwright test "$@"' ui-image "$@"

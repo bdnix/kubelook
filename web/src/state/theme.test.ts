@@ -26,11 +26,15 @@ describe('theme store', () => {
   });
 
   it('starts from a stored theme', () => {
-    expect(createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'dark' }) }).getState().theme).toBe('dark');
+    expect(createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'dark' }) }).getState().theme).toBe(
+      'dark',
+    );
   });
 
   it('ignores an invalid stored value', () => {
-    expect(createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'neon' }) }).getState().theme).toBe('system');
+    expect(createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'neon' }) }).getState().theme).toBe(
+      'system',
+    );
   });
 
   it('keeps working when storage throws', () => {

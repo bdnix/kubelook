@@ -4,8 +4,16 @@ import { screen } from './screen';
 
 installGuard();
 
-test('the gallery shows the shared components', async ({ page }) => {
-  await page.goto('/gallery.html');
-  await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible();
-  await screen(page, 'gallery');
-});
+// One screenshot per gallery section, so each design is approved on its own (PLAN.md §3.4).
+for (const [id, title] of [
+  ['tokens', 'Tokens'],
+  ['button', 'Button'],
+  ['banner', 'Banner'],
+  ['status-badge', 'Status badge'],
+] as const) {
+  test(`the gallery shows ${title}`, async ({ page }) => {
+    await page.goto(`/gallery.html?section=${id}`);
+    await expect(page.getByRole('region', { name: title })).toBeVisible();
+    await screen(page, `gallery-${id}`);
+  });
+}

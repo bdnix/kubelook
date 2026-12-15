@@ -3,9 +3,12 @@ import { contrast, STATUS_COLOURS, SURFACES } from './theme';
 
 // WCAG 2.2 AA for normal text: a status is shown as coloured text on the page and on a surface (cards, the drawer).
 describe.each(['light', 'dark'] as const)('status colours in the %s theme', (scheme) => {
-  it.each(Object.entries(STATUS_COLOURS[scheme]))('%s reads at 4.5:1 or more on every surface', (_, colour) => {
-    for (const surface of SURFACES[scheme]) expect(contrast(colour, surface)).toBeGreaterThanOrEqual(4.5);
-  });
+  it.each(Object.entries(STATUS_COLOURS[scheme]))(
+    '%s reads at 4.5:1 or more on every surface',
+    (_, colour) => {
+      for (const surface of SURFACES[scheme]) expect(contrast(colour, surface)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 });
 
 describe('contrast', () => {
