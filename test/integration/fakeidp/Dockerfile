@@ -1,5 +1,5 @@
 # Identity stand-in for the integration environment. Build context: the repository root.
-FROM golang:1.27.4-trixie AS build
+FROM golang:1.27.5-trixie AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY internal/clock/ ./internal/clock/
