@@ -2,9 +2,7 @@ server:
   listenAddress: ":9090"
   publicURL: https://kubelook.example.org
 database:
-  driver: postgres
-  sqlitePath: /var/lib/kubelook/k.db
-  migrateOnStart: true
+  migrateOnStart: false
 session:
   idleTimeout: 10m
   maxLifetime: 2h

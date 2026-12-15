@@ -1,4 +1,4 @@
-{{- if not (include "kubelook.postgres" .) }}
+{{- if .Values.persistence.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

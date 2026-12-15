@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"os"
 	"testing"
 	"testing/fstest"
 
@@ -84,7 +85,11 @@ func TestMigrations_EmbeddedApplyCleanlyToEmptyDatabase(t *testing.T) {
 
 func TestStoretestNew_ReturnsMigratedDatabase(t *testing.T) {
 	db := storetest.New(t)
-	assert.Equal(t, store.SQLite, db.Dialect())
+	want := store.SQLite
+	if os.Getenv(storetest.ServerEnv) != "" {
+		want = store.Postgres
+	}
+	assert.Equal(t, want, db.Dialect())
 	assert.GreaterOrEqual(t, count(t, db, "schema_migrations"), 1)
 }
 

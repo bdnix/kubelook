@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Namespace creates a namespace "it-<random>" in the cluster ("alpha" or "beta") and deletes it
+// Namespace creates a namespace "it-<random>" in the cluster ("alpha") and deletes it
 // when the test ends, so tests do not depend on each other.
 func Namespace(t testing.TB, cluster string) string {
 	t.Helper()

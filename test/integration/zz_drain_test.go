@@ -13,26 +13,26 @@ import (
 	"github.com/bdnix/kubelook/test/integration/it"
 )
 
-// This file sorts last on purpose: draining the only node of beta restarts every pod there.
-func TestDrain_TheSingleNodeOfBeta_IsCordonedAndItsPodsAreEvicted(t *testing.T) {
+// This file sorts last on purpose: draining the only node of the cluster restarts every pod there.
+func TestDrain_TheNode_IsCordonedAndItsPodsAreEvicted(t *testing.T) {
 	c := devopsClient(t, "drain")
-	ns := it.Namespace(t, "beta")
-	it.Kubectl(t, "beta", "-n", ns, "create", "deployment", "victim", "--image=registry.k8s.io/pause:3.10", "--replicas=1")
-	it.Kubectl(t, "beta", "-n", ns, "rollout", "status", "deployment/victim", "--timeout=120s")
-	before := it.Kubectl(t, "beta", "-n", ns, "get", "pods", "-l", "app=victim", "-o", "jsonpath={.items[0].metadata.uid}")
-	node := it.Kubectl(t, "beta", "get", "nodes", "-o", "jsonpath={.items[0].metadata.name}")
+	ns := it.Namespace(t, "alpha")
+	it.Kubectl(t, "alpha", "-n", ns, "create", "deployment", "victim", "--image=registry.k8s.io/pause:3.10", "--replicas=1")
+	it.Kubectl(t, "alpha", "-n", ns, "rollout", "status", "deployment/victim", "--timeout=120s")
+	before := it.Kubectl(t, "alpha", "-n", ns, "get", "pods", "-l", "app=victim", "-o", "jsonpath={.items[0].metadata.uid}")
+	node := it.Kubectl(t, "alpha", "get", "nodes", "-o", "jsonpath={.items[0].metadata.name}")
 	// the fixture budget of "web" allows no disruption at all and would block the drain for good
-	it.Kubectl(t, "beta", "-n", "demo", "delete", "pdb", "web", "--ignore-not-found")
+	it.Kubectl(t, "alpha", "-n", "demo", "delete", "pdb", "web", "--ignore-not-found")
 	t.Cleanup(func() {
-		it.Kubectl(t, "beta", "apply", "-f", "test/integration/testdata/manifests/pdb.yaml")
-		it.Kubectl(t, "beta", "uncordon", node)
-		it.Kubectl(t, "beta", "-n", "demo", "rollout", "status", "deployment/shell", "--timeout=180s")
+		it.Kubectl(t, "alpha", "apply", "-f", "test/integration/testdata/manifests/pdb.yaml")
+		it.Kubectl(t, "alpha", "uncordon", node)
+		it.Kubectl(t, "alpha", "-n", "demo", "rollout", "status", "deployment/shell", "--timeout=180s")
 	})
 
 	var started struct {
 		JobID string `json:"jobId"`
 	}
-	require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, "/api/v1/clusters/v:beta/nodes/"+node+"/drain", map[string]any{}, &started))
+	require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, "/api/v1/clusters/v:alpha/nodes/"+node+"/drain", map[string]any{}, &started))
 	require.NotEmpty(t, started.JobID)
 
 	var job struct {
@@ -45,7 +45,7 @@ func TestDrain_TheSingleNodeOfBeta_IsCordonedAndItsPodsAreEvicted(t *testing.T) 
 	}, "the drain job finishes")
 	assert.Equal(t, "succeeded", job.Status, job.Message)
 
-	assert.Equal(t, "true", it.Kubectl(t, "beta", "get", "node", node, "-o", "jsonpath={.spec.unschedulable}"), "the node is cordoned")
-	after := it.Kubectl(t, "beta", "-n", ns, "get", "pods", "-l", "app=victim", "-o", "jsonpath={.items[*].metadata.uid}")
+	assert.Equal(t, "true", it.Kubectl(t, "alpha", "get", "node", node, "-o", "jsonpath={.spec.unschedulable}"), "the node is cordoned")
+	after := it.Kubectl(t, "alpha", "-n", ns, "get", "pods", "-l", "app=victim", "-o", "jsonpath={.items[*].metadata.uid}")
 	assert.NotContains(t, after, before, "the original pod was evicted")
 }

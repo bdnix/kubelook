@@ -424,5 +424,3 @@ func TestSessionEnd_DropsClusterCredentialsAndMemory(t *testing.T) {
 }
 
 func (e *env) logger() *slog.Logger { return slog.New(slog.NewJSONHandler(e.logs, nil)) }
-
-func (e *env) store() *store.Sessions { return store.NewSessions(e.db) }

@@ -1,7 +1,7 @@
 # Kubelook Helm chart
 
 Deploys the Kubelook console: one Deployment, its configuration, a Service, and optionally an Ingress, a
-PodDisruptionBudget, a NetworkPolicy, a migrate hook (PostgreSQL) and an audit cleanup CronJob.
+PodDisruptionBudget, a NetworkPolicy, a migrate hook and an audit cleanup CronJob.
 
 ```bash
 helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version <version> -n kubelook --create-namespace -f values.yaml
@@ -19,19 +19,27 @@ Every setting is described in [docs/configuration.md](../../../docs/configuratio
 | `auth.google` / `auth.github` | `clientId`, `clientSecretRef` (`{name, key}` of an existing Secret) and the allow list (`allowedDomains` / `allowedOrgs`) |
 | `vault.address` | The Vault that grants access to the clusters |
 
-With PostgreSQL (`database.driver: postgres`) also `database.existingSecret` (key `url`), `database.migrationSecret`
-(key `url`, a role that may change the schema) and, when `audit.retentionDays` is above 0,
-`audit.cleanup.credentialsSecret` (key `url`). `database.rolesSecret` (keys `appPassword` and `cleanupPassword`) makes the
-migrate hook also apply the hardened roles of `deploy/postgres/roles.sql`.
+## The database
 
-The chart refuses to install when the key Secret is not named, when SQLite is combined with more than one replica, when
-PostgreSQL is chosen without `database.existingSecret`, when `helm.version` is not 4, and when audit retention is on with
-PostgreSQL and no cleanup credentials. Secrets are never values of this chart: they are referenced by name.
+By default the database is a file on the chart's volume (`persistence`), and nothing else is needed. To use a database
+server instead, set `database.existingSecret` (a Secret with the key `url`, for example
+`postgres://user:password@host:5432/kubelook`) and turn the volume off (`persistence.enabled: false`). Optionally:
+
+- `database.migrationSecret` (key `url`): credentials allowed to change the schema. A hook Job then migrates before every
+  install and upgrade, and the server no longer migrates when it starts.
+- `audit.cleanup.credentialsSecret` (key `url`): credentials allowed to delete audit records, for the cleanup CronJob.
+
+Kubelook needs no particular database roles. [docs/database.md](../../../docs/database.md) describes how to give it
+least-privilege credentials, if you want to.
+
+The chart refuses to install when the key Secret is not named, when the volume is combined with more than one replica,
+when there is neither the volume nor `database.existingSecret`, when a migration hook is combined with the volume, and
+when `helm.version` is not 4. Secrets are never values of this chart: they are referenced by name.
 
 ## Notes
 
-- SQLite runs one replica with the strategy `Recreate` and a PersistentVolumeClaim. PostgreSQL allows several replicas
-  (RollingUpdate and a PodDisruptionBudget).
+- With the volume, the chart runs one replica with the strategy `Recreate`: a database file can be used by one pod at a
+  time. With a database server it allows several replicas (RollingUpdate and a PodDisruptionBudget).
 - A WebSocket stays on its replica. `service.sessionAffinity: ClientIP` and the ingress annotations of your controller
   make REST calls prefer the same replica. A load balancer in front must not time out idle WebSockets in under 60 seconds.
 - `goMemLimit` is about 90% of the memory limit in `resources`. Change both together.

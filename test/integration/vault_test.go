@@ -240,9 +240,6 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 	status, _, apiErr := open(t, c, "v:alpha", "")
 	require.Equal(t, http.StatusOK, status, "%+v", apiErr)
 
-	it.Docker(t, "pause", "kubelook-it-vault")
-	t.Cleanup(func() { it.TryDocker("unpause", "kubelook-it-vault") })
-
 	type vaultStatus struct {
 		Vault struct{ Reachable bool } `json:"vault"`
 	}
@@ -251,7 +248,11 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 		c.JSON(http.MethodGet, "/api/v1/status", nil, &s)
 		return s.Vault.Reachable
 	}
-	it.Eventually(t, 60*time.Second, func() bool { return !reachable() }, "/status reports Vault unreachable")
+
+	// Vault leaves the network, so every call to it fails at once. (A paused Vault makes each call wait for the client's
+	// timeout instead; the handling is the same, only slower.)
+	it.Docker(t, "network", "disconnect", "kind", "kubelook-it-vault")
+	t.Cleanup(func() { it.TryDocker("network", "connect", "kind", "kubelook-it-vault") })
 
 	status, items := listItems(t, c, "v:alpha", "core", "v1", "pods", "demo")
 	assert.Equal(t, http.StatusOK, status, "an open cluster keeps working")
@@ -260,11 +261,12 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 	status, _, apiErr = open(t, c, "v:beta", "")
 	assert.Equal(t, http.StatusServiceUnavailable, status)
 	assert.Equal(t, "vault_unreachable", apiErr.Error.Code)
+	assert.False(t, reachable(), "a failed call marks Vault unreachable at once in /status")
 
-	it.Docker(t, "unpause", "kubelook-it-vault")
-	it.Eventually(t, 60*time.Second, reachable, "/status reports Vault reachable again")
+	it.Docker(t, "network", "connect", "kind", "kubelook-it-vault")
 	it.Eventually(t, 30*time.Second, func() bool {
 		s, _, _ := open(t, c, "v:beta", "")
 		return s == http.StatusOK
 	}, "opening beta works again")
+	assert.True(t, reachable(), "a successful call marks Vault reachable again")
 }

@@ -1,0 +1,5 @@
+.cache/
+out/
+model/MC.tla
+model/*.cfg
+model/states/

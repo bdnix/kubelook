@@ -111,8 +111,21 @@ describe('useShell', () => {
     expect(decodeUtf8(joined)).toBe('✓');
   });
 
+  // The server announces the shell with its first output. Input sent before that would reach a candidate that may not
+  // start (no /bin/bash), and the server does not try the next shell once input was sent.
+  it('input typed before the shell is announced is held, then sent once it is', () => {
+    const { term } = mount();
+    term.data('ec');
+    term.data('ho\r');
+    const stdin = () => FakeWebSocket.last.frames.filter((f) => f.op === 'exec.stdin');
+    expect(stdin()).toHaveLength(0);
+    server({ t: 'opened', d: { shell: '/bin/sh' } });
+    expect(stdin()).toEqual([{ op: 'exec.stdin', ch: 1, d: { data: bytesToBase64(encodeUtf8('echo\r')) } }]);
+  });
+
   it('terminal input is sent as base64 stdin and resizes as exec.resize', () => {
     const { term } = mount();
+    server({ t: 'opened', d: { shell: '/bin/bash' } });
     term.data('ls\r');
     term.resize(120, 40);
     const frames = FakeWebSocket.last.frames;

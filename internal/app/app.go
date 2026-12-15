@@ -2,6 +2,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -63,22 +64,16 @@ func loadConfig(getenv func(string) string) (*config.Config, error) {
 	return config.Load(path, getenv)
 }
 
-// auditCleanup deletes audit records older than audit.retentionDays. On PostgreSQL it
-// connects with KUBELOOK_AUDIT_CLEANUP_DATABASE_URL, a role allowed to delete (A14, A15).
+// auditCleanup deletes audit records older than audit.retentionDays. It connects with KUBELOOK_AUDIT_CLEANUP_DATABASE_URL
+// when that is set (credentials allowed to delete audit records, for deployments that give the server fewer rights),
+// and otherwise with the server's database URL.
 func auditCleanup(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) int {
 	cfg, err := loadConfig(getenv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "audit-cleanup: %v\n", err)
 		return 1
 	}
-	opts := store.Options{Driver: cfg.Database.Driver, SQLitePath: cfg.Database.SQLitePath}
-	if cfg.Database.Driver == "postgres" {
-		if opts.URL = getenv("KUBELOOK_AUDIT_CLEANUP_DATABASE_URL"); opts.URL == "" {
-			_, _ = fmt.Fprintln(stderr, "audit-cleanup: KUBELOOK_AUDIT_CLEANUP_DATABASE_URL is required with database.driver postgres")
-			return 1
-		}
-	}
-	db, err := store.Open(ctx, opts)
+	db, err := store.Open(ctx, cmp.Or(getenv("KUBELOOK_AUDIT_CLEANUP_DATABASE_URL"), cfg.DatabaseURL))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "audit-cleanup: %v\n", err)
 		return 1
@@ -122,22 +117,16 @@ func serve(ctx context.Context, stdout, stderr io.Writer, getenv func(string) st
 	return 0
 }
 
-// migrate applies the embedded migrations. On PostgreSQL it connects with
-// KUBELOOK_MIGRATE_DATABASE_URL, a role allowed to change the schema (A15).
+// migrate applies the embedded migrations. It connects with KUBELOOK_MIGRATE_DATABASE_URL when that is set (credentials
+// allowed to change the schema, for deployments that give the server fewer rights), and otherwise with the server's
+// database URL.
 func migrate(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) int {
 	cfg, err := loadConfig(getenv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1
 	}
-	opts := store.Options{Driver: cfg.Database.Driver, SQLitePath: cfg.Database.SQLitePath}
-	if cfg.Database.Driver == "postgres" {
-		if opts.URL = getenv("KUBELOOK_MIGRATE_DATABASE_URL"); opts.URL == "" {
-			_, _ = fmt.Fprintln(stderr, "migrate: KUBELOOK_MIGRATE_DATABASE_URL is required with database.driver postgres")
-			return 1
-		}
-	}
-	db, err := store.Open(ctx, opts)
+	db, err := store.Open(ctx, cmp.Or(getenv("KUBELOOK_MIGRATE_DATABASE_URL"), cfg.DatabaseURL))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1

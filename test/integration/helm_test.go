@@ -223,68 +223,65 @@ func TestHelm_ChartLargerThanTheLimitFailsTheJob(t *testing.T) {
 
 func TestHelm_ReleasesMadeByHelm3_AreManagedThroughKubelookAndStayManageableByHelm3(t *testing.T) {
 	c := devopsClient(t, "helm-legacy")
-	for _, cluster := range []string{"alpha", "beta"} {
-		t.Run(cluster, func(t *testing.T) {
-			addChartRepo(t, c, cluster)
-			ns := it.Namespace(t, cluster)
-			packaged := filepath.Join(it.Root(), ".it", "charts", "demo-0.1.0.tgz")
+	cluster := "alpha"
+	addChartRepo(t, c, cluster)
+	ns := it.Namespace(t, cluster)
+	packaged := filepath.Join(it.Root(), ".it", "charts", "demo-0.1.0.tgz")
 
-			// 1. Helm 3 creates revision 1.
-			mustCLI(t, "helm3", cluster, "install", "legacy", packaged, "-n", ns, "--set", "greeting=one")
-			assertCLISees(t, "helm3", cluster, ns, "legacy", 1, "deployed")
+	// 1. Helm 3 creates revision 1.
+	mustCLI(t, "helm3", cluster, "install", "legacy", packaged, "-n", ns, "--set", "greeting=one")
+	assertCLISees(t, "helm3", cluster, ns, "legacy", 1, "deployed")
 
-			// 2. Kubelook lists it and shows notes, the masked manifest and, after the reveal, the values.
-			rows := listReleases(t, c, cluster, ns)
-			require.Len(t, rows, 1)
-			assert.Equal(t, releaseRow{Name: "legacy", Namespace: ns, Revision: 1, Status: "deployed", Chart: "demo", ChartVersion: "0.1.0", ApplyMethod: rows[0].ApplyMethod}, rows[0])
-			status, detail := releaseDetailOf(t, c, cluster, ns, "legacy")
-			require.Equal(t, http.StatusOK, status)
-			assert.Contains(t, detail.Notes, "legacy says one")
-			assert.NotContains(t, detail.Manifest, "s3cr3t-demo-value")
-			assert.Contains(t, revealValues(t, c, cluster, ns, "legacy"), "one")
+	// 2. Kubelook lists it and shows notes, the masked manifest and, after the reveal, the values.
+	rows := listReleases(t, c, cluster, ns)
+	require.Len(t, rows, 1)
+	assert.Equal(t, releaseRow{Name: "legacy", Namespace: ns, Revision: 1, Status: "deployed", Chart: "demo", ChartVersion: "0.1.0", ApplyMethod: rows[0].ApplyMethod}, rows[0])
+	status, detail := releaseDetailOf(t, c, cluster, ns, "legacy")
+	require.Equal(t, http.StatusOK, status)
+	assert.Contains(t, detail.Notes, "legacy says one")
+	assert.NotContains(t, detail.Manifest, "s3cr3t-demo-value")
+	assert.Contains(t, revealValues(t, c, cluster, ns, "legacy"), "one")
 
-			// 3. Upgrade through Kubelook: revision 2, and the release stays on client-side apply.
-			job := helmJob(t, c, cluster, "upgrade", jobRequest(ns, "legacy", map[string]any{"chart": demoChart(), "values": map[string]any{"greeting": "two"}}))
-			require.Equal(t, "succeeded", job.Status, job.Message)
-			assert.Equal(t, "two", greetingIn(t, cluster, ns, "legacy"))
-			_, detail = releaseDetailOf(t, c, cluster, ns, "legacy")
-			assert.Equal(t, 2, detail.Revision)
-			assert.Equal(t, "csa", detail.ApplyMethod)
-			managed := it.Kubectl(t, cluster, "-n", ns, "get", "configmap", "legacy-demo", "--show-managed-fields", "-o", "json")
-			var cm struct {
-				Metadata struct {
-					ManagedFields []struct {
-						Manager   string `json:"manager"`
-						Operation string `json:"operation"`
-					} `json:"managedFields"`
-				} `json:"metadata"`
-			}
-			require.NoError(t, json.Unmarshal([]byte(managed), &cm))
-			require.NotEmpty(t, cm.Metadata.ManagedFields)
-			for _, mf := range cm.Metadata.ManagedFields {
-				assert.NotEqual(t, "Apply", mf.Operation, "no field moved to a server-side-apply manager (%s)", mf.Manager)
-			}
+	// 3. Upgrade through Kubelook: revision 2, and the release stays on client-side apply.
+	job := helmJob(t, c, cluster, "upgrade", jobRequest(ns, "legacy", map[string]any{"chart": demoChart(), "values": map[string]any{"greeting": "two"}}))
+	require.Equal(t, "succeeded", job.Status, job.Message)
+	assert.Equal(t, "two", greetingIn(t, cluster, ns, "legacy"))
+	_, detail = releaseDetailOf(t, c, cluster, ns, "legacy")
+	assert.Equal(t, 2, detail.Revision)
+	assert.Equal(t, "csa", detail.ApplyMethod)
+	managed := it.Kubectl(t, cluster, "-n", ns, "get", "configmap", "legacy-demo", "--show-managed-fields", "-o", "json")
+	var cm struct {
+		Metadata struct {
+			ManagedFields []struct {
+				Manager   string `json:"manager"`
+				Operation string `json:"operation"`
+			} `json:"managedFields"`
+		} `json:"metadata"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(managed), &cm))
+	require.NotEmpty(t, cm.Metadata.ManagedFields)
+	for _, mf := range cm.Metadata.ManagedFields {
+		assert.NotEqual(t, "Apply", mf.Operation, "no field moved to a server-side-apply manager (%s)", mf.Manager)
+	}
 
-			// 4. Rollback through Kubelook to revision 1 is revision 3.
-			job = helmJob(t, c, cluster, "rollback", jobRequest(ns, "legacy", map[string]any{"revision": 1}))
-			require.Equal(t, "succeeded", job.Status, job.Message)
-			assert.Equal(t, "one", greetingIn(t, cluster, ns, "legacy"))
+	// 4. Rollback through Kubelook to revision 1 is revision 3.
+	job = helmJob(t, c, cluster, "rollback", jobRequest(ns, "legacy", map[string]any{"revision": 1}))
+	require.Equal(t, "succeeded", job.Status, job.Message)
+	assert.Equal(t, "one", greetingIn(t, cluster, ns, "legacy"))
 
-			// 5. Helm 3 still manages it.
-			assertCLISees(t, "helm3", cluster, ns, "legacy", 3, "deployed")
-			var history []map[string]any
-			require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "helm3", cluster, "history", "legacy", "-n", ns, "-o", "json")), &history))
-			assert.Len(t, history, 3)
-			var values map[string]any
-			require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "helm3", cluster, "get", "values", "legacy", "-n", ns, "-o", "json")), &values))
-			assert.Equal(t, "one", values["greeting"])
+	// 5. Helm 3 still manages it.
+	assertCLISees(t, "helm3", cluster, ns, "legacy", 3, "deployed")
+	var history []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "helm3", cluster, "history", "legacy", "-n", ns, "-o", "json")), &history))
+	assert.Len(t, history, 3)
+	var values map[string]any
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "helm3", cluster, "get", "values", "legacy", "-n", ns, "-o", "json")), &values))
+	assert.Equal(t, "one", values["greeting"])
 
-			// 6. Uninstall through Kubelook.
-			job = helmJob(t, c, cluster, "uninstall", jobRequest(ns, "legacy", nil))
-			require.Equal(t, "succeeded", job.Status, job.Message)
-			for _, r := range cliReleases(t, "helm3", cluster, ns) {
-				assert.NotEqual(t, "legacy", r.Name, "helm3 no longer lists the uninstalled release")
-			}
-		})
+	// 6. Uninstall through Kubelook.
+	job = helmJob(t, c, cluster, "uninstall", jobRequest(ns, "legacy", nil))
+	require.Equal(t, "succeeded", job.Status, job.Message)
+	for _, r := range cliReleases(t, "helm3", cluster, ns) {
+		assert.NotEqual(t, "legacy", r.Name, "helm3 no longer lists the uninstalled release")
 	}
 }

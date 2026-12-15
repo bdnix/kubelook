@@ -6,11 +6,8 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
-    {{- if include "kubelook.postgres" . }}
-    type: RollingUpdate
-    {{- else }}
-    type: Recreate
-    {{- end }}
+    {{- /* A database file on a ReadWriteOnce volume: the old pod must stop before the new one starts. */}}
+    type: {{ .Values.persistence.enabled | ternary "Recreate" "RollingUpdate" }}
   selector:
     matchLabels: {{- include "kubelook.selectorLabels" . | nindent 6 }}
   template:
@@ -54,8 +51,8 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/kubelook, readOnly: true}
             - {name: tmp, mountPath: /tmp}
-            {{- if not (include "kubelook.postgres" .) }}
-            - {name: data, mountPath: {{ include "kubelook.dataDir" . }}}
+            {{- if .Values.persistence.enabled }}
+            - {name: data, mountPath: /data}
             {{- end }}
       volumes:
         - name: config
@@ -63,7 +60,7 @@ spec:
             name: {{ include "kubelook.fullname" . }}
         - name: tmp
           emptyDir: {}
-        {{- if not (include "kubelook.postgres" .) }}
+        {{- if .Values.persistence.enabled }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "kubelook.fullname" . }}-data

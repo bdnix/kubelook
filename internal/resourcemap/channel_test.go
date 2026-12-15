@@ -68,9 +68,10 @@ func (s *source) forResource(resource, namespace string) watch.Subscriber {
 }
 
 type frame struct {
-	ch  int
-	typ string
-	d   any
+	ch     int
+	typ    string
+	d      any
+	latest bool
 }
 
 type conn struct {
@@ -84,9 +85,17 @@ type conn struct {
 func (c *conn) Send(ch int, typ string, d any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.frames = append(c.frames, frame{ch, typ, d})
+	c.frames = append(c.frames, frame{ch: ch, typ: typ, d: d})
 	return nil
 }
+
+func (c *conn) SendLatest(ch int, typ string, d any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.frames = append(c.frames, frame{ch: ch, typ: typ, d: d, latest: true})
+	return nil
+}
+
 func (c *conn) Session() session.Session { return sess }
 func (c *conn) Hidden() bool             { return c.hidden }
 func (c *conn) CloseChannel(ch int, _ string) {
@@ -189,6 +198,23 @@ func TestOpen_WatchesEveryServedKindOfTheNamespaceAsTheUser(t *testing.T) {
 		got = append(got, k.GVR.Resource)
 	}
 	assert.ElementsMatch(t, []string{"pods", "configmaps", "secrets", "persistentvolumeclaims", "services", "replicasets", "deployments", "statefulsets", "daemonsets", "ingresses"}, got, "the routes are not served here")
+}
+
+// A graph frame replaces the whole map in the browser, so a newer one replaces an older one still queued; errors are plain frames.
+func TestOpen_GraphFramesAreSentAsLatest_ErrorFramesAreNot(t *testing.T) {
+	r := newRig(t, nil)
+	r.open(t, map[string]any{"cluster": "c", "namespaces": []string{"shop"}})
+	r.settle("shop", "pods")
+	r.snapshot("pods", "shop", o("v1", "Pod", "shop", "web-1", map[string]any{"status": map[string]any{"phase": "Running"}}))
+	r.clk.Advance(time.Second)
+	require.NotEmpty(t, r.conn.graphs())
+	for _, f := range r.conn.frames {
+		assert.Equal(t, f.typ == "graph", f.latest, "frame %q", f.typ)
+	}
+	r.src.forResource("pods", "shop").Failed("internal", "boom")
+	last := r.conn.frames[len(r.conn.frames)-1]
+	assert.Equal(t, "error", last.typ)
+	assert.False(t, last.latest)
 }
 
 func TestOpen_SendsTheGraphWhenEveryListHasArrived_AndAfterEachDebouncedChange(t *testing.T) {

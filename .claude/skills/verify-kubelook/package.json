@@ -1,0 +1,10 @@
+{
+  "name": "verify-kubelook",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Journeys that drive the Kubelook console the way a user does (the verify-kubelook skill)",
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

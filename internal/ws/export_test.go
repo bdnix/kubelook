@@ -41,3 +41,9 @@ func (c *Conn) Pending() []map[string]any {
 	}
 	return out
 }
+
+// Open runs the "<kind>.open" op on a detached connection with the factories of m, as a client's open frame does.
+func (c *Conn) Open(m *Mux, in In) {
+	c.mux = m
+	c.open(in)
+}

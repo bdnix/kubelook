@@ -1,15 +1,18 @@
-// Package store is the persistence layer: SQLite or PostgreSQL through database/sql.
+// Package store is the persistence layer: one SQL database, reached through database/sql. The database's URL decides
+// which one: sqlite:<path> for a database file, postgres:// or postgresql:// for a PostgreSQL server.
 package store
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
-	_ "modernc.org/sqlite"             // registers the "sqlite" driver
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
 
 // Dialect identifies the SQL flavour in use.
@@ -21,30 +24,39 @@ const (
 	Postgres
 )
 
-// Options selects and locates the database.
-type Options struct{ Driver, SQLitePath, URL string }
-
 // DB wraps *sql.DB, rebinding placeholders for the active dialect.
 type DB struct {
 	*sql.DB
 	dialect Dialect
 }
 
-// Open opens the database. SQLite is created and checked immediately; PostgreSQL
-// connects lazily on first use.
-func Open(ctx context.Context, o Options) (*DB, error) {
-	switch o.Driver {
+// Open opens the database the URL names: sqlite:///absolute/path, sqlite:relative/path, or a postgres:// (postgresql://)
+// URL. A database file is created and checked at once; a server is connected to lazily, on first use.
+func Open(ctx context.Context, rawURL string) (*DB, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("the database URL is not a URL") // never echo it: it may hold a password
+	}
+	switch u.Scheme {
 	case "sqlite":
-		return openSQLite(ctx, o.SQLitePath)
-	case "postgres":
-		sdb, err := sql.Open("pgx", o.URL)
-		if err != nil {
-			return nil, fmt.Errorf("opening postgres: %w", err)
+		path := u.Path
+		if u.Opaque != "" {
+			path = u.Opaque
 		}
+		if path == "" {
+			return nil, fmt.Errorf("the database URL %q names no file", u.Redacted())
+		}
+		return openSQLite(ctx, path)
+	case "postgres", "postgresql":
+		cfg, err := pgx.ParseConfig(rawURL) // checked now, so a bad URL fails at start and not at the first query
+		if err != nil {
+			return nil, fmt.Errorf("the database URL %s is not valid: %w", u.Redacted(), err)
+		}
+		sdb := stdlib.OpenDB(*cfg)
 		sdb.SetMaxOpenConns(20)
 		return &DB{DB: sdb, dialect: Postgres}, nil
 	default:
-		return nil, fmt.Errorf("unknown database driver %q", o.Driver)
+		return nil, fmt.Errorf("unsupported database URL scheme %q: use sqlite: or postgres://", u.Scheme)
 	}
 }
 

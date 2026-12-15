@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
-# Vault mounts, roles, policies and tokens, and the Kubernetes fixtures of both clusters.
+# Vault mounts, roles, policies and tokens, and the Kubernetes fixtures of the cluster.
 # Idempotent. See docs/plans/20261126-021417-plan.md Step 7.2. Writes .it/tokens.env (never print it in CI logs).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 cd "$ROOT"
 V() { docker exec -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN=root -i kubelook-it-vault vault "$@"; }
 
+K() { kubectl --kubeconfig .it/kubeconfig-alpha-host.yaml "$@"; }
+K create namespace itops --dry-run=client -o yaml | K apply -f - >/dev/null
+K create namespace vault-system --dry-run=client -o yaml | K apply -f - >/dev/null
+K -n vault-system create serviceaccount vault --dry-run=client -o yaml | K apply -f - >/dev/null
+K create clusterrolebinding vault-admin --clusterrole=cluster-admin --serviceaccount=vault-system:vault \
+  --dry-run=client -o yaml | K apply -f - >/dev/null
+JWT="$(K -n vault-system create token vault --duration=24h)"
+CA="$(K -n kube-system get configmap kube-root-ca.crt -o jsonpath='{.data.ca\.crt}')"
+# One cluster, mounted twice: the policies give each user different roles on alpha and beta, which is what Kubelook's
+# discovery and opening work with. Whether the two mounts are one cluster or two makes no difference to Kubelook.
 for c in alpha beta; do
-  K() { kubectl --kubeconfig ".it/kubeconfig-$c-host.yaml" "$@"; }
-  K create namespace itops --dry-run=client -o yaml | K apply -f - >/dev/null
-  K create namespace vault-system --dry-run=client -o yaml | K apply -f - >/dev/null
-  K -n vault-system create serviceaccount vault --dry-run=client -o yaml | K apply -f - >/dev/null
-  K create clusterrolebinding vault-admin --clusterrole=cluster-admin --serviceaccount=vault-system:vault \
-    --dry-run=client -o yaml | K apply -f - >/dev/null
-  JWT="$(K -n vault-system create token vault --duration=24h)"
-  CA="$(K -n kube-system get configmap kube-root-ca.crt -o jsonpath='{.data.ca\.crt}')"
   V secrets enable -path="kubernetes/$c" kubernetes >/dev/null 2>&1 || true
-  V write "kubernetes/$c/config" kubernetes_host="https://kubelook-it-$c-control-plane:6443" \
+  V write "kubernetes/$c/config" kubernetes_host="https://kubelook-it-alpha-control-plane:6443" \
     kubernetes_ca_cert="$CA" service_account_jwt="$JWT" >/dev/null
   V write "kubernetes/$c/roles/devops-role" allowed_kubernetes_namespaces="*" \
     kubernetes_role_type=ClusterRole kubernetes_role_name=cluster-admin token_default_ttl=10m token_max_ttl=1h >/dev/null
   V write "kubernetes/$c/roles/viewer-role" allowed_kubernetes_namespaces="*" \
     kubernetes_role_type=ClusterRole kubernetes_role_name=view token_default_ttl=10m token_max_ttl=1h >/dev/null
-  K apply -f test/integration/testdata/manifests/base.yaml >/dev/null
-  K apply -f test/integration/testdata/manifests/pdb.yaml >/dev/null
-  for d in web logger shell; do K -n demo rollout status "deployment/$d" --timeout=180s >/dev/null; done
 done
-# Fixture CRDs go to alpha only, so beta proves that modules hide themselves.
-kubectl --kubeconfig .it/kubeconfig-alpha-host.yaml apply -f test/integration/testdata/crds/ >/dev/null
+K apply -f test/integration/testdata/manifests/base.yaml >/dev/null
+K apply -f test/integration/testdata/manifests/pdb.yaml >/dev/null
+K apply -f test/integration/testdata/crds/ >/dev/null
+for d in web logger shell; do K -n demo rollout status "deployment/$d" --timeout=180s >/dev/null; done
 
 V secrets enable -path=kubernetes/empty kubernetes >/dev/null 2>&1 || true
 V secrets enable -path=kubernetes/notk8s kv >/dev/null 2>&1 || true

@@ -17,15 +17,11 @@ import (
 	"github.com/bdnix/kubelook/internal/clock"
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/crypto"
-	"github.com/bdnix/kubelook/internal/egress"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/vault"
 	"github.com/bdnix/kubelook/internal/version"
 )
-
-// kindPendingCopy is a sealed browser copy that the browser has not collected yet (a rotated OIDC refresh token).
-const kindPendingCopy = "pending_copy"
 
 const refresherPeriod = 30 * time.Second
 
@@ -50,12 +46,6 @@ type OpenState struct {
 	CredentialExpiresAt *time.Time `json:"credentialExpiresAt,omitempty"`
 }
 
-// PendingCopy is a sealed browser copy waiting to be collected.
-type PendingCopy struct {
-	Label  string `json:"label"`
-	Sealed string `json:"sealed"`
-}
-
 // OpenerDeps are the dependencies of Opener.
 type OpenerDeps struct {
 	Registry    *Registry
@@ -68,10 +58,8 @@ type OpenerDeps struct {
 	Audit       *audit.Recorder
 	Closers     *session.Registry
 	Log         *slog.Logger
-	// HTTPClient makes the OIDC token endpoint calls; nil → a client with a 15 s timeout that honours BlockLocal.
-	HTTPClient *http.Client
-	// BlockLocal refuses loopback, link-local and unspecified addresses in the kubeconfigs of users: the server of a
-	// cluster and its identity provider (egress.blockLocalAddresses). Vault clusters are never guarded.
+	// BlockLocal refuses loopback, link-local and unspecified addresses as the server of a cluster in the kubeconfigs
+	// of users (egress.blockLocalAddresses). Vault clusters are never guarded.
 	BlockLocal bool
 }
 
@@ -115,9 +103,6 @@ type Opener struct {
 
 // NewOpener returns the opener.
 func NewOpener(d OpenerDeps) *Opener {
-	if d.HTTPClient == nil {
-		d.HTTPClient = &http.Client{Timeout: 15 * time.Second, Transport: egress.Transport(http.DefaultTransport.(*http.Transport), d.BlockLocal)}
-	}
 	o := &Opener{d: d, open: map[string]*entry{}}
 	o.vault = &vaultSource{o: o}
 	o.kube = &kubeSource{o: o}
@@ -321,29 +306,6 @@ func (o *Opener) refreshDue(ctx context.Context) {
 			o.d.Log.Warn("renewing cluster credential", "cluster", e.ref.ID, "error", err.Error())
 		}
 	}
-}
-
-// Pending returns the sealed browser copies the browser has not collected yet.
-func (o *Opener) Pending(ctx context.Context, sess session.Session) ([]PendingCopy, error) {
-	rows, err := o.d.Sessions.ListCredentials(ctx, sess.Hash, kindPendingCopy)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]PendingCopy, len(rows))
-	for i, r := range rows {
-		out[i] = PendingCopy{Label: r.Ref, Sealed: r.Sealed}
-	}
-	return out, nil
-}
-
-// AckPending forgets the pending copies with these labels.
-func (o *Opener) AckPending(ctx context.Context, sess session.Session, labels []string) error {
-	for _, l := range labels {
-		if err := o.d.Sessions.DeleteCredential(ctx, sess.Hash, kindPendingCopy, l); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // flights is a minimal singleflight: callers with the same key share one call.

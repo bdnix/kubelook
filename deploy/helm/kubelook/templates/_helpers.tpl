@@ -34,19 +34,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 {{- end -}}
 
-{{- define "kubelook.postgres" -}}
-{{- eq .Values.database.driver "postgres" | ternary "true" "" -}}
-{{- end -}}
-
 {{/* The port of the container: the one in server.listenAddress. */}}
 {{- define "kubelook.port" -}}
 {{- $p := regexFind "[0-9]+$" (default ":8080" .Values.server.listenAddress) -}}
 {{- default "8080" $p -}}
-{{- end -}}
-
-{{/* The directory of the SQLite file: the volume is mounted there. */}}
-{{- define "kubelook.dataDir" -}}
-{{- dir .Values.database.sqlitePath -}}
 {{- end -}}
 
 {{/*
@@ -59,7 +50,7 @@ are removed; the application's loader refuses unknown keys.
 {{- range $k := list "server" "session" "kubeconfig" "fileBrowser" "logs" "shell" "nodeShell" "debug" "helm" "watch" "memory" "maintenance" "modules" "prometheus" "telemetry" "egress" -}}
 {{- if hasKey $v $k -}}{{- $_ := set $c $k (get $v $k) -}}{{- end -}}
 {{- end -}}
-{{- $_ := set $c "database" (pick $v.database "driver" "sqlitePath" "migrateOnStart") -}}
+{{- if $v.database.migrationSecret -}}{{- $_ := set $c "database" (dict "migrateOnStart" false) -}}{{- end -}}
 {{- $auth := dict -}}
 {{- range $k, $val := $v.auth -}}
 {{- if kindIs "map" $val -}}{{- $_ := set $auth $k (omit $val "clientSecretRef") -}}{{- else -}}{{- $_ := set $auth $k $val -}}{{- end -}}
@@ -96,7 +87,7 @@ are removed; the application's loader refuses unknown keys.
       key: {{ .key }}
 {{- end }}
 {{- end }}
-{{- if include "kubelook.postgres" . }}
+{{- if .Values.database.existingSecret }}
 - name: KUBELOOK_DATABASE_URL
   valueFrom:
     secretKeyRef:

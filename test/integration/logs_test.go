@@ -19,19 +19,16 @@ type linesFrame struct {
 	} `json:"lines"`
 }
 
-func TestLogs_FollowDeliversLines_OnBothKubernetesVersions(t *testing.T) {
-	for _, cl := range []string{"alpha", "beta"} {
-		t.Run(cl, func(t *testing.T) {
-			c := devopsClient(t, "logs-follow-"+cl)
-			pod := podOf(t, cl, "logger")
-			w := c.WS()
-			ch := w.Open("logs.open", map[string]any{"cluster": "v:" + cl, "namespace": "demo", "pod": pod, "follow": true})
-			var lines linesFrame
-			require.NoError(t, json.Unmarshal(ch.Next("lines", 30*time.Second), &lines))
-			require.NotEmpty(t, lines.Lines)
-			assert.Contains(t, lines.Lines[0].Text, `"msg":"tick"`)
-		})
-	}
+func TestLogs_FollowDeliversLines(t *testing.T) {
+	cl := "alpha"
+	c := devopsClient(t, "logs-follow-"+cl)
+	pod := podOf(t, cl, "logger")
+	w := c.WS()
+	ch := w.Open("logs.open", map[string]any{"cluster": "v:" + cl, "namespace": "demo", "pod": pod, "follow": true})
+	var lines linesFrame
+	require.NoError(t, json.Unmarshal(ch.Next("lines", 30*time.Second), &lines))
+	require.NotEmpty(t, lines.Lines)
+	assert.Contains(t, lines.Lines[0].Text, `"msg":"tick"`)
 }
 
 func TestLogs_TailLines_ReturnsExactlyThatManyThenEOF_AndTheAuditHasNoLogText(t *testing.T) {

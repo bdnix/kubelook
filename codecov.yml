@@ -1,0 +1,44 @@
+# Codecov holds the coverage gates (docs/ci.md). The Coverage job uploads the backend's and the frontend's unit-test
+# reports under the flags backend and frontend, then asks Codecov to report: codecov/project/backend and
+# codecov/project/frontend fail below 90% of the part's lines, codecov/patch below 90% of the lines a change adds or
+# changes. A part whose tests did not run because the change did not touch it keeps its last report (carryforward).
+codecov:
+  notify:
+    manual_trigger: true   # the Coverage job sends the notifications once every report of the commit is uploaded
+
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default: false
+      backend:
+        target: 90%
+        flags: [backend]
+      frontend:
+        target: 90%
+        flags: [frontend]
+    patch:
+      default:
+        target: 90%
+
+flag_management:
+  default_rules:
+    carryforward: true
+
+# The reports name files by Go import path and relative to web/.
+fixes:
+  - "github.com/bdnix/kubelook/::"
+  - "src/::web/src/"
+
+# Not product code. The frontend's exclusions are in web/vite.config.ts, each with its reason.
+ignore:
+  - "cmd/kubelook/main.go"   # 3-line entry point, cannot run in-process
+  - "internal/testutil"      # test helpers
+  - "internal/store/storetest"
+  - "test"                   # integration and end-to-end tests
+  - "hack"                   # tooling
+
+comment:
+  layout: "condensed_header, diff, flags, files"
+  require_changes: false

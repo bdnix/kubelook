@@ -50,8 +50,9 @@ YAML
 helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version <version> -n kubelook -f values.yaml
 ```
 
-This runs one replica with SQLite. For several replicas, PostgreSQL, upgrades, outbound traffic rules and the full list of settings,
-read [Deployment](docs/deployment.md), [PostgreSQL](docs/postgres.md) and [Configuration](docs/configuration.md). Releases and how to
+This runs one replica, with the database as a file on the chart's volume. For several replicas on a database server, upgrades,
+outbound traffic rules and the full list of settings, read [Deployment](docs/deployment.md), [Database](docs/database.md) and
+[Configuration](docs/configuration.md). Releases and how to
 verify them are in [Releasing](docs/releasing.md).
 
 ## Using Kubelook
@@ -73,30 +74,22 @@ Every action that changes something is written to the audit log with your accoun
 
 ## Try it on your machine
 
-The quickest way to see it: the [local demo](docs/demo.md) runs the console, Vault, PostgreSQL and a kind cluster with
-[devbox](https://github.com/pilat/devbox).
+The integration environment is the way to run the whole stack locally, against real systems.
+It needs Docker on a cgroup v2 host, and Go.
 
 ```bash
-devbox init https://github.com/bdnix/kubelook.git --name kubelook-demo
-devbox --name kubelook-demo up   # then open http://localhost:8080
-```
-
-The integration environment needs Docker on a cgroup v2 host, and Go.
-
-```bash
-make it-up        # two kind clusters, Vault, PostgreSQL, a sign-in stand-in and the console at http://localhost:18080
+make it-up        # one kind cluster, Vault, a database server, a sign-in stand-in and two replicas of the console at http://localhost:18080
 make it           # the integration tests
 make it-down
 ```
 
 ## Documentation
 
-- [Deployment](docs/deployment.md): prerequisites, Secrets, install with SQLite or PostgreSQL, ingress, outbound traffic, upgrades
+- [Deployment](docs/deployment.md): prerequisites, Secrets, install with a database file or a database server, ingress, outbound traffic, upgrades
 - [Configuration](docs/configuration.md): every setting, every environment variable, and the chart values
 - [Vault policy](docs/vault-policy.md): what users' tokens and Vault roles need
-- [PostgreSQL](docs/postgres.md): roles, migrations and the audit tamper resistance
+- [Database](docs/database.md): the database URL, migrations, and least-privilege credentials as guidance
 - [Operations](docs/operations.md): key rotation, restarts, metrics, logs, the audit record and known limits
-- [Local demo](docs/demo.md): try it on your machine with devbox
 - [Running with `docker run`](docs/docker-run.md) (documented, not supported)
 - [Development](docs/development.md)
 - [Security review](docs/security-review.md), [CI](docs/ci.md), [releasing](docs/releasing.md), [spike findings](docs/spike-findings.md)

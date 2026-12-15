@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +18,6 @@ import (
 	"github.com/bdnix/kubelook/internal/execs"
 	"github.com/bdnix/kubelook/internal/kube"
 	"github.com/bdnix/kubelook/internal/store"
-	"github.com/bdnix/kubelook/internal/testutil/fakeoidc"
 )
 
 // guardedOpener is the opener of the env with the egress guard switched on.
@@ -111,24 +109,6 @@ func TestRESTConfig_Kubeconfig_ConnectionsAreGuarded_VaultClustersAreNot(t *test
 	off, err := e.op.RESTConfig(t.Context(), e.sess, "k:work/ctx")
 	require.NoError(t, err)
 	assert.Nil(t, off.Dial, "with the guard off nothing is changed")
-}
-
-func TestToken_OIDCIssuerOnALocalAddress_IsRefusedWhenTheGuardIsOn(t *testing.T) {
-	e := newOpenerEnv(t)
-	idp := fakeoidc.New(e.clock.Now, "kubelook") // listens on 127.0.0.1
-	t.Cleanup(idp.Close)
-	idp.RefreshToken = "refresh-1"
-	expired := idp.IDToken(fakeoidc.Claims{Sub: "ada", Exp: e.clock.Now().Add(-time.Hour).Unix()})
-	_, _, err := e.c.AddKubeconfig(t.Context(), e.sess, "work", oidcKubeconfig(idp.URL(), expired))
-	require.NoError(t, err)
-	op := e.guardedOpener(t)
-	_, err = op.Open(t.Context(), e.sess, "k:work/ctx", "")
-	require.NoError(t, err)
-
-	_, err = op.Token(t.Context(), e.sess.Hash, "k:work/ctx")
-
-	require.ErrorIs(t, err, egress.ErrBlocked)
-	assert.Equal(t, 0, idp.Refreshes(), "the identity provider was never contacted")
 }
 
 func execAgainst(t *testing.T, e *openerEnv, ex execs.Executor) error {

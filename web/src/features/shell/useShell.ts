@@ -46,6 +46,9 @@ export function useShell(request: ShellRequest): Shell {
     setExitCode(undefined);
     setError(undefined);
     let open = true;
+    // Input waits until the shell is announced: before that, a candidate shell may not have started.
+    let pending: string | undefined = '';
+    const sendStdin = (text: string) => channel.send('exec.stdin', { data: bytesToBase64(encodeUtf8(text)) });
     const { cols, rows } = handle.size();
     const channel = socket.open(
       'exec.open',
@@ -57,6 +60,8 @@ export function useShell(request: ShellRequest): Shell {
             case 'opened':
               setShell(d.shell);
               setStatus('running');
+              if (pending) sendStdin(pending);
+              pending = undefined;
               break;
             case 'out':
               handle.write(base64ToBytes(d.data ?? ''));
@@ -83,7 +88,9 @@ export function useShell(request: ShellRequest): Shell {
       },
     );
     handle.onData((text) => {
-      if (open) channel.send('exec.stdin', { data: bytesToBase64(encodeUtf8(text)) });
+      if (!open) return;
+      if (pending === undefined) sendStdin(text);
+      else pending += text;
     });
     handle.onResize((c, r) => {
       if (open) channel.send('exec.resize', { cols: c, rows: r });

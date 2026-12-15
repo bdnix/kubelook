@@ -14,7 +14,7 @@ import (
 
 func openSQLite(t *testing.T) *store.DB {
 	t.Helper()
-	db, err := store.Open(t.Context(), store.Options{Driver: "sqlite", SQLitePath: filepath.Join(t.TempDir(), "k.db")})
+	db, err := store.Open(t.Context(), "sqlite://"+filepath.Join(t.TempDir(), "k.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
@@ -37,21 +37,35 @@ func TestOpen_SQLite_EnablesForeignKeysAndWAL(t *testing.T) {
 }
 
 func TestOpen_SQLite_UnwritablePath_ReturnsError(t *testing.T) {
-	_, err := store.Open(t.Context(), store.Options{Driver: "sqlite", SQLitePath: "/nonexistent-dir/x/k.db"})
+	_, err := store.Open(t.Context(), "sqlite:///nonexistent-dir/x/k.db")
 	assert.Error(t, err)
 }
 
-func TestOpen_Postgres_DoesNotConnect(t *testing.T) {
-	db, err := store.Open(t.Context(), store.Options{Driver: "postgres", URL: "postgres://u:p@127.0.0.1:1/db"})
+func TestOpen_SQLite_RelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	db, err := store.Open(t.Context(), "sqlite:k.db")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	assert.Equal(t, store.Postgres, db.Dialect())
-	assert.Equal(t, 20, db.Stats().MaxOpenConnections)
+	assert.FileExists(t, "k.db")
 }
 
-func TestOpen_UnknownDriver_ReturnsError(t *testing.T) {
-	_, err := store.Open(t.Context(), store.Options{Driver: "mysql"})
+func TestOpen_Postgres_DoesNotConnect(t *testing.T) {
+	for _, u := range []string{"postgres://u:p@127.0.0.1:1/db", "postgresql://u:p@127.0.0.1:1/db"} {
+		db, err := store.Open(t.Context(), u)
+		require.NoError(t, err, u)
+		t.Cleanup(func() { _ = db.Close() })
+		assert.Equal(t, store.Postgres, db.Dialect())
+		assert.Equal(t, 20, db.Stats().MaxOpenConnections)
+	}
+}
+
+func TestOpen_UnsupportedURL_NamesTheSchemeButNotThePassword(t *testing.T) {
+	_, err := store.Open(t.Context(), "mysql://user:hunter2@h/db")
+	require.Error(t, err)
 	assert.ErrorContains(t, err, "mysql")
+	assert.NotContains(t, err.Error(), "hunter2")
+	_, err = store.Open(t.Context(), "")
+	assert.Error(t, err)
 }
 
 func TestRebind(t *testing.T) {
@@ -149,4 +163,16 @@ func TestInTx_Panic_RollsBackAndRepanics(t *testing.T) {
 	var n int
 	require.NoError(t, db.QueryRow(ctx, "SELECT COUNT(*) FROM t").Scan(&n))
 	assert.Equal(t, 0, n)
+}
+
+func TestOpen_BadURLs_ReturnErrorsWithoutThePassword(t *testing.T) {
+	for _, u := range []string{
+		"postgres://user:hunter2@h:notaport/db",      // not a URL
+		"sqlite:",                                    // names no file
+		"postgres://user:hunter2@h/db?sslmode=bogus", // the driver refuses it
+	} {
+		_, err := store.Open(t.Context(), u)
+		require.Error(t, err, u)
+		assert.NotContains(t, err.Error(), "hunter2", u)
+	}
 }
