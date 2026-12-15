@@ -6,7 +6,7 @@ How to build, test and change Kubelook. [`ci.md`](ci.md) says what each CI job p
 
 | Tool | Version | Why |
 | --- | --- | --- |
-| Go | the `go` line of `go.mod` (1.27.4) | the server |
+| Go | the `go` line of `go.mod` (1.27.5) | the server |
 | Node.js | `web/.nvmrc` (26.13.1) | the web app and its tests |
 | Docker | any recent | only for the image and the integration environment |
 | A Docker host with cgroup v2 | `docker info --format '{{.CgroupVersion}}'` prints `2` | only for the integration environment: the Kubernetes 1.35 node of kind does not start on cgroup v1 |
