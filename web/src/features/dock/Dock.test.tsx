@@ -3,7 +3,7 @@ import { render } from '../../test/render';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dockStore, logTab } from '../../state/dock';
+import { dockStore, logTab, shellTab } from '../../state/dock';
 import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
 import { FakeWebSocket } from '../../test/FakeWebSocket';
 import { SocketContext } from '../../ws/context';
@@ -120,5 +120,28 @@ describe('Dock', () => {
     mount();
     act(() => dockStore.getState().open(tab('a')));
     expect(screen.getByRole('tabpanel', { name: 'Logs: a' })).toBeInTheDocument();
+  });
+
+  it('starts a new shell in place of one that came from another window', async () => {
+    mount();
+    const shell = shellTab({ cluster: 'v:prod', namespace: 'ns', pod: 'web-1', container: 'app' }, 1);
+    act(() =>
+      dockStore.getState().open({ ...shell, props: { ...shell.props, moved: true } } as typeof shell),
+    );
+    expect(screen.getByText('A shell cannot move between windows.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Start a new shell' }));
+    expect(screen.queryByText('A shell cannot move between windows.')).toBeNull();
+    const { tabs } = dockStore.getState();
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0]?.id).not.toBe(shell.id);
+    expect(tabs[0]?.props).toEqual({ cluster: 'v:prod', namespace: 'ns', pod: 'web-1', container: 'app' });
+  });
+
+  it('expanding a dock without tabs shows the jobs', async () => {
+    mount(<p>the jobs</p>);
+    await userEvent.click(screen.getByRole('button', { name: 'Expand the dock' }));
+    expect(screen.getByText('the jobs')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the dock' }));
+    expect(screen.getByText('the jobs')).not.toBeVisible();
   });
 });

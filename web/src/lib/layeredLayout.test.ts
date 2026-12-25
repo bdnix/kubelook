@@ -67,4 +67,17 @@ describe('layeredLayout', () => {
     expect(layeredLayout([], []).size).toBe(0);
     expect(layeredLayout([{ id: 'only' }], []).get('only')).toBeDefined();
   });
+
+  it('starts a new row for the parts that do not fit beside the others, and overlaps nothing', () => {
+    const pairs = Array.from({ length: 12 }, (_, i) => i);
+    const out = layeredLayout(
+      pairs.flatMap((i) => [{ id: `from${i}` }, { id: `to${i}` }]),
+      pairs.map((i) => ({ source: `from${i}`, target: `to${i}` })),
+    );
+    const all = [...out.values()];
+    expect(new Set(all.map((p) => p.y)).size).toBeGreaterThan(1);
+    expect(Math.max(...all.map((p) => p.x))).toBeLessThan(12 * COLUMN);
+    expect(new Set(all.map((p) => `${p.x},${p.y}`)).size).toBe(24);
+    for (const i of pairs) expect(out.get(`to${i}`)?.y).toBe(out.get(`from${i}`)?.y);
+  });
 });

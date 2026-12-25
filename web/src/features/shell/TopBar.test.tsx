@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react';
+import { useShortcutHelp } from '../../state/shortcutHelp';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
@@ -124,5 +125,13 @@ describe('TopBar', () => {
     expect(layoutStore.getState().sidebarHidden).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Show the resource list' }));
     expect(layoutStore.getState().sidebarHidden).toBe(false);
+  });
+
+  it('opens the keyboard help from the user menu', async () => {
+    mount('/');
+    await userEvent.click(screen.getByRole('button', { name: 'Account: Ada' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keyboard shortcuts' }));
+    expect(useShortcutHelp.getState().open).toBe(true);
+    act(() => useShortcutHelp.getState().show(false));
   });
 });
