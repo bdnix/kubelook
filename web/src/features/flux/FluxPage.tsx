@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDiscovery } from '../../api/discovery';
 import { Banner } from '../../components/Banner';
@@ -55,7 +56,7 @@ export function FluxPage({ cluster }: { cluster: string }): ReactNode {
   const rows = served.map((kind) => ({ kind, summary: summarize(kind.def, lists[idOf(kind)] ?? []) }));
   const objects = useMemo(() => served.flatMap((s) => lists[idOf(s)] ?? []), [served, lists]);
   if (discovery.isError) return <Banner kind="error">{discovery.error.message}</Banner>;
-  if (!discovery.data) return <p role="status">Loading…</p>;
+  if (!discovery.data) return <Loading />;
   return (
     <>
       <h1>FluxCD</h1>

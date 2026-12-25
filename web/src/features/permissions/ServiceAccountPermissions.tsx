@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { Link } from 'react-router';
 import { Banner } from '../../components/Banner';
 import { getString } from '../../lib/path';
@@ -88,7 +89,7 @@ export function ServiceAccountPermissionsView({
 export function ServiceAccountPermissions({ cluster }: { cluster: string }) {
   const rbac = useRbacData(cluster);
   const accounts = useLive({ cluster, group: '', version: 'v1', resource: 'serviceaccounts', namespace: '' });
-  if (rbac.loading || accounts.status === 'loading') return <p role="status">Loading…</p>;
+  if (rbac.loading || accounts.status === 'loading') return <Loading />;
   return (
     <ServiceAccountPermissionsView
       cluster={cluster}

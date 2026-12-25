@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { NavLink } from 'react-router';
 import { findResource, useDiscovery, type Discovery } from '../../api/discovery';
 import { useAccess, type AccessCheck } from '../../api/access';
@@ -92,7 +93,7 @@ function ModuleLinks({ cluster, entries }: { cluster: string; entries: typeof MO
 
 /** The resource sidebar: sections and kinds the cluster serves and the user may list. */
 export function Sidebar({ cluster, discovery, modules, canList }: SidebarProps) {
-  if (!discovery) return <p role="status">Loading…</p>;
+  if (!discovery) return <Loading />;
   const bySection = kindItems(cluster, discovery, canList);
   const custom = modules
     ? customKinds(discovery, claimedBy(modules)).filter((k) => canList(k.group, k.resource) !== false)

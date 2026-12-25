@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/client';
@@ -54,7 +55,7 @@ function Inventory({
         message={query.error instanceof ApiError ? query.error.message : 'The inventory could not be read.'}
       />
     );
-  if (!query.data) return <p role="status">Loading the inventory…</p>;
+  if (!query.data) return <Loading label="Loading the inventory…" />;
   return (
     <section aria-label="Inventory">
       <h3>Inventory</h3>

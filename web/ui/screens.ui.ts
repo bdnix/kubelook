@@ -8,6 +8,7 @@ installGuard();
 for (const [id, title] of [
   ['button', 'Button'],
   ['form', 'Form fields'],
+  ['states', 'Empty, loading and usage'],
   ['banner', 'Banner'],
   ['status-badge', 'Status badge'],
 ] as const) {

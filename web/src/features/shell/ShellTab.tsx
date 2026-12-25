@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { lazy, Suspense, useEffect } from 'react';
 import { useApi } from '../../api/context';
 import { Banner } from '../../components/Banner';
@@ -30,7 +31,7 @@ export function ShellTab(request: ShellRequest) {
       )}
       {ended && <Button onClick={shell.restart}>Start a new shell</Button>}
       {shell.status === 'connecting' && <p role="status">Starting the shell…</p>}
-      <Suspense fallback={<p role="status">Loading the terminal…</p>}>
+      <Suspense fallback={<Loading label="Loading the terminal…" />}>
         <Terminal label={`Shell in ${request.container}`} onReady={shell.attach} />
       </Suspense>
     </div>

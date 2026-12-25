@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useEffect, useMemo } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useMe, type Me } from '../../api/me';
@@ -35,7 +36,7 @@ function Home({
   restore: RestoreState;
   hasClusters: boolean | undefined;
 }) {
-  if (restore.state === 'restoring' || hasClusters === undefined) return <p role="status">Loading…</p>;
+  if (restore.state === 'restoring' || hasClusters === undefined) return <Loading />;
   if (!hasClusters) {
     return (
       <>
@@ -137,7 +138,7 @@ export function AppRoutes() {
   const store = useMemo(() => (userId === undefined ? null : openVaultStore(userId)), [userId]);
   switch (me.state) {
     case 'loading':
-      return <p role="status">Loading…</p>;
+      return <Loading />;
     case 'signedOut':
       return <SignInPage />;
     case 'error':

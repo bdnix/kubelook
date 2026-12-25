@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useNavigate } from 'react-router';
 import { useSettings } from '../../api/settings';
 import { Banner } from '../../components/Banner';
@@ -36,7 +37,7 @@ export function ResourceMapPage({ cluster }: { cluster: string }) {
       {map.graph?.leftOutNamespaces && map.graph.leftOutNamespaces.length > 0 && (
         <Banner kind="info">{`${map.graph.leftOutNamespaces.join(', ')} could not be shown: a map watches at most 24 lists. Select fewer namespaces.`}</Banner>
       )}
-      {map.status === 'loading' && <p role="status">Loading…</p>}
+      {map.status === 'loading' && <Loading />}
       {map.graph && (
         <Graph
           label="Resource map"

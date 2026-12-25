@@ -6,6 +6,7 @@ import type { Severity } from '../kinds/types';
 import { ButtonSheet } from './ButtonSheet';
 import { FormSheet } from './FormSheet';
 import { PodsScreen } from './PodsScreen';
+import { StatesSheet } from './StatesSheet';
 import { TokenSheet } from './TokenSheet';
 
 const severities: Severity[] = ['ok', 'warning', 'error', 'unknown'];
@@ -41,6 +42,7 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
   { id: 'screen-pods-loading', title: 'Loading', content: <PodsScreen variant="loading" />, screen: true },
   { id: 'button', title: 'Button', content: <ButtonSheet /> },
   { id: 'form', title: 'Form fields', content: <FormSheet /> },
+  { id: 'states', title: 'Empty, loading and usage', content: <StatesSheet /> },
   {
     id: 'banner',
     title: 'Banner',
