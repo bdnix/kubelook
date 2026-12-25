@@ -71,17 +71,14 @@ when all of these hold:
    data, fixed viewport 1440×900, both themes). Baselines are generated in CI's container image, never on a laptop, with
    `make test-ui-update` (Stage 3 adds it), and committed in the same pull request. A changed baseline is reviewed as an
    image in the pull request.
-2. **The user walkthrough, with screenshots the owner approves.** The walkthrough of §6 is a Playwright test in `web/ui`
-   (stand-in API, fixed data), one test per step the stage touches. Every step produces a screenshot of the screen it ends on.
-   The agent shows these screenshots to the owner one at a time, and the owner approves or rejects each. A rejected
-   screenshot is not final: the agent keeps changing the screen and showing it again until the owner is satisfied. The stage is
-   finished only when the owner has approved every walkthrough screenshot of the stage.
+2. **The user walkthrough.** The walkthrough of §6 is a set of Playwright tests in `web/ui` (stand-in API, fixed data),
+   one test per step, each with a screenshot of the screen it ends on.
 3. **No dead ends.** Every new screen is reachable by clicking from the home page; the pull request names the click path.
 4. **Wiring check.** Every API endpoint and WebSocket channel the stage adds is called by the web app, and a browser
    test exercises that call (no endpoint that only unit tests reach).
-5. **Design approval.** Every screen the stage builds or changes is shown to the owner as its screenshot, one at a time,
-   before the pull request is opened, and approved as §3.4 says. The pull request lists each screen with its screenshot
-   and names anything that differs from `docs/ui-spec.md`, with the reason.
+5. **One review of finished screens (D17).** The owner is never shown a blank or half-built screen and does not approve
+   screenshots one by one. When every screen of the stage is finished, the owner gets a version to click through on the
+   stand-in data and one page with a picture of every screen in both themes, and answers with one list of changes.
 
 ### 3.4 New: the design lives in code
 
@@ -99,9 +96,8 @@ The interface is designed in code (D8, decided again 2026-12-14), not in a desig
   what each screen reads from which API, and the screen inventory with the stage that builds each screen and the click
   path to it. The committed screenshot baselines (§3.2.1) are the pictures; nothing is exported to `docs/`.
   `docs/spec.md` stays the source of truth for *what the product does*.
-- **The owner approves every design, one at a time.** The token sheet, each component, the shell and each screen are
-  shown to the owner on their own, as screenshots in both themes. The owner approves or rejects each. A rejected design is
-  changed and shown again until the owner is satisfied. Nothing moves forward until the previous one is approved.
+- **The owner reviews the finished interface once (D17)**, as §3.2.5 says. The look itself ("slate", D3) and the
+  components of Stage 2 are approved already.
 - **No design tool.** The Figma file made in U2.0 is no longer used, and nothing in the repository reads it.
 
 ### 3.3 Dependencies
@@ -117,17 +113,13 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
 | 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
-| 3 | The shell | code | 2 | in progress | – |
-| 4 | Lists and tables | code | 3 | todo | – |
-| 5 | Details drawer, dialogs and forms | code | 4 | todo | – |
-| 6 | Home, navigation and first run | code | 5 | todo | – |
-| 7 | Dock, logs, shell and files | code | 6 | todo | – |
-| 8 | Platform pages: overview, Helm, Flux, map, Karpenter, modules | code | 7 | todo | – |
+| 3 | The whole interface: shell and every screen | code | 2 | in progress | – |
 | 9 | Prove the platform features on real systems | code | 1 | todo | – |
-| 10 | Documentation refresh, owner acceptance | code + docs | 8, 9 | todo | – |
+| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9 | todo | – |
 
-Stages 1 and 9 do not touch the interface and may run side by side with stages 2–8 (on their own branches); everything
-else runs in the order of the table.
+Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
+everything else runs in the order of the table. Stages 4–8 were folded into Stage 3 on 2026-12-25 (D17); their numbers
+are not used again.
 
 ## §5 Owner decisions
 
@@ -137,7 +129,7 @@ else runs in the order of the table.
 | D1a | Which component library | U2.2 | Mantine, PatternFly, MUI, Chakra UI | **decided 2026-11-26: Mantine** (`@mantine/core`, `@mantine/hooks`, and further `@mantine/*` packages only where a step names them) |
 | D2 | A self-hosted UI font for stable screenshots and a consistent look (for example Inter, OFL licence, served from the app because the CSP allows only `font-src 'self'`) | U2.2 | yes (one font package) / no (system fonts, screenshots tolerate font differences) | **decided 2026-11-26: yes, bundle Inter** (`@fontsource-variable/inter`) |
 | D3 | Visual reference for the design | U2.2 | Freelens, Headlamp, the Kubernetes Dashboard, or "none, design from the spec" | **decided 2026-11-26: Headlamp; reversed 2026-12-14: Kubelook must not look like Headlamp. Decided 2026-12-24: "slate"**, a quiet developer tool: cool slate greys, white or near-black pages, one cobalt accent (`src/theme/theme.ts`). Chosen from three candidates (slate, Mantine's stock look, violet) after seeing each as a token sheet and as a mock of the pods screen |
-| D4 | When the user has exactly one cluster, open it directly instead of showing the home page | U6.1 | yes / no | **decided 2026-11-26: yes**, land on that cluster's overview; the home page stays reachable from the logo and breadcrumb |
+| D4 | When the user has exactly one cluster, open it directly instead of showing the home page | U3.3 | yes / no | **decided 2026-11-26: yes**, land on that cluster's overview; the home page stays reachable from the logo and breadcrumb |
 | D5 | Add `deadcode` (golang.org/x/tools) to CI so code reachable only from tests fails the build | U1.5 | yes / no | **decided 2026-11-26: no**; U1.3 removes today's leftovers and code review watches for new ones |
 | D7 | Which ecosystem components the integration environment installs in Stage 9 (each adds minutes to CI) | U9.1 | CRDs + fixtures only; real where cheap; everything real; two tiers | **decided 2026-11-26: two tiers.** Every pull request: CRDs and fixture objects for every module, with metrics-server and Flux running for real. Before a release candidate: a separate job installs every component for real (Karpenter stays CRDs and fixtures) and runs the same tests |
 | D8 | Where the interface is designed | U2.0 | in Figma / in Markdown wireframes under `docs/ui/` as the plan first said / in code | **decided 2026-11-26: in Figma; decided again 2026-12-14: in code (§3.4).** Figma allows a View seat on the Starter plan 20 MCP read calls a month, too few for one screenshot per approval; a paid Full seat was the other option |
@@ -150,13 +142,14 @@ else runs in the order of the table.
 | D13 | How much CI runs on a pull request | – | – | **decided 2026-12-09: only what tests Kubelook, and only for the changes it tests.** No tests of Kubernetes, Vault, PostgreSQL or Helm themselves (one Kubernetes version, one kind cluster mounted twice in Vault, Kubelook as containers); each job checks its own paths in its first step and passes in seconds when unaffected (no separate detection job; GitHub's workflow `paths:` filter would leave required checks pending); the integration jobs start their environment while the image is built; the image is built from a natively compiled binary, arm64 only on `main`; the two-replica tests have their own job, and the store's queries are tested on PostgreSQL by the unit tests (docs/ci.md). Supersedes the single-job layout of U1.6 and the path trigger of D10 |
 | D14 | How Kubelook treats its database | – | – | **decided 2026-12-09: as one SQL database reached through one URL.** `KUBELOOK_DATABASE_URL` (`sqlite:` for a file, the default; `postgres://` for a server) is the only database setting; `database.driver` and `database.sqlitePath` are gone, and nothing outside `store.Open` asks which database it is. The chart describes needs (a URL Secret, a volume for a file database), the integration environment always uses a database server with two replicas, and the same store tests run against a file or a server. Kubelook no longer creates database roles: the roles script and `database.rolesSecret` are removed, and docs/database.md gives least-privilege credentials as guidance |
 | D15 | Which icon set the interface uses (the CSP forbids remote images, so icons are bundled) | U2.2 | Tabler icons (`@tabler/icons-react`, MIT, the set Mantine's docs use) / no new dependency (text glyphs and hand-drawn SVGs) / another set | **decided 2026-12-14: Tabler icons** |
-| D16 | Whether the dock holds editor tabs, as `docs/spec.md` promised | U7.1 | build them (an object's YAML editor open in the dock, kept across navigation) / drop them (YAML is edited in the drawer) | **decided 2026-12-25: drop them.** No walkthrough step needs them (step 8 edits in the drawer) and they would enlarge U7.1; they can return as a feature of their own |
+| D16 | Whether the dock holds editor tabs, as `docs/spec.md` promised | U3.6 | build them (an object's YAML editor open in the dock, kept across navigation) / drop them (YAML is edited in the drawer) | **decided 2026-12-25: drop them.** No walkthrough step needs them (step 8 edits in the drawer) and they would enlarge U3.6; they can return as a feature of their own |
+| D17 | How the rest of the interface is built and reviewed | U3 | six stages, each screenshot approved one at a time / everything in one pass, one review | **decided 2026-12-25: everything in one pass.** The staged plan showed the owner blank and half-built screens and made the owner the bottleneck. Stages 3–8 become one stage and one pull request; the owner reviews once, when every screen is finished |
 
 ## §6 The user walkthrough
 
 A person who has not used Kubelook before does these, without help, in a Kubelook of their own. The walkthrough tests of
 §3.2.2 follow the same steps against the stand-in API, with the names below as fixture data, and every step produces a
-screenshot for the owner to approve (§3.2.2). Each step that needs a hint is a
+screenshot (§3.2.2). Each step that needs a hint is a
 defect of the stage that owns that screen.
 
 1. Sign in.
@@ -235,106 +228,26 @@ from approved parts.
 
 ---
 
-# Stage 3 — The shell
+# Stage 3 — The whole interface
 
 **Status:** in progress · **Pull request:** – · **Depends on:** 2
 
-**Goal.** The frame every screen sits in, designed and built in code and approved by the owner.
+**Goal.** Every screen finished in the approved look, delivered in one pull request and reviewed once (D17).
 
 | Step | What | Status |
 | --- | --- | --- |
-| U3.1 | **The shell.** `Layout` on Mantine's `AppShell`: the cluster rail (cluster name or initials with a status dot and a tooltip, grouped by source, favourites first, collapsible to icons), the resource sidebar (collapsible sections, current item marked, module and CRD groups), a top bar (cluster name and role, breadcrumbs, namespace filter, command palette hint, user menu with Settings and Sign out), the banners (where they sit, how they stack), the drawer (resizable width) and the dock (collapsible, resizable height, tab bar), with sizes saved per browser. Existing landmarks and accessible names stay, so the existing UI tests keep passing. Screenshot tests, each approved by the owner one at a time: empty shell, a cluster open, drawer open, dock open, rail and sidebar collapsed | in progress: built; the owner is approving the screenshots |
-| U3.2 | **Walkthrough.** §6 steps 1–3 and 12–13 as Playwright walkthrough tests (§3.2.2), with screenshots in the pull request | todo |
+| U3.1 | **The shell.** Top bar (breadcrumbs, namespace filter, palette hint, cluster and role, user menu), collapsible cluster rail and sidebar, banners, resizable drawer and dock, sizes saved per browser | done |
+| U3.2 | **Shared pieces.** Page header, section, card, facts list, small table, toolbar: what the screens below are made of | todo |
+| U3.3 | **Home, first run, sign-in, settings, not found, no access.** Clusters by source with status, role and Open; favourites; one cluster opens directly (D4); credentials forms side by side; browser titles; Settings, Jobs and keyboard help in the user menu | todo |
+| U3.4 | **Lists.** One toolbar row: title with count, search, field filter, saved filters, columns, export and download, create; bulk bar with a selection; loading, empty, error and paused states. The 1,000-row render test still passes. The static mock (`src/gallery/PodsScreen.tsx`) is deleted | todo |
+| U3.5 | **Details drawer, dialogs and forms.** Header with status and actions; Overview as sections; YAML with its save bar; Events, Related; Secrets; every dialog in one layout | todo |
+| U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | todo |
+| U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | todo |
+| U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | todo |
+| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in | todo |
 
-**Acceptance.** §3.2 holds for every screen touched; `make test-ui` green with the new screenshots; `make verify` green.
-
----
-
-# Stage 4 — Lists and tables
-
-**Status:** todo · **Pull request:** – · **Depends on:** 3
-
-**Goal.** Every resource list reads like a table and is fast to scan.
-
-| Step | What | Status |
-| --- | --- | --- |
-| U4.1 | **Table.** Real table layout as approved in U2.3: fixed header, column widths by column type (name, namespace, status, number, age, usage), right-aligned numbers, truncation with a tooltip, sort indicator, row hover, selection column, keyboard row navigation. The virtualisation of the current `Table` stays (1,000 pods must still render in under 2 s, spec target) | todo |
-| U4.2 | **List toolbar.** One row: title with count, namespace filter, quick search, field filter (collapsed into a button that opens the rows editor), saved filters, column presets, export and download in one menu, "Create from YAML". Bulk bar appears only with a selection | todo |
-| U4.3 | **Status in lists.** Status badges with colour and text for every kind's status column; restarts and readiness as numbers with a warning colour above a threshold; usage bars for CPU and memory | todo |
-| U4.4 | **States.** Loading skeleton, empty ("No pods in the selected namespaces" with the filter named), error (the API's message and a retry), paused watch (from the hidden-tab idle rule) | todo |
-| U4.5 | **Screens.** Screenshot tests: pods, deployments, nodes, events, secrets, a custom resource list; each with data, empty and error. The static pods screen mock in the gallery (`src/gallery/PodsScreen.tsx`, the reference the owner chose the look from) is deleted here | todo |
-| U4.6 | **Walkthrough.** §6 steps 4 and 9 | todo |
-
-**Acceptance.** As Stage 3, plus the 1,000-pod render test of the first plan still passes.
-
----
-
-# Stage 5 — Details drawer, dialogs and forms
-
-**Status:** todo · **Pull request:** – · **Depends on:** 4
-
-| Step | What | Status |
-| --- | --- | --- |
-| U5.1 | **Drawer.** Header with kind, name, namespace, status badge and an actions menu (the current buttons and dialogs move into it; RBAC hiding and the missing-verb text stay; each action reports its result with the toast of U2.3); tabs from the Tabs component; resizable; closes with Escape and keeps focus rules | todo |
-| U5.2 | **Overview tab.** Sections as cards: metadata (labels and annotations as chips, long values folded), conditions table, containers table (image, state, restarts, ports, usage), owner chain, kind-specific sections (node, workload, Karpenter, Trivy, Vault Secrets Operator) | todo |
-| U5.3 | **YAML and editor.** The editor fills the tab; the save bar (dry-run preview, save, discard, "copy as kubectl") is fixed at the bottom; the conflict banner sits above the editor; the diff preview opens as a dialog | todo |
-| U5.4 | **Dialogs and forms.** Scale, set image, rollback, taint, expand, confirm, bulk confirm, debug, Helm install and upgrade, create from YAML, credentials (Vault token, kubeconfig), settings: one dialog layout, labelled fields, inline validation, primary action on the right, danger actions in red | todo |
-| U5.5 | **Secrets.** The reveal flow and the certificate table in the new layout | todo |
-| U5.6 | **Screens and walkthrough.** Screenshot tests for the drawer of a pod, a deployment, a node and a secret (each tab), every dialog; §6 steps 8–10 | todo |
-
-**Acceptance.** As Stage 3.
-
----
-
-# Stage 6 — Home, navigation and first run
-
-**Status:** todo · **Pull request:** – · **Depends on:** 5 · **Needs:** D4
-
-| Step | What | Status |
-| --- | --- | --- |
-| U6.1 | **Home page.** Extend the plain cluster list that U3.1 put there (the owner rejected a blank page) to the home of `docs/ui-spec.md` (U2.4): clusters by source with status, role and a direct "Open" (role picker for Vault clusters), favourites, recently opened; D4 | todo |
-| U6.2 | **First run.** Signed in with no credentials: a page that explains the two ways (Vault token, kubeconfig) with the forms side by side and what happens to the credential (sealed copy in this browser) | todo |
-| U6.3 | **Navigation.** Settings and Jobs in the user menu and the palette; the palette hint (Ctrl/Cmd+K) in the top bar; the keyboard help reachable from the menu; browser titles per page (`Pods · prod · Kubelook`) | todo |
-| U6.4 | **Sign-in page, not found, no access, cluster unavailable** in the new layout | todo |
-| U6.5 | **Screens and walkthrough.** Screenshot tests of each page; §6 steps 1–3, 11–13 done without hints | todo |
-
-**Acceptance.** As Stage 3, and every screen of U2.4 is reachable by clicking from the home page (§3.2.3), checked by a
-UI test that clicks the path to each.
-
----
-
-# Stage 7 — Dock, logs, shell and files
-
-**Status:** todo · **Pull request:** – · **Depends on:** 6
-
-| Step | What | Status |
-| --- | --- | --- |
-| U7.1 | **Dock.** Tab bar with kind icons and close buttons, collapse and resize, "pop out" as an icon action; the dock never covers the sidebar | todo |
-| U7.2 | **Log viewer.** Toolbar (follow, pause, timestamps, previous, since, tail, sources, level filter, search, download) in one row; source colours; structured-log fields; history loading indicator | todo |
-| U7.3 | **Shell.** Terminal fills the tab; container and connection state in the tab; reconnect notice | todo |
-| U7.4 | **Files.** The file browser in the drawer and on its page: breadcrumbs, table from Stage 4, actions in a row menu, upload drop zone, editor in a dialog or panel | todo |
-| U7.5 | **Screens and walkthrough.** Screenshot tests of each; §6 steps 5–7 | todo |
-
-**Acceptance.** As Stage 3.
-
----
-
-# Stage 8 — Platform pages
-
-**Status:** todo · **Pull request:** – · **Depends on:** 7
-
-| Step | What | Status |
-| --- | --- | --- |
-| U8.1 | Cluster overview: cards for node health, failing, pending and not-ready pods, warning timeline, Helm and Flux failure counts, Karpenter summary | todo |
-| U8.2 | Helm: releases table, release details tabs, repositories panel, jobs | todo |
-| U8.3 | Flux dashboard, details and graph | todo |
-| U8.4 | Resource map: legend, colours and icons per kind (U2.2), zoom controls, hover card | todo |
-| U8.5 | Karpenter: overview cards, topology treemap, scaling decisions, lists and details | todo |
-| U8.6 | Modules: Gateway API, Vault Secrets Operator, KEDA, External Secrets, cert-manager, Trivy, Permissions and policy, who-can | todo |
-| U8.7 | Screenshot tests of each page with the stand-in data of `web/ui/fixtures.ts`; walkthrough step 11 | todo |
-
-**Acceptance.** As Stage 3. If this stage grows past what one review can hold, split it at a step boundary into 8a
-(U8.1–U8.4) and 8b (U8.5–U8.7), with the owner's agreement, and add the second row to §4.
+**Acceptance.** §3.2 holds for every screen; every screen of `docs/ui-spec.md` is reachable by clicking from the home
+page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.
 
 ---
 
