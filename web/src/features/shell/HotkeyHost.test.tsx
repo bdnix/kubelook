@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '../../test/render';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';

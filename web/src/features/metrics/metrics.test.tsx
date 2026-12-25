@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import { ApiContext } from '../../api/context';
-import { jsonResponse } from '../../test/render';
+import { jsonResponse, render } from '../../test/render';
 import { cpuText, memoryText, metricsColumns } from './columns';
 import { Sparkline } from './Sparkline';
 import { UsageBar } from './UsageBar';
