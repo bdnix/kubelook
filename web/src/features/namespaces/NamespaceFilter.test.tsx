@@ -61,11 +61,9 @@ describe('NamespaceFilter', () => {
     await userEvent.click(button);
     await serve();
     const list = screen.getByRole('group', { name: 'Namespaces' });
-    expect(
-      within(list)
-        .getAllByRole('checkbox')
-        .map((c) => c.getAttribute('aria-label') ?? c.parentElement?.textContent),
-    ).toEqual(['a', 'b', 'c']);
+    const boxes = within(list).getAllByRole('checkbox');
+    expect(boxes).toHaveLength(3);
+    ['a', 'b', 'c'].forEach((name, i) => expect(boxes[i]).toHaveAccessibleName(name));
   });
 
   it('selecting namespaces saves them per cluster', async () => {

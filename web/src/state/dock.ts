@@ -1,5 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
+import { layoutStore } from './layout';
 
 export interface LogTabProps {
   cluster: string;
@@ -32,15 +33,18 @@ export interface DockState {
   activate(id: string): void;
 }
 
-export function createDockStore() {
+/** `onOpen` hears every request to open a tab, also for one that is open already. */
+export function createDockStore(onOpen: () => void = () => undefined) {
   return createStore<DockState>()((set) => ({
     tabs: [],
     active: null,
-    open: (tab) =>
+    open: (tab) => {
       set((s) => ({
         tabs: s.tabs.some((t) => t.id === tab.id) ? s.tabs : [...s.tabs, tab],
         active: tab.id,
-      })),
+      }));
+      onOpen();
+    },
     close: (id) =>
       set((s) => {
         const i = s.tabs.findIndex((t) => t.id === id);
@@ -53,8 +57,13 @@ export function createDockStore() {
   }));
 }
 
-/** The dock of the running app: its tabs survive navigation because the state lives here. */
-export const dockStore = createDockStore();
+/**
+ * The dock of the running app: its tabs survive navigation because the state lives here. A collapsed dock opens
+ * for what the user just asked to see.
+ */
+export const dockStore = createDockStore(() => {
+  if (layoutStore.getState().dockCollapsed) layoutStore.getState().change({ dockCollapsed: false });
+});
 
 export function useDock(): DockState {
   return useStore(dockStore);

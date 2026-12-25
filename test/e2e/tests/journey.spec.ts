@@ -228,7 +228,8 @@ test.describe("the real stack in a browser", () => {
       clusterRail(page).getByRole("link", { name: "alpha" }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: /^Account: / }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(
       page.getByRole("link", { name: "Sign in with Google" }),
     ).toBeVisible();
@@ -241,7 +242,8 @@ test.describe("the real stack in a browser", () => {
 
   test("10. signing out shows the sign-in page", async ({ page }) => {
     await signInWithToken(page, "e2e-signout");
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: /^Account: / }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Kubelook" }),
     ).toBeVisible();

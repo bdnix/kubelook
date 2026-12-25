@@ -4,7 +4,6 @@ import { useSettings } from '../../api/settings';
 import { Banner } from '../../components/Banner';
 import { Graph } from '../../components/Graph';
 import { resourcePath } from '../../lib/paths';
-import { NamespaceFilter } from '../namespaces/NamespaceFilter';
 import { Legend, mapNodes, type MapNode } from './legend';
 import { useResourceMap } from './useResourceMap';
 
@@ -29,7 +28,6 @@ export function ResourceMapPage({ cluster }: { cluster: string }) {
   return (
     <>
       <h1>Resource Map</h1>
-      <NamespaceFilter cluster={cluster} />
       {map.status === 'error' && <Banner kind="error">{map.error}</Banner>}
       {map.graph && map.graph.omittedKinds.length > 0 && (
         <Banner kind="info">{`You may not list ${map.graph.omittedKinds.join(', ')}, so the map is drawn without them.`}</Banner>

@@ -1,35 +1,206 @@
-.layout {
-  display: grid;
-  grid-template-columns: 4rem 14rem minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'clusters resources main drawer'
-    'dock dock dock dock';
-  height: 100vh;
+/* The frame around every page. Mantine's AppShell places the areas; this is what is inside them. */
+.shell-navs {
+  flex-direction: row;
 }
-.layout-clusters {
-  grid-area: clusters;
-  border-right: 1px solid var(--mantine-color-default-border);
+.shell-rail,
+.shell-sidebar {
+  box-sizing: border-box;
+  height: 100%;
 }
-.layout-resources {
-  grid-area: resources;
-  border-right: 1px solid var(--mantine-color-default-border);
+.shell-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
 }
-.layout-main {
-  grid-area: main;
+.shell-sidebar {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 8px;
+  border-inline-start: 1px solid var(--app-shell-border-color);
+}
+/* The page scrolls, not the window, so the banners and the frame stay in view. */
+.shell-main {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  /* The drawer lies over the page: a list keeps its columns while one of its objects is open. */
+  padding-inline-end: 0;
+}
+.shell-banners {
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+}
+.shell-banners > * {
+  margin: 12px 24px 0;
+}
+.shell-page {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: 1rem;
+  padding: 24px;
 }
-.layout-drawer:empty {
-  display: none;
+/* The title of a page. */
+.shell-page > h1 {
+  margin: 0 0 16px;
+  font-size: var(--mantine-h2-font-size);
+  line-height: var(--mantine-h2-line-height);
+  font-weight: 600;
 }
-.layout-drawer {
-  grid-area: drawer;
-  width: 28rem;
-  border-left: 1px solid var(--mantine-color-default-border);
+.shell-drawer {
+  box-shadow: var(--mantine-shadow-xl);
+}
+.shell-drawer-body {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
+  padding: 16px 20px;
 }
-.layout-dock {
-  grid-area: dock;
-  border-top: 1px solid var(--mantine-color-default-border);
+/* The drawer takes the focus when it opens, so that Escape and Tab start there; it is not a control to mark. */
+.shell-drawer [tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* One line of the rail or the sidebar: a link in the frame. */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.35;
+  text-decoration: none;
+}
+.nav-item svg {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+.nav-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-item:hover {
+  background: var(--mantine-color-default-hover);
+}
+.nav-item[aria-current] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-color-anchor);
+  font-weight: 500;
+}
+.nav-item[aria-current] svg {
+  color: inherit;
+}
+.nav-item:focus-visible,
+.nav-section-toggle:focus-visible,
+.crumbs a:focus-visible,
+.shell-logo:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.nav-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nav-section + .nav-section {
+  margin-top: 8px;
+}
+/* Sections that are a single page sit together like the items of one section. */
+.nav-section[data-page] + .nav-section[data-page] {
+  margin-top: 0;
+}
+.nav-section h2,
+.nav-section h3 {
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+}
+.nav-section h3 {
+  padding: 6px 10px 2px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-section-toggle {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--mantine-radius-sm);
+  cursor: pointer;
+}
+.nav-section-toggle:hover {
+  color: var(--mantine-color-text);
+}
+.nav-section-toggle svg {
+  transition: transform 100ms ease;
+}
+.nav-section-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 16px 0 14px;
+}
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+.shell-logo {
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: var(--mantine-radius-xs);
+}
+.crumbs {
+  min-width: 0;
+}
+.crumbs ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mantine-font-size-sm);
+}
+.crumbs li {
+  overflow: hidden;
+  max-width: 260px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The names keep their full text for screen readers; the slash is only drawn. */
+.crumbs li + li::before {
+  content: '/' / '';
+  margin: 0 8px;
+  color: var(--mantine-color-dimmed);
+}
+.crumbs a {
+  color: var(--mantine-color-dimmed);
+  text-decoration: none;
+}
+.crumbs a:hover {
+  color: var(--mantine-color-text);
+  text-decoration: underline;
+}
+.crumbs [aria-current] {
+  font-weight: 600;
 }

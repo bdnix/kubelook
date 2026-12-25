@@ -1,6 +1,9 @@
+import { Group, Kbd, Text, UnstyledButton } from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
 import { Dialog } from '../../components/Dialog';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
+import './palette.css';
 import { fuzzyScore, usePaletteItems, type PaletteItem } from './usePaletteItems';
 
 function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void }) {
@@ -73,7 +76,12 @@ function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void
   );
 }
 
-/** The command palette: Ctrl+K or Cmd+K opens a list of the views and kinds of the open cluster. */
+const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/**
+ * The command palette and its hint in the top bar: a click, Ctrl+K or Cmd+K opens a list of the views and kinds of
+ * the open cluster.
+ */
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const items = usePaletteItems();
@@ -87,5 +95,16 @@ export function CommandPalette() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
-  return open ? <Palette items={items} onClose={() => setOpen(false)} /> : null;
+  return (
+    <>
+      <UnstyledButton className="palette-hint" aria-label="Search and go to" onClick={() => setOpen(true)}>
+        <Group gap={8} wrap="nowrap">
+          <IconSearch size={14} aria-hidden />
+          <Text size="sm">Go to…</Text>
+        </Group>
+        <Kbd size="xs">{MAC ? '⌘ K' : 'Ctrl K'}</Kbd>
+      </UnstyledButton>
+      {open && <Palette items={items} onClose={() => setOpen(false)} />}
+    </>
+  );
 }

@@ -35,7 +35,7 @@ export function Banners({
   const unreachable =
     vaultUnreachable || (sources?.some((s) => s.type === 'vault' && s.status === 'unreachable') ?? false);
   return (
-    <div className="banners">
+    <>
       {maintenanceBanner !== '' && <Banner kind="info">{maintenanceBanner}</Banner>}
       {notices.map((n) => (
         <Banner key={n} kind="warning">
@@ -44,7 +44,7 @@ export function Banners({
       ))}
       {unreachable && <Banner kind="error">{VAULT_DOWN}</Banner>}
       <VaultExpiry warningSeconds={vaultWarningSeconds} />
-    </div>
+    </>
   );
 }
 

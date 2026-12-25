@@ -27,7 +27,6 @@ import { keepNamespaces, subscriptionPlan } from '../../lib/namespaces';
 import { useLiveMany } from '../../state/useLiveMany';
 import { metricsColumns } from '../metrics/columns';
 import { useNodeMetrics, usePodMetrics } from '../metrics/useMetrics';
-import { NamespaceFilter } from '../namespaces/NamespaceFilter';
 import { NoAccessPage } from '../shell/NoAccessPage';
 import { ApiError } from '../../api/client';
 
@@ -139,7 +138,6 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
       {live.status === 'paused' && (
         <Banner kind="info">Live updates paused. They resume when this tab is visible.</Banner>
       )}
-      {resource.namespaced && <NamespaceFilter cluster={cluster} />}
       <FilterBar
         kind={{ group: descriptor.group, kind: descriptor.kind }}
         objects={items}

@@ -1,0 +1,16 @@
+/* The palette's hint in the top bar looks like the field it opens. */
+.palette-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 200px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-dimmed);
+}
+.palette-hint:hover {
+  background: var(--mantine-color-default-hover);
+}

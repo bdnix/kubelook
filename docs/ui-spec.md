@@ -71,6 +71,27 @@ Each cluster shows its connection status and, for Vault clusters, the role it op
 a direct "Open". Favourites come first, then recently opened clusters. When the user has exactly one cluster, Kubelook
 opens that cluster's overview instead (D4). The home page stays reachable from the logo and the first breadcrumb.
 
+## The shell
+
+Every page sits in the same frame. Sizes and collapsed parts are remembered per browser.
+
+- **Top bar.** Where the user is (Clusters, the cluster, the page, the open object), then the namespace filter, the
+  command palette, the cluster with the role it was opened with, and the user menu. The namespace filter shows only on
+  the pages it narrows: lists of namespaced kinds and the resource map.
+- **Cluster rail.** Favourites first, then one group per credential source. The state of a connection has its own shape
+  as well as its colour: a filled circle is connected, a ring is not opened, a diamond is disconnected. A Vault cluster
+  with more than one role has its role picker below it. Collapsed, the rail shows two letters per cluster, with the full
+  name and state in a tooltip; roles and favourites are changed in the expanded rail.
+- **Resource sidebar.** Shown inside a cluster. Each section opens and closes, and a button in the top bar hides the
+  whole sidebar. A kind stays marked while one of its objects is open in the drawer.
+- **Banners** sit above the page, one below the other, and stay in view while the page scrolls.
+- **Details drawer.** 620 px wide, over the right side of the page, so the list behind it keeps its columns. Its left edge
+  drags from 400 to 1100 px.
+- **Dock.** Along the bottom, shown while a log, a shell or a job is there. Its top edge drags from 120 to 640 px. It
+  collapses to its bar, streams keep running, and opening or choosing a tab opens it again.
+- An edge that drags also takes the keyboard: the arrow keys move it by 10 px, with Shift by 50. A double click puts the
+  default size back.
+
 ## Getting around
 
 - **Settings, Jobs, keyboard help and Sign out** are in the user menu, at the right of the top bar. Settings and Jobs

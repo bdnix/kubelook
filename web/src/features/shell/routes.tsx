@@ -1,6 +1,6 @@
 import { Loading } from '../../components/Loading';
 import { useEffect, useMemo } from 'react';
-import { Route, Routes, useParams } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { useMe, type Me } from '../../api/me';
 import { useSettings } from '../../api/settings';
 import { useStatus, type ServerStatus } from '../../api/status';
@@ -11,12 +11,14 @@ import { ClusterPage } from '../clusters/ClusterPage';
 import { ClusterRail } from '../clusters/ClusterRail';
 import { useClusters } from '../clusters/useClusters';
 import { SmallScreenBanner } from '../../components/SmallScreenBanner';
-import { CommandPalette } from '../palette/CommandPalette';
 import { DockPage } from '../dock/DockPage';
 import { HotkeyHost } from './HotkeyHost';
 import { Dock } from '../dock/Dock';
 import { SettingsPage } from '../settings/SettingsPage';
 import { JobsPanel } from '../jobs/JobsPanel';
+import { useJobs } from '../jobs/useJobs';
+import { useDock } from '../../state/dock';
+import { currentPage } from './currentPage';
 import { DrawerRoute } from '../details/DrawerRoute';
 import { AddCredentials } from '../credentials/AddCredentials';
 import { VaultStoreContext } from '../credentials/context';
@@ -24,7 +26,7 @@ import { useRestore, type RestoreState } from '../credentials/useRestore';
 import { openVaultStore } from '../credentials/vaultStore';
 import { Banners } from './Banners';
 import { Layout } from './Layout';
-import { SignOutButton } from './SignOutButton';
+import { TopBar } from './TopBar';
 import { ResourceSidebar } from './Sidebar';
 
 function Home({
@@ -47,11 +49,6 @@ function Home({
     );
   }
   return <h1>Choose a cluster</h1>;
-}
-
-function SidebarRoute() {
-  const { cluster = '' } = useParams();
-  return <ResourceSidebar cluster={cluster} />;
 }
 
 function NotFound() {
@@ -82,8 +79,12 @@ function SignedIn({ me }: { me: Me }) {
   const status = useStatus();
   const vault = status.data?.vault as ServerStatus['vault'] | null | undefined;
   const vaultDown = vault?.configured === true && !vault.reachable;
+  const page = currentPage(useLocation().pathname);
+  const hasTabs = useDock().tabs.length > 0;
+  const hasJobs = (useJobs().data?.length ?? 0) > 0;
   return (
     <Layout
+      header={<TopBar user={me.user} />}
       clusterRail={
         <ClusterRail
           sources={sources ?? []}
@@ -92,35 +93,34 @@ function SignedIn({ me }: { me: Me }) {
           vaultUnreachable={vaultDown}
         />
       }
-      resourceNav={
-        <Routes>
-          <Route path="/c/:cluster/*" element={<SidebarRoute />} />
-        </Routes>
-      }
-      drawer={
-        <Routes>
-          <Route path="/c/:cluster/ns/:namespace/:group/:kind/:name" element={<DrawerRoute />} />
-          <Route path="/c/:cluster/:group/:kind/:name" element={<DrawerRoute />} />
-        </Routes>
-      }
-      dock={
+      resourceNav={page.cluster !== undefined && <ResourceSidebar cluster={page.cluster} />}
+      banners={
         <>
-          <JobsPanel />
-          <Dock liveBufferLines={me.limits.logsLiveBufferLines} />
+          <SmallScreenBanner />
+          <Banners
+            maintenanceBanner={me.maintenanceBanner}
+            sources={sources}
+            vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
+            vaultUnreachable={vaultDown}
+            notices={restore.notices}
+          />
         </>
       }
+      drawer={
+        page.object !== undefined && (
+          <Routes>
+            <Route path="/c/:cluster/ns/:namespace/:group/:kind/:name" element={<DrawerRoute />} />
+            <Route path="/c/:cluster/:group/:kind/:name" element={<DrawerRoute />} />
+          </Routes>
+        )
+      }
+      dock={
+        (hasTabs || hasJobs) && (
+          <Dock liveBufferLines={me.limits.logsLiveBufferLines} jobs={hasJobs ? <JobsPanel /> : undefined} />
+        )
+      }
     >
-      <SmallScreenBanner />
-      <SignOutButton />
-      <CommandPalette />
       <HotkeyHost />
-      <Banners
-        maintenanceBanner={me.maintenanceBanner}
-        sources={sources}
-        vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
-        vaultUnreachable={vaultDown}
-        notices={restore.notices}
-      />
       <Routes>
         <Route path="/" element={<Home me={me} restore={restore} hasClusters={hasClusters} />} />
         <Route path="/settings" element={<SettingsPage me={me} />} />

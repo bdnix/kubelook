@@ -1,0 +1,70 @@
+/* The dock: a bar of tabs over the chosen tab's content. */
+.dock {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.dock-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px;
+  background: var(--mantine-color-default-hover);
+}
+.dock-title {
+  flex: 1;
+  padding: 0 8px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+.dock-tabs {
+  flex: 1;
+  display: flex;
+  align-self: stretch;
+  min-width: 0;
+  overflow-x: auto;
+}
+.dock-tab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-inline-end: 4px;
+  border-bottom: 2px solid transparent;
+  color: var(--mantine-color-dimmed);
+}
+.dock-tab[data-active] {
+  border-bottom-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+.dock-tab [role='tab'] {
+  all: unset;
+  box-sizing: border-box;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  max-width: 280px;
+  padding: 0 6px 0 12px;
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dock-tab [role='tab']:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.dock-panel {
+  padding: 8px 16px;
+}
+.dock-body[hidden],
+.dock-panel[hidden] {
+  display: none;
+}

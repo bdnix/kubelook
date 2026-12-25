@@ -177,7 +177,9 @@ export function DetailsDrawer({ cluster, group, kind, namespace, name, onClose }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Escape in a menu, a list or a dialog in front of the drawer closes that alone.
+      const inFront = e.target instanceof Element && e.target.closest('[role="menu"], [role="dialog"]');
+      if (e.key === 'Escape' && !inFront) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

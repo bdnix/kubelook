@@ -185,3 +185,20 @@ test('the dock collapses to its bar and gives its room back to the list', async 
   await dock(page).getByRole('button', { name: 'Expand the dock' }).click();
   await expect.poll(height).toBe(open);
 });
+
+test('Escape closes the menu or the namespace list in front, not the drawer behind it', async ({ page }) => {
+  await openPods(page, `/c/${cluster.path}/ns/shop/core/Pod/orders-1`);
+  await expect(drawer(page).getByRole('heading', { name: 'orders-1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Account: Ada' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(drawer(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Namespaces: all' }).click();
+  await expect(page.getByRole('group', { name: 'Namespaces' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('group', { name: 'Namespaces' })).toHaveCount(0);
+  await expect(drawer(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toHaveCount(0);
+});
