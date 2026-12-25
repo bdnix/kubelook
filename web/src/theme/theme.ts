@@ -80,7 +80,13 @@ export const ROW_HEIGHT = 32;
 export const theme = createTheme({
   // The primary is a virtual colour so that Mantine picks the text colour of a filled button per colour scheme;
   // with a plain palette it computes it once, for the light scheme.
-  colors: { gray, dark, cobalt, red, primary: virtualColor({ name: 'primary', light: 'cobalt', dark: 'cobalt' }) },
+  colors: {
+    gray,
+    dark,
+    cobalt,
+    red,
+    primary: virtualColor({ name: 'primary', light: 'cobalt', dark: 'cobalt' }),
+  },
   primaryColor: 'primary',
   primaryShade: 6,
   autoContrast: true,
