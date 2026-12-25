@@ -353,6 +353,8 @@ Notes:
 
 The layout is a cluster rail, a resource sidebar, a main list, and a details drawer, with a dock for terminals and logs.
 
+`docs/ui-spec.md` is the screen-by-screen companion: what each design token is for, density, keyboard behaviour, empty, loading and error text, and every screen with the stage that builds it, what it reads and how to reach it.
+
 - **Cluster rail (far left):** clusters grouped by source (Vault, or the name of each uploaded kubeconfig). Each shows connection status, and favourites are pinned and saved with the user's settings.
 - **Resource sidebar:** Overview, Workloads, Config, Network, Storage, Access Control, Helm, FluxCD, Resource Map, Pod Files, the ecosystem modules (Karpenter, KEDA, External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Security), Custom Resources (grouped by API group), Events. "Security" holds the Trivy Operator and Permissions and policy modules. Sections the user can't list, and modules the cluster doesn't have, are hidden.
 - **Main list:** a sortable, filterable table with live status badges and multi-select. Column presets are saved per kind in the user's settings.
