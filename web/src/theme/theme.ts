@@ -48,6 +48,20 @@ const cobalt: MantineColorsTuple = [
   '#1e3a8a',
 ];
 
+/** Danger buttons (delete, drain); shade 6 carries white text at 4.8:1. */
+const red: MantineColorsTuple = [
+  '#fef2f2',
+  '#fee2e2',
+  '#fecaca',
+  '#fca5a5',
+  '#f87171',
+  '#ef4444',
+  '#dc2626',
+  '#b91c1c',
+  '#991b1b',
+  '#7f1d1d',
+];
+
 /** Status colours, used as text and icons, so each reads at WCAG AA on every surface of its scheme (a test holds it). */
 export const STATUS_COLOURS: Record<Scheme, Record<StatusKind, string>> = {
   light: { ok: '#15803d', warning: '#b45309', error: '#b91c1c', unknown: '#475569', pending: '#2556eb' },
@@ -66,7 +80,7 @@ export const ROW_HEIGHT = 32;
 export const theme = createTheme({
   // The primary is a virtual colour so that Mantine picks the text colour of a filled button per colour scheme;
   // with a plain palette it computes it once, for the light scheme.
-  colors: { gray, dark, cobalt, primary: virtualColor({ name: 'primary', light: 'cobalt', dark: 'cobalt' }) },
+  colors: { gray, dark, cobalt, red, primary: virtualColor({ name: 'primary', light: 'cobalt', dark: 'cobalt' }) },
   primaryColor: 'primary',
   primaryShade: 6,
   autoContrast: true,

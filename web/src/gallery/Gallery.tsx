@@ -1,9 +1,9 @@
 import { Container, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Banner } from '../components/Banner';
-import { Button } from '../components/Button';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Severity } from '../kinds/types';
+import { ButtonSheet } from './ButtonSheet';
 import { PodsScreen } from './PodsScreen';
 import { TokenSheet } from './TokenSheet';
 
@@ -18,15 +18,7 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
   { id: 'tokens', title: 'Tokens', content: <TokenSheet /> },
   // A whole screen, shown full size without the gallery's heading.
   { id: 'screen-pods', title: 'Pods screen', content: <PodsScreen />, screen: true },
-  {
-    id: 'button',
-    title: 'Button',
-    content: (
-      <>
-        <Button>Save</Button> <Button disabled>Save</Button>
-      </>
-    ),
-  },
+  { id: 'button', title: 'Button', content: <ButtonSheet /> },
   {
     id: 'banner',
     title: 'Banner',
