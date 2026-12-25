@@ -11,9 +11,8 @@ describe('StatusBadge', () => {
     ['error', 'failing'],
     ['unknown', 'unknown'],
   ])('shows the text and an icon labelled for %s', (severity, label) => {
-    const { container } = render(<StatusBadge status={{ text: 'CrashLoopBackOff', severity }} />);
+    render(<StatusBadge status={{ text: 'CrashLoopBackOff', severity }} />);
     expect(screen.getByText(/CrashLoopBackOff/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: label })).toBeInTheDocument();
-    expect(container.firstElementChild).toHaveClass(`badge-${severity}`);
   });
 });

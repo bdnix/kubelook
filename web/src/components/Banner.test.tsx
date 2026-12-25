@@ -26,6 +26,17 @@ describe('Banner', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('can lead with a title', () => {
+    render(
+      <Banner kind="error" title="Back-off restarting failed container web">
+        It exited 14 times.
+      </Banner>,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Back-off restarting failed container web');
+    expect(alert).toHaveTextContent('It exited 14 times.');
+  });
+
   it('has no button without an action', () => {
     render(<Banner kind="info">Hello</Banner>);
     expect(screen.queryByRole('button')).toBeNull();
