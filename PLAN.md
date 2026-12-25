@@ -116,7 +116,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | --- | --- | --- | --- | --- | --- |
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
 | 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
-| 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | in progress | – |
+| 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | in review | – |
 | 3 | The shell | code | 2 | todo | – |
 | 4 | Lists and tables | code | 3 | todo | – |
 | 5 | Details drawer, dialogs and forms | code | 4 | todo | – |
@@ -216,7 +216,7 @@ wiring check holds for the pending-credentials endpoints.
 
 # Stage 2 — Design direction in code
 
-**Status:** in progress · **Pull request:** – · **Depends on:** 0 · **Needs:** D1, D1a, D2, D3, D8
+**Status:** in review · **Pull request:** – · **Depends on:** 0 · **Needs:** D1, D1a, D2, D3, D8
 
 **Goal.** Decide the look of Kubelook once and build it: the screenshot machinery, the Mantine theme in the direction of D3, and every shared component, each approved by the owner as a screenshot (§3.4), so that later stages build screens
 from approved parts.
