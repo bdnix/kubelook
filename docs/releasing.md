@@ -1,7 +1,7 @@
 # Releasing
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please-action) from the Conventional Commit messages on
-`main`. Every build of `main` publishes development artifacts; merging the release pull request publishes a release. Kubelook is
+`main`. Merging the release pull request publishes a release; nothing else publishes. Kubelook is
 deployed as a container (the image or the chart); standalone binaries are not published. Nothing is published from pull requests,
 the merge queue, other branches or tags.
 
@@ -39,8 +39,8 @@ To cut the first final version, `0.1.0`, after the human gate in `docs/security-
 `"versioning": "default"` in `release-please-config.json`, and commit with a `Release-As: 0.1.0` footer. The next release pull request
 proposes `0.1.0`.
 
-This configuration has not produced a release yet. Check the first release pull request: that it proposes `0.1.0-rc.2` and that its
-changelog starts after `v0.1.0-rc.1`.
+Before merging a release pull request, check the version it proposes. After a commit marked as a breaking change (`feat!:`),
+release-please proposed `1.0.0-rc.2` instead of `0.1.0-rc.3`; a `Release-As: <version>` footer on a commit sets the version.
 
 ## The token release-please needs
 
@@ -63,7 +63,7 @@ gh attestation verify oci://ghcr.io/bdnix/kubelook:<version> --repo bdnix/kubelo
   --signer-workflow bdnix/kubelook/.github/workflows/ci.yml
 ```
 
-The publishing job runs both on every build of `main`.
+The publishing job runs both for every release.
 
 ## Rollback
 
@@ -75,4 +75,4 @@ A released version is never published again. Fix forward: merge the fix, and mer
   workflow declare `environment: production`. Restrict it to the `main` branch (*Settings → Environments → production → Deployment
   branches and tags*), so that a workflow edited on another branch cannot publish. Optionally add required reviewers: every
   publishing run then waits for an approval.
-- **Pushes to `main`** publish, so protect `main` and require pull requests (see `docs/ci.md`).
+- **A push to `main`** can publish a release, so protect `main` and require pull requests (see `docs/ci.md`).

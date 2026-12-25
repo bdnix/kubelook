@@ -234,6 +234,23 @@ func (c *Credentials) loadKubeconfigs(ctx context.Context, sess session.Session)
 	return files, nil
 }
 
+// openedRoles returns the role the session last opened each Vault cluster with, by cluster ID.
+func (c *Credentials) openedRoles(ctx context.Context, sess session.Session) (map[string]string, error) {
+	rows, err := c.d.Sessions.ListCredentials(ctx, sess.Hash, kindClusterRole)
+	if err != nil {
+		return nil, err
+	}
+	roles := make(map[string]string, len(rows))
+	for _, r := range rows {
+		pt, err := c.openSessionCredential(ctx, sess, r.Sealed)
+		if err != nil {
+			return nil, err
+		}
+		roles[r.Ref] = string(pt)
+	}
+	return roles, nil
+}
+
 func (c *Credentials) invalidateDiscovery(sess session.Session) {
 	if c.d.Cache != nil {
 		c.d.Cache.Invalidate(sess.Hash)

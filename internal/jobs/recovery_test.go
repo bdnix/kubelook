@@ -2,6 +2,7 @@ package jobs_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +44,20 @@ func TestRecovery_RunningJobOfADeadReplica_IsClassifiedByTheHandler(t *testing.T
 	assert.Equal(t, `["retry"]`, got.Offers)
 	assert.EqualValues(t, 1, h.recovs.Load())
 	assert.EqualValues(t, 0, h.runs.Load(), "interrupted jobs are never re-run")
+}
+
+func TestRecovery_MessageIsStorableText(t *testing.T) {
+	w := newWorld(t)
+	h := &fakeHandler{typ: "bulk", recover: func(context.Context, *jobs.Job) (jobs.Status, string, []string) {
+		return jobs.Failed, strings.Repeat("a", 999) + "é tail", nil
+	}}
+	r := w.runner(t, "r2", h)
+	w.orphan(t, "orphan", store.JobRunning, "h1")
+	w.start(t, r, 0)
+	w.pass(t, "scan", 15*time.Second, 1)
+	got := w.row(t, "orphan")
+	assert.Equal(t, store.JobFailed, got.Status)
+	assert.Equal(t, strings.Repeat("a", 999), got.Message)
 }
 
 func TestRecovery_HandlerMaySayTheJobSucceeded(t *testing.T) {

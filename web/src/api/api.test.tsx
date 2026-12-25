@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from './client';
 import { ApiContext } from './context';
 import { useAccess } from './access';
 import { findResource, useDiscovery, type Discovery } from './discovery';
 import { useOpenCluster } from './open';
+import { clusterRoleStore } from '../state/clusterRole';
 import { jsonResponse } from '../test/render';
 
 const discovery: Discovery = {
@@ -45,13 +46,15 @@ const discovery: Discovery = {
   ],
 };
 
-function wrap(routes: Record<string, () => Response>) {
+function wrap(routes: Record<string, (init?: RequestInit) => Response>) {
   const calls: string[] = [];
   const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${String(input).replace('/api/v1', '')}`;
     calls.push(key);
     const make = routes[key];
-    return Promise.resolve(make ? make() : jsonResponse({ error: { code: 'not_found', message: key } }, 404));
+    return Promise.resolve(
+      make ? make(init) : jsonResponse({ error: { code: 'not_found', message: key } }, 404),
+    );
   });
   const client = createClient({ fetch });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -143,6 +146,47 @@ describe('useOpenCluster', () => {
     expect(result.current.status).toBe('opening');
     await waitFor(() => expect(result.current.status).toBe('open'));
     expect(calls.filter((c) => c === 'GET /clusters').length).toBeGreaterThanOrEqual(2);
+  });
+
+  describe('with the role the user chose', () => {
+    const closed = {
+      sources: [
+        {
+          type: 'vault',
+          label: 'Vault',
+          status: 'ok',
+          clusters: [{ id: 'v:prod', name: 'prod', state: 'closed', roles: ['devops-role', 'viewer-role'] }],
+        },
+      ],
+    };
+    const openWith = async () => {
+      const bodies: unknown[] = [];
+      const { Wrapper } = wrap({
+        'GET /clusters': () => jsonResponse(closed),
+        'POST /clusters/v%3Aprod/open': (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ state: 'open' });
+        },
+      });
+      const { result } = renderHook(() => useOpenCluster('v:prod'), { wrapper: Wrapper });
+      await waitFor(() => expect(result.current.status).toBe('open'));
+      return bodies;
+    };
+    beforeEach(() => clusterRoleStore.setState({ chosen: {} }));
+
+    it('sends the role', async () => {
+      clusterRoleStore.getState().choose('v:prod', 'viewer-role');
+      expect(await openWith()).toEqual([{ role: 'viewer-role' }]);
+    });
+
+    it('sends none when nothing was chosen: the server knows the remembered role and the default', async () => {
+      expect(await openWith()).toEqual([{}]);
+    });
+
+    it('sends none when the chosen role is no longer allowed', async () => {
+      clusterRoleStore.getState().choose('v:prod', 'gone-role');
+      expect(await openWith()).toEqual([{}]);
+    });
   });
 
   it('reports the error when opening fails', async () => {

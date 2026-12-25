@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/bdnix/kubelook/internal/apperr"
@@ -29,12 +30,13 @@ const (
 
 // Entry is one cluster in the list.
 type Entry struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Roles        []string `json:"roles,omitempty"`
-	SelectedRole string   `json:"selectedRole,omitempty"`
-	State        string   `json:"state"`
-	Server       string   `json:"server,omitempty"`
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles,omitempty"`
+	// SelectedRole is the role the session last opened the cluster with; empty → the first of Roles is the default.
+	SelectedRole string `json:"selectedRole,omitempty"`
+	State        string `json:"state"`
+	Server       string `json:"server,omitempty"`
 }
 
 // Source is a group of clusters that come from one credential.
@@ -124,10 +126,17 @@ func (r *Registry) vaultSource(ctx context.Context, sess session.Session) (*Sour
 	if status == SourceExpired {
 		state = StateDisconnected
 	}
+	opened, err := r.d.Credentials.openedRoles(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
 	src := &Source{Type: SourceVault, Label: "Vault", Status: status, Clusters: make([]Entry, len(clusters))}
 	for i, cl := range clusters {
 		id := vaultClusterPrefix + cl.Name
 		src.Clusters[i] = Entry{ID: id, Name: cl.Name, Roles: cl.Roles, State: r.stateOf(ctx, sess, id, state)}
+		if role := opened[id]; slices.Contains(cl.Roles, role) {
+			src.Clusters[i].SelectedRole = role
+		}
 	}
 	return src, nil
 }

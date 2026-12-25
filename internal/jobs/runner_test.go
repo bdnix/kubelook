@@ -3,6 +3,7 @@ package jobs_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,6 +153,26 @@ func TestRunner_Outcomes_NilIsSucceeded_ErrorIsFailed_PanicIsFailed(t *testing.T
 	assert.Equal(t, store.JobFailed, rc.Status)
 	assert.NotContains(t, rc.Message, "kaput", "panic values are logged, not shown")
 	assert.NotEmpty(t, rc.Message)
+}
+
+// A database server refuses text that is not valid UTF-8 or holds a NUL, and the outcome would be lost with it.
+func TestRunner_Outcomes_MessageIsStorableText(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"a cut never splits a character":      {strings.Repeat("a", 999) + "é tail", strings.Repeat("a", 999)},
+		"a message of the longest length":     {strings.Repeat("a", 998) + "é", strings.Repeat("a", 998) + "é"},
+		"invalid bytes and NULs are replaced": {"bad \xc3 byte\x00", "bad \uFFFD byte\uFFFD"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			h := &fakeHandler{typ: "bulk", run: func(context.Context, *jobs.Job, func(jobs.Progress)) error { return errors.New(tc.in) }}
+			r := w.runner(t, "r1", h)
+			id := w.submit(t, r, "bulk", nil)
+			r.Wait()
+			got := w.row(t, id)
+			assert.Equal(t, store.JobFailed, got.Status)
+			assert.Equal(t, tc.want, got.Message)
+		})
+	}
 }
 
 func TestRunner_Report_PersistsProgress(t *testing.T) {

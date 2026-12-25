@@ -1,7 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { clusterRoleStore } from '../../state/clusterRole';
 import { renderApp } from '../../test/render';
 import { ClusterRail } from './ClusterRail';
 import type { Source } from './useClusters';
@@ -32,6 +33,8 @@ function Location() {
 }
 
 describe('ClusterRail', () => {
+  beforeEach(() => clusterRoleStore.setState({ chosen: {} }));
+
   it('groups clusters by source under the headings "Vault" and each kubeconfig label', () => {
     renderApp(<ClusterRail sources={sources} favourites={[]} />);
     expect(screen.getByRole('heading', { name: 'Vault' })).toBeInTheDocument();
@@ -91,6 +94,7 @@ describe('ClusterRail', () => {
     expect(picker).toHaveValue('devops-role');
     await user.selectOptions(picker, 'platform-hub-role');
     expect(picker).toHaveValue('platform-hub-role');
+    expect(clusterRoleStore.getState().chosen).toEqual({ 'v:b': 'platform-hub-role' });
   });
 
   it('honours a selected role the server reports', () => {
@@ -104,6 +108,23 @@ describe('ClusterRail', () => {
     ];
     renderApp(<ClusterRail sources={withRole} favourites={[]} />);
     expect(screen.getByLabelText('Role for b')).toHaveValue('y');
+  });
+
+  it('shows the role an open cluster was opened with, and does not offer to change it', () => {
+    clusterRoleStore.getState().choose('v:b', 'x');
+    const open: Source[] = [
+      {
+        type: 'vault',
+        label: 'Vault',
+        status: 'ok',
+        clusters: [{ id: 'v:b', name: 'b', roles: ['x', 'y'], selectedRole: 'y', state: 'open' }],
+      },
+    ];
+    renderApp(<ClusterRail sources={open} favourites={[]} />);
+    const picker = screen.getByLabelText('Role for b');
+    expect(picker).toHaveValue('y');
+    expect(picker).toBeDisabled();
+    expect(picker).toHaveAttribute('title', 'The role is chosen when the cluster is opened.');
   });
 
   it('disables opening closed Vault clusters while Vault is unreachable, with the reason', () => {
