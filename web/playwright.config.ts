@@ -17,7 +17,9 @@ export default defineConfig({
       executablePath: process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE'] || undefined,
     },
   },
-  expect: { timeout: 10_000 },
+  // Screenshots are compared exactly: the pinned image renders the same pixels every run, and Playwright's default
+  // per-pixel tolerance (0.2) lets a change between two dark colours pass unseen.
+  expect: { timeout: 10_000, toHaveScreenshot: { threshold: 0, maxDiffPixels: 0 } },
   // Screenshots (ui/screen.ts) are compared only inside the pinned Playwright image (hack/ui-image.sh), where
   // CI runs them and their baselines are made: another machine renders fonts differently. Elsewhere the
   // tests still run and only skip the comparison.
