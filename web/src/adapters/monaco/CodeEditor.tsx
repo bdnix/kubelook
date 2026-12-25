@@ -1,4 +1,6 @@
+import { useEditorTheme } from './useEditorTheme';
 import Editor from '@monaco-editor/react';
+import { useEditorValue } from '../../lib/useEditorValue';
 import './setup';
 
 export interface CodeEditorProps {
@@ -13,10 +15,10 @@ export interface CodeEditorProps {
 export function CodeEditor({ value, onChange, language, readOnly = false, label }: CodeEditorProps) {
   return (
     <Editor
-      height="50vh"
+      height="100%"
+      theme={useEditorTheme()}
       language={language}
-      value={value}
-      onChange={(v) => onChange(v ?? '')}
+      {...useEditorValue(value, onChange)}
       options={{ readOnly, ariaLabel: label, minimap: { enabled: false }, scrollBeyondLastLine: false }}
     />
   );

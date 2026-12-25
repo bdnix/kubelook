@@ -1,3 +1,4 @@
+import { useEditorTheme } from './useEditorTheme';
 import { DiffEditor } from '@monaco-editor/react';
 import './setup';
 
@@ -11,7 +12,8 @@ export interface DiffViewerProps {
 export function DiffViewer({ original, modified, label }: DiffViewerProps) {
   return (
     <DiffEditor
-      height="60vh"
+      height="100%"
+      theme={useEditorTheme()}
       language="yaml"
       original={original}
       modified={modified}
