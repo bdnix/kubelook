@@ -1,8 +1,9 @@
 # UI specification
 
 The written companion to Kubelook's interface (`PLAN.md` §3.4). The interface is designed in code. The design is the
-running screens and the gallery of components (`web/gallery.html`, served only to the UI tests). Its pictures are the
-committed screenshot baselines in `web/ui/__screenshots__`. This file holds what a picture does not show.
+running screens and the gallery of components (`web/gallery.html`, served only to the UI tests). `web/demo.html` runs the whole app on made-up
+data, for the UI tests and for clicking through without a cluster. The pictures of both are the committed screenshot
+baselines in `web/ui/__screenshots__`. This file holds what a picture does not show.
 `docs/spec.md` says what the product does.
 
 The look is "slate" (decision D3): cool slate greys, a white or near-black page, one cobalt accent, and Inter.
@@ -11,19 +12,19 @@ The look is "slate" (decision D3): cool slate greys, a white or near-black page,
 
 Each value is written only in the Mantine theme, `web/src/theme/theme.ts`. This section says what each token is for.
 
-| Token | What it is for |
-| --- | --- |
-| `gray` palette | Borders, dimmed text, and the surfaces of the light scheme. |
-| `dark` palette | The dark scheme: shade 0 is text, shade 7 the page, shade 6 the surfaces, shade 8 the bars. |
-| `cobalt` palette, the primary colour | The accent: the one primary button of a view, links, the selected item in a list or menu, the focus ring and progress. Nothing else uses it, so it always means "act here" or "you are here". |
-| `red` palette | Danger buttons (delete, drain, uninstall) and error banners. |
-| `yellow` palette (amber) | Warning banners. |
+| Token                                                                       | What it is for                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gray` palette                                                              | Borders, dimmed text, and the surfaces of the light scheme.                                                                                                                                                                                                                        |
+| `dark` palette                                                              | The dark scheme: shade 0 is text, shade 7 the page, shade 6 the surfaces, shade 8 the bars.                                                                                                                                                                                        |
+| `cobalt` palette, the primary colour                                        | The accent: the one primary button of a view, links, the selected item in a list or menu, the focus ring and progress. Nothing else uses it, so it always means "act here" or "you are here".                                                                                      |
+| `red` palette                                                               | Danger buttons (delete, drain, uninstall) and error banners.                                                                                                                                                                                                                       |
+| `yellow` palette (amber)                                                    | Warning banners.                                                                                                                                                                                                                                                                   |
 | Status colours (`--kl-status-ok`, `warning`, `error`, `unknown`, `pending`) | The colour of a status, shown as text and icon. Each one reads at WCAG 2.2 AA (4.5:1) on every surface of its scheme, and a unit test checks that. A status always has an icon of its own shape and a text, so colour is never the only signal. Field errors use the error colour. |
-| Surfaces | The backgrounds that text sits on: the page, then cards, the drawer and inputs, then the bars. |
-| Font, Inter | All interface text. |
-| Monospace font | Code, kubectl commands, YAML, logs and terminals. |
-| Radius, `xs` to `xl` | `sm` is the default for controls, `md` for cards, `xl` for avatars and round icons. |
-| Row height (`--kl-row-height`, 32 px) | The height of a table row. |
+| Surfaces                                                                    | The backgrounds that text sits on: the page, then cards, the drawer and inputs, then the bars.                                                                                                                                                                                     |
+| Font, Inter                                                                 | All interface text.                                                                                                                                                                                                                                                                |
+| Monospace font                                                              | Code, kubectl commands, YAML, logs and terminals.                                                                                                                                                                                                                                  |
+| Radius, `xs` to `xl`                                                        | `sm` is the default for controls, `md` for cards, `xl` for avatars and round icons.                                                                                                                                                                                                |
+| Row height (`--kl-row-height`, 32 px)                                       | The height of a table row.                                                                                                                                                                                                                                                         |
 
 ## Density
 
@@ -31,21 +32,23 @@ Each value is written only in the Mantine theme, `web/src/theme/theme.ts`. This 
 - Controls are Mantine's `sm` size. A table's select boxes are `xs`.
 - In a table cell, a usage bar shows only the bar and the percentage. Next to a heading, it also shows "2.6 cores of
   4.0 cores (65%)". A bar turns to the warning colour above 75%.
-- Numbers and ages are right-aligned so their digits line up. The name column gets the most room. Long text ends in an
-  ellipsis, with the full text on hover.
+- Numbers and ages are right-aligned so their digits line up. Every column is as wide as its text needs, up to 220 px,
+  and the name gets the room that is left. When room is short, long columns such as Node are
+  shortened first; a name keeps enough to tell pods apart, and a status or a number is never cut. After that the table
+  scrolls sideways and the row menu stays in view. Long text ends in an ellipsis, with the full text on hover.
 
 ## Keyboard
 
 Everything is reachable with the keyboard, and focus is always visible (a cobalt ring).
 
-| Where | Keys |
-| --- | --- |
-| Anywhere | `g` then `p` opens the pods of the open cluster. `/` focuses the list's filter. Ctrl+K or Cmd+K opens the command palette. `?` shows the keyboard help. |
-| Table | The arrow keys move the active row; Home and End go to the first and last. Space selects or clears the active row; Shift+Space, or Shift with a click, selects every row from the last one chosen. Enter opens the row in the drawer. The active row is marked while the table has the focus. |
-| Menu | Enter or a click opens it. The arrow keys move through the items, and Enter runs one. Escape closes it and gives the focus back to its button. A disabled item stays in the list and says why in its title. |
-| Dialog | Tab stays inside the dialog. Focus starts on Cancel in a confirmation, so Enter never confirms by accident, and on the first field in a form. Escape closes the dialog and goes no further, so the drawer or dock behind it stays open. Closing gives the focus back to what opened the dialog. |
-| Tabs | The arrow keys move between tabs and choose them. |
-| Command palette | Type to filter. The arrow keys move through the results, Enter opens one, and Escape closes the palette. |
+| Where           | Keys                                                                                                                                                                                                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anywhere        | `g` then `p` opens the pods of the open cluster. `/` focuses the list's filter. Ctrl+K or Cmd+K opens the command palette. `?` shows the keyboard help.                                                                                                                                         |
+| Table           | The arrow keys move the active row; Home and End go to the first and last. Space selects or clears the active row; Shift+Space, or Shift with a click, selects every row from the last one chosen. Enter opens the row in the drawer. The active row is marked while the table has the focus.   |
+| Menu            | Enter or a click opens it. The arrow keys move through the items, and Enter runs one. Escape closes it and gives the focus back to its button. A disabled item stays in the list and says why in its title.                                                                                     |
+| Dialog          | Tab stays inside the dialog. Focus starts on Cancel in a confirmation, so Enter never confirms by accident, and on the first field in a form. Escape closes the dialog and goes no further, so the drawer or dock behind it stays open. Closing gives the focus back to what opened the dialog. |
+| Tabs            | The arrow keys move between tabs and choose them.                                                                                                                                                                                                                                               |
+| Command palette | Type to filter. The arrow keys move through the results, Enter opens one, and Escape closes the palette.                                                                                                                                                                                        |
 
 ## Empty, loading and error
 
@@ -87,50 +90,51 @@ Every page sits in the same frame. Sizes and collapsed parts are remembered per 
 - **Banners** sit above the page, one below the other, and stay in view while the page scrolls.
 - **Details drawer.** 620 px wide, over the right side of the page, so the list behind it keeps its columns. Its left edge
   drags from 400 to 1100 px.
-- **Dock.** Along the bottom, shown while a log, a shell or a job is there. Its top edge drags from 120 to 640 px. It
-  collapses to its bar, streams keep running, and opening or choosing a tab opens it again.
+- **Dock.** Along the bottom, shown while a log, a shell or a job is there. Its bar starts with Jobs and how many are
+  running or failed, then one tab per log or shell. Its top edge drags from 120 to 640 px. It collapses to its bar,
+  streams keep running, and opening or choosing a tab opens it again. Starting a job opens the jobs.
 - An edge that drags also takes the keyboard: the arrow keys move it by 10 px, with Shift by 50. A double click puts the
   default size back.
 
 ## Getting around
 
-- **Settings, Jobs, keyboard help and Sign out** are in the user menu, at the right of the top bar. Settings and Jobs
-  are also in the command palette.
+- **Settings, keyboard help and Sign out** are in the user menu, at the right of the top bar. **Jobs** is in the bar at
+  the bottom. Settings and Jobs are also in the command palette.
 - **The command palette** (Ctrl+K or Cmd+K, with a hint in the top bar) goes to any cluster, kind or page.
 - **The browser title** names the page first, then the cluster, then Kubelook: `Pods · prod · Kubelook`. Pages outside
   a cluster leave the cluster out (`Settings · Kubelook`). The home page is `Kubelook`.
 
 ## Screens
 
-One row per screen: the stage of `PLAN.md` that builds it, what it reads from which API, and the click path from the
+One row per screen: what it reads from which API, and the click path from the
 home page. REST paths start with `/api/v1`. "watch" means a `watch.open` subscription over the WebSocket `/api/v1/ws`.
 
-| Screen | Stage | Reads | Click path |
-| --- | --- | --- | --- |
-| Sign-in | 6 (U6.4) | `GET /auth/providers`, then the provider's `/auth/{provider}/login` | Open Kubelook while signed out. |
-| Add credentials (first run) | 6 (U6.2), forms in 5 (U5.4) | `POST /credentials/vault`, `POST /credentials/kubeconfig`, `POST /credentials/restore` | Shown in place of the home page while the user has no credentials. Later: user menu, Settings. |
-| Home | 6 (U6.1) | `GET /me`, `GET /clusters`, `GET /settings` (favourites, recent clusters) | The logo or the first breadcrumb. |
-| Cluster overview | 8 (U8.1) | `POST /clusters/{cluster}/open`, `GET …/discovery`, `GET …/modules`, watch of nodes, pods, events and Flux kinds, the Helm releases, `POST …/access` | Home, then "Open" on a cluster. |
-| Resource list | 4 | `GET …/discovery`, watch of the kind, `GET …/metrics/pods` or `…/metrics/nodes`, `GET /settings` (column presets, saved filters) | A cluster, then a kind in the sidebar. |
-| Details drawer: Overview | 5 (U5.1, U5.2) | The object from the list's watch, `GET …/metrics/history`, `POST …/access` (which actions are allowed) | A row of a list, by click or Enter. |
-| Details drawer: YAML | 5 (U5.3) | The object, `GET …/openapi/{group}/{version}` (the schema), `POST …/apply` (dry run, then save) | The drawer, then the YAML tab. |
-| Details drawer: Events | 5 | Watch of events, filtered to the object | The drawer, then the Events tab. |
-| Details drawer: Logs | 5, viewer in 7 (U7.2) | `logs.open` and `logs.history` over the WebSocket | The drawer of a pod or workload, then the Logs tab. |
-| Details drawer: Files | 5, browser in 7 (U7.4) | `file.open`, `file.list`, `file.read`, `file.save`, `file.delete`, `file.download` over the WebSocket | The drawer of a pod, then the Files tab. |
-| Details drawer: Related and resource map | 5, map in 8 (U8.4) | Watch of the owners, children and related kinds | The drawer, then the Related tab. |
-| Create from YAML | 5 (U5.4) | `GET …/openapi/{group}/{version}`, `POST …/apply` (dry run, then apply) | A list's toolbar, then "Create from YAML". |
-| Settings | 5 (U5.4), reached in 6 (U6.3) | `GET /settings`, `PUT /settings`, `GET /me`, the credential endpoints above | User menu, then Settings. Or the palette. |
-| Jobs panel | 6 (U6.3) | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/retry` | User menu, then Jobs. Or the palette. |
-| Dock: logs | 7 (U7.1, U7.2) | `logs.open`, `logs.history`, `POST …/logs/downloads` | The drawer's Logs button, or "View logs" in a row's menu (as on the approved pods screen). Today: the drawer's Logs tab, then "Open logs for" a pod. |
-| Dock: shell | 7 (U7.1, U7.3) | `exec.open`, `exec.stdin`, `exec.resize`, `exec.close`; `POST …/debug/pod` or `…/debug/node` for a debug shell | The drawer's Shell button, or "Open shell" in a row's menu. Today: "Open shell" in a pod's drawer. |
-| Pod files page | 7 (U7.4) | Watch of namespaces and pods, then the `file.*` messages | A cluster, then Pod Files in the sidebar. |
-| Helm releases | 8 (U8.2) | `GET …/helm` (releases, repositories, jobs), `POST …/helm/jobs` | A cluster, then Helm in the sidebar. |
-| Helm release details | 8 (U8.2) | `GET …/helm` (the release, its values, manifest, notes, hooks and history), `POST …/helm/jobs` (upgrade, rollback, test, uninstall) | Helm releases, then a release. |
-| Flux | 8 (U8.3) | Watch of the Flux kinds, `GET …/flux/inventory` | A cluster, then FluxCD in the sidebar. |
-| Resource map | 8 (U8.4) | Watch of the kinds on the map, `GET /settings` | A cluster, then Resource Map in the sidebar. |
-| Karpenter | 8 (U8.5) | Watch of nodes, NodePools, NodeClaims, overlays and events | A cluster, then Karpenter in the sidebar. |
-| Each module: Gateway API, Vault Secrets Operator, KEDA, External Secrets, cert-manager, Trivy, Permissions and policy | 8 (U8.6) | `GET …/modules`, watch of the module's kinds; cert-manager also `POST …/secrets/certificates` | A cluster, then the module in the sidebar (Trivy and Permissions and policy under Security). |
-| Who can | 8 (U8.6) | `GET …/discovery`, watch of Roles, ClusterRoles and their bindings | A cluster, then "Who can…" under Access Control in the sidebar. |
-| Permissions of a ServiceAccount | 8 (U8.6) | Watch of the ServiceAccount, its bindings and roles | The drawer of a ServiceAccount, then Permissions. |
-| Not found | 6 (U6.4) | Nothing | Any address that is not a page. |
-| No access | 6 (U6.4) | `POST /clusters/{cluster}/open` answers forbidden, or the cluster is not in `GET /clusters` | A link to a cluster the user's credentials do not reach. |
+| Screen                                                                                                                | Reads                                                                                                                                                | Click path                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Sign-in                                                                                                               | `GET /auth/providers`, then the provider's `/auth/{provider}/login`                                                                                  | Open Kubelook while signed out.                                                                |
+| Add credentials (first run)                                                                                           | `POST /credentials/vault`, `POST /credentials/kubeconfig`, `POST /credentials/restore`                                                               | Shown in place of the home page while the user has no credentials. Later: user menu, Settings. |
+| Home                                                                                                                  | `GET /me`, `GET /clusters`, `GET /settings` (favourites, recent clusters)                                                                            | The logo or the first breadcrumb.                                                              |
+| Cluster overview                                                                                                      | `POST /clusters/{cluster}/open`, `GET …/discovery`, `GET …/modules`, watch of nodes, pods, events and Flux kinds, the Helm releases, `POST …/access` | Home, then "Open" on a cluster.                                                                |
+| Resource list                                                                                                         | `GET …/discovery`, watch of the kind, `GET …/metrics/pods` or `…/metrics/nodes`, `GET /settings` (column presets, saved filters)                     | A cluster, then a kind in the sidebar.                                                         |
+| Details drawer: Overview                                                                                              | The object from the list's watch, `GET …/metrics/history`, `POST …/access` (which actions are allowed)                                               | A row of a list, by click or Enter.                                                            |
+| Details drawer: YAML                                                                                                  | The object, `GET …/openapi/{group}/{version}` (the schema), `POST …/apply` (dry run, then save)                                                      | The drawer, then the YAML tab.                                                                 |
+| Details drawer: Events                                                                                                | Watch of events, filtered to the object                                                                                                              | The drawer, then the Events tab.                                                               |
+| Details drawer: Logs                                                                                                  | `logs.open` and `logs.history` over the WebSocket                                                                                                    | The drawer of a pod or workload, then the Logs tab.                                            |
+| Details drawer: Files                                                                                                 | `file.open`, `file.list`, `file.read`, `file.save`, `file.delete`, `file.download` over the WebSocket                                                | The drawer of a pod, then the Files tab.                                                       |
+| Details drawer: Related and resource map                                                                              | Watch of the owners, children and related kinds                                                                                                      | The drawer, then the Related tab.                                                              |
+| Create from YAML                                                                                                      | `GET …/openapi/{group}/{version}`, `POST …/apply` (dry run, then apply)                                                                              | A list's toolbar, then "Create from YAML".                                                     |
+| Settings                                                                                                              | `GET /settings`, `PUT /settings`, `GET /me`, the credential endpoints above                                                                          | User menu, then Settings. Or the palette.                                                      |
+| Jobs panel                                                                                                            | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/retry`                                                                                               | Jobs in the bar at the bottom. Or the palette.                                                 |
+| Dock: logs                                                                                                            | `logs.open`, `logs.history`, `POST …/logs/downloads`                                                                                                 | "View logs" in the menu of a pod's row. Or the drawer's Logs tab, then "Open logs for" a pod.  |
+| Dock: shell                                                                                                           | `exec.open`, `exec.stdin`, `exec.resize`, `exec.close`; `POST …/debug/pod` or `…/debug/node` for a debug shell                                       | "Open shell" in a pod's drawer.                                                                |
+| Pod files page                                                                                                        | Watch of namespaces and pods, then the `file.*` messages                                                                                             | A cluster, then Pod Files in the sidebar.                                                      |
+| Helm releases                                                                                                         | `GET …/helm` (releases, repositories, jobs), `POST …/helm/jobs`                                                                                      | A cluster, then Helm in the sidebar.                                                           |
+| Helm release details                                                                                                  | `GET …/helm` (the release, its values, manifest, notes, hooks and history), `POST …/helm/jobs` (upgrade, rollback, test, uninstall)                  | Helm releases, then a release.                                                                 |
+| Flux                                                                                                                  | Watch of the Flux kinds, `GET …/flux/inventory`                                                                                                      | A cluster, then FluxCD in the sidebar.                                                         |
+| Resource map                                                                                                          | Watch of the kinds on the map, `GET /settings`                                                                                                       | A cluster, then Resource Map in the sidebar.                                                   |
+| Karpenter                                                                                                             | Watch of nodes, NodePools, NodeClaims, overlays and events                                                                                           | A cluster, then Karpenter in the sidebar.                                                      |
+| Each module: Gateway API, Vault Secrets Operator, KEDA, External Secrets, cert-manager, Trivy, Permissions and policy | `GET …/modules`, watch of the module's kinds; cert-manager also `POST …/secrets/certificates`                                                        | A cluster, then the module in the sidebar (Trivy and Permissions and policy under Security).   |
+| Who can                                                                                                               | `GET …/discovery`, watch of Roles, ClusterRoles and their bindings                                                                                   | A cluster, then "Who can…" under Access Control in the sidebar.                                |
+| Permissions of a ServiceAccount                                                                                       | Watch of the ServiceAccount, its bindings and roles                                                                                                  | The drawer of a ServiceAccount, then Permissions.                                              |
+| Not found                                                                                                             | Nothing                                                                                                                                              | Any address that is not a page.                                                                |
+| No access                                                                                                             | `POST /clusters/{cluster}/open` answers forbidden, or the cluster is not in `GET /clusters`                                                          | A link to a cluster the user's credentials do not reach.                                       |

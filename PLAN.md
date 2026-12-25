@@ -93,8 +93,7 @@ The interface is designed in code (D8, decided again 2026-12-14), not in a desig
 - **One source for the tokens.** The Mantine theme object in `web/src/theme/` is the only place a token's value is
   written. `docs/ui-spec.md` says what each token is for and does not copy the values.
 - **`docs/ui-spec.md`** holds what a picture does not show: density, keyboard behaviour, empty, loading and error text,
-  what each screen reads from which API, and the screen inventory with the stage that builds each screen and the click
-  path to it. The committed screenshot baselines (§3.2.1) are the pictures; nothing is exported to `docs/`.
+  what each screen reads from which API, and the screen inventory with the click path to each screen. The committed screenshot baselines (§3.2.1) are the pictures; nothing is exported to `docs/`.
   `docs/spec.md` stays the source of truth for *what the product does*.
 - **The owner reviews the finished interface once (D17)**, as §3.2.5 says. The look itself ("slate", D3) and the
   components of Stage 2 are approved already.
@@ -237,13 +236,13 @@ from approved parts.
 | Step | What | Status |
 | --- | --- | --- |
 | U3.1 | **The shell.** Top bar (breadcrumbs, namespace filter, palette hint, cluster and role, user menu), collapsible cluster rail and sidebar, banners, resizable drawer and dock, sizes saved per browser | done |
-| U3.2 | **Shared pieces.** Page header, section, card, facts list, small table, toolbar: what the screens below are made of | todo |
-| U3.3 | **Home, first run, sign-in, settings, not found, no access.** Clusters by source with status, role and Open; favourites; one cluster opens directly (D4); credentials forms side by side; browser titles; Settings, Jobs and keyboard help in the user menu | todo |
-| U3.4 | **Lists.** One toolbar row: title with count, search, field filter, saved filters, columns, export and download, create; bulk bar with a selection; loading, empty, error and paused states. The 1,000-row render test still passes. The static mock (`src/gallery/PodsScreen.tsx`) is deleted | todo |
-| U3.5 | **Details drawer, dialogs and forms.** Header with status and actions; Overview as sections; YAML with its save bar; Events, Related; Secrets; every dialog in one layout | todo |
-| U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | todo |
-| U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | todo |
-| U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | todo |
+| U3.2 | **Shared pieces.** Page header, section, card, facts list, small table, toolbar: what the screens below are made of | done |
+| U3.3 | **Home, first run, sign-in, settings, not found, no access.** Clusters by source with status, role and Open; favourites; one cluster opens directly (D4); credentials forms side by side; browser titles; Settings and keyboard help in the user menu, Jobs in the bar at the bottom | done |
+| U3.4 | **Lists.** One toolbar row: title with count, search, field filter, saved filters, columns, export and download, create; bulk bar with a selection; loading, empty, error and paused states. The 1,000-row render test still passes. The static mock (`src/gallery/PodsScreen.tsx`) is deleted | done |
+| U3.5 | **Details drawer, dialogs and forms.** Header with status and actions; Overview as sections; YAML with its save bar; Events, Related; Secrets; every dialog in one layout | done |
+| U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | done |
+| U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | done |
+| U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | done |
 | U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in | todo |
 
 **Acceptance.** §3.2 holds for every screen; every screen of `docs/ui-spec.md` is reachable by clicking from the home
@@ -272,7 +271,7 @@ the pull request (and in `docs/ci.md`).
 
 # Stage 10 — Documentation refresh, owner acceptance
 
-**Status:** todo · **Pull request:** – · **Depends on:** 8, 9
+**Status:** todo · **Pull request:** – · **Depends on:** 3, 9
 
 | Step | What | Status |
 | --- | --- | --- |

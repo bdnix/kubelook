@@ -50,12 +50,16 @@ installed elsewhere, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to it.
 
 ### Screenshots
 
-The UI tests screenshot the gallery (`web/gallery.html`, every shared component in its states) and the screens at
-1440×900 in both themes (`screen()` in `web/ui/screen.ts`). Baselines live in `web/ui/__screenshots__/`. Another
+The UI tests screenshot the gallery (`web/gallery.html`, every shared component in its states) and every screen of the
+app on made-up data (`web/demo.html`) at 1440×900 in both themes (`screen()` in `web/ui/screen.ts`). Baselines live in `web/ui/__screenshots__/`. Another
 machine draws fonts slightly differently, so screenshots are compared only inside the Playwright image of the version
 `web/package.json` pins (`hack/ui-image.sh`), on amd64 everywhere, as CI runs them. After changing how something looks,
-run `make test-ui-update`, look at every changed image, and commit them with the change. The gallery is built only for
-the UI tests (`vite build --mode ui`, into `web/dist-ui/`); the production build never contains it.
+run `make test-ui-update`, look at every changed image, and commit them with the change. The gallery and the
+demo are built only for the UI tests (`vite build --mode ui`, into `web/dist-ui/`); the production build contains
+neither.
+
+To click through the interface without a cluster:
+`cd web && npx vite build --mode ui && npx vite preview --mode ui`, then open `/demo.html`.
 
 ## Repository layout
 
