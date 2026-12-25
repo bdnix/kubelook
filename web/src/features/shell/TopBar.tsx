@@ -11,6 +11,7 @@ import { Link, useLocation } from 'react-router';
 import { findResource, useDiscovery } from '../../api/discovery';
 import { IconButton } from '../../components/Button';
 import { clusterPath } from '../../lib/paths';
+import { usePopup } from '../../lib/usePopup';
 import { useLayout } from '../../state/layout';
 import { useClusters, type ClusterEntry } from '../clusters/useClusters';
 import { NamespaceFilter } from '../namespaces/NamespaceFilter';
@@ -63,10 +64,11 @@ function roleOf(cluster: ClusterEntry | undefined): string | undefined {
 
 function UserMenu({ user }: { user: User }) {
   const signOut = useSignOut();
+  const popup = usePopup();
   const showShortcuts = useShortcutHelp((s) => s.show);
   const name = user.name || user.email;
   return (
-    <Menu position="bottom-end" width={220} shadow="md">
+    <Menu {...popup} position="bottom-end" width={220} shadow="md">
       <Menu.Target>
         <UnstyledButton aria-label={`Account: ${name}`} style={{ borderRadius: 'var(--mantine-radius-xl)' }}>
           <Avatar size={30} radius="xl" color="primary">

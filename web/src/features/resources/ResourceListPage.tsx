@@ -27,6 +27,7 @@ import { getKind, isKnownKind } from '../../kinds/registry';
 import { isBuiltInGroup, kindTemplate } from '../crds/customKinds';
 import { useCrd } from '../crds/useCrd';
 import { useNow } from '../../lib/clock';
+import { usePopup } from '../../lib/usePopup';
 import { getString } from '../../lib/path';
 import { resourcePath } from '../../lib/paths';
 import { keepNamespaces, subscriptionPlan } from '../../lib/namespaces';
@@ -77,6 +78,7 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
       : getKind(group, kind);
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const savedFilters = usePopup();
   const [selected, setSelected] = useState<string[]>([]);
   const isPods = descriptor.group === '' && descriptor.kind === 'Pod';
   const isNodes = descriptor.group === '' && descriptor.kind === 'Node';
@@ -190,9 +192,14 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
                 value={query}
                 onChange={setQuery}
               />
-              <Popover position="bottom-end" width={340} shadow="md" trapFocus>
+              <Popover {...savedFilters} position="bottom-end" width={340} shadow="md" trapFocus>
                 <Popover.Target>
-                  <Button icon={<IconFilterStar size={14} />}>Saved filters</Button>
+                  <Button
+                    icon={<IconFilterStar size={14} />}
+                    onClick={() => savedFilters.onChange(!savedFilters.opened)}
+                  >
+                    Saved filters
+                  </Button>
                 </Popover.Target>
                 <Popover.Dropdown aria-label="Saved filters">
                   <SavedFilters

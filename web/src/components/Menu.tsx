@@ -1,5 +1,6 @@
 import { Menu as MantineMenu } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { usePopup } from '../lib/usePopup';
 import { Button, IconButton } from './Button';
 
 export interface MenuItem {
@@ -31,6 +32,7 @@ export function Menu({
   icon?: ReactNode;
   defaultOpened?: boolean;
 }) {
+  const popup = usePopup(defaultOpened);
   const safe = items.filter((i) => !i.danger);
   const danger = items.filter((i) => i.danger);
   const item = (i: MenuItem) => (
@@ -46,13 +48,7 @@ export function Menu({
     </MantineMenu.Item>
   );
   return (
-    <MantineMenu
-      position="bottom-end"
-      width={220}
-      shadow="md"
-      disabled={disabled}
-      defaultOpened={defaultOpened}
-    >
+    <MantineMenu position="bottom-end" width={220} shadow="md" disabled={disabled} {...popup}>
       <MantineMenu.Target>
         {icon ? (
           <IconButton label={label} icon={icon} disabled={disabled} aria-haspopup="menu" />
