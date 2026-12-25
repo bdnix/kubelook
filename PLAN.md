@@ -112,7 +112,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
 | 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
-| 3 | The whole interface: shell and every screen | code | 2 | in progress | – |
+| 3 | The whole interface: shell and every screen | code | 2 | in review | [#84](https://github.com/bdnix/kubelook/pull/84) |
 | 9 | Prove the platform features on real systems | code | 1 | todo | – |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9 | todo | – |
 
@@ -229,7 +229,7 @@ from approved parts.
 
 # Stage 3 — The whole interface
 
-**Status:** in progress · **Pull request:** – · **Depends on:** 2
+**Status:** in review · **Pull request:** [#84](https://github.com/bdnix/kubelook/pull/84) · **Depends on:** 2
 
 **Goal.** Every screen finished in the approved look, delivered in one pull request and reviewed once (D17).
 
@@ -243,7 +243,7 @@ from approved parts.
 | U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | done |
 | U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | done |
 | U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | done |
-| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in | todo |
+| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in | in progress |
 
 **Acceptance.** §3.2 holds for every screen; every screen of `docs/ui-spec.md` is reachable by clicking from the home
 page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.
