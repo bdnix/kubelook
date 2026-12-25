@@ -81,6 +81,8 @@ test('the jobs panel shows progress, and an interrupted job offers Retry', async
     { items },
   );
   await page.goto(`/c/${cluster.path}/core/Pod`);
+  // Until it is opened, the bar only says how many jobs run and how many failed.
+  await page.getByRole('button', { name: 'Jobs 1 running, 1 failed' }).click();
   const jobs = page.getByRole('region', { name: 'Jobs' });
   await expect(jobs.getByRole('progressbar', { name: 'Drain node-a progress' })).toHaveAttribute(
     'aria-valuenow',

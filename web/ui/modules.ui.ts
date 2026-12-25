@@ -261,7 +261,7 @@ test('KEDA pause and External Secrets force sync are actions of the details', as
   await page.goto(`/c/${cluster.path}/ns/shop/keda.sh/ScaledObject/queue`);
   const keda = page.getByRole('complementary', { name: 'Details' });
   // The menu opens in a layer over the page (the drawer would clip it), so its items are found on the page.
-  await keda.getByRole('button', { name: 'Actions' }).click();
+  await keda.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Pause' }).click();
   await expect.poll(() => actions.length).toBe(1);
   expect(actions[0]).toMatchObject({
@@ -271,7 +271,7 @@ test('KEDA pause and External Secrets force sync are actions of the details', as
 
   await page.goto(`/c/${cluster.path}/ns/shop/external-secrets.io/ExternalSecret/db`);
   const eso = page.getByRole('complementary', { name: 'Details' });
-  await eso.getByRole('button', { name: 'Actions' }).click();
+  await eso.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Force sync' }).click();
   await expect.poll(() => actions.length).toBe(2);
   expect(actions[1]).toMatchObject({ action: 'esoForceSync', target: { name: 'db' } });

@@ -4,9 +4,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // `vite build --mode ui` is the build the UI tests open (playwright.config.ts): the app plus the gallery of
-// components (PLAN.md §3.4), in its own folder, so the production build in dist/ never contains the gallery.
+// components (PLAN.md §3.4) and the demo (the app on made-up data), in its own folder, so the production build in
+// dist/ never contains them.
 export default defineConfig(({ mode }) => ({
-  ...(mode === 'ui' && { input: { main: 'index.html', gallery: 'gallery.html' } }),
+  ...(mode === 'ui' && { input: { main: 'index.html', gallery: 'gallery.html', demo: 'demo.html' } }),
   plugins: [react()],
   resolve: {
     alias: [
@@ -35,6 +36,7 @@ export default defineConfig(({ mode }) => ({
         'src/adapters/xterm/**',
         'src/test/**', // test helpers
         'src/gallery/**', // the gallery page of the UI tests, not in the production build
+        'src/demo/**', // the demo page of the UI tests, not in the production build
         'src/**/*.test.{ts,tsx}',
         'src/**/*.d.ts', // type declarations
       ],
