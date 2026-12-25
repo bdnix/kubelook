@@ -127,6 +127,27 @@ func TestOpen_Role_DefaultAllowedRememberedAndForbidden(t *testing.T) {
 	assert.Equal(t, 1, e.count(t, "cluster_role"))
 }
 
+func TestList_ReportsTheRoleAVaultClusterWasOpenedWith(t *testing.T) {
+	e := newOpenerEnv(t)
+	selected := func() string {
+		t.Helper()
+		sources, err := e.reg.List(t.Context(), e.sess)
+		require.NoError(t, err)
+		require.Len(t, sources, 1)
+		require.Len(t, sources[0].Clusters, 1)
+		return sources[0].Clusters[0].SelectedRole
+	}
+	assert.Empty(t, selected(), "never opened: the first allowed role is the default")
+
+	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "ops-role")
+	require.NoError(t, err)
+	assert.Equal(t, "ops-role", selected())
+
+	e.cfg.Vault.CandidateRoles = []string{"devops-role"}
+	e.cache.Invalidate(e.sess.Hash)
+	assert.Empty(t, selected(), "a role that is no longer allowed is not reported")
+}
+
 func TestOpen_UnknownCluster_Unavailable(t *testing.T) {
 	e := newOpenerEnv(t)
 	_, err := e.op.Open(t.Context(), e.sess, "v:missing", "")

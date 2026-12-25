@@ -22,6 +22,45 @@ test('Ctrl+K opens the command palette and Enter goes to the chosen kind', async
   await expect(palette).toHaveCount(0);
 });
 
+test('a cluster opens with the role chosen in the rail', async ({ page }) => {
+  let role: string | undefined;
+  await setup(page, {
+    'GET /clusters': (r) =>
+      r.fulfill(
+        json({
+          sources: [
+            {
+              type: 'vault',
+              label: 'Vault',
+              status: 'ok',
+              clusters: [
+                {
+                  id: cluster.id,
+                  name: 'prod',
+                  state: role === undefined ? 'closed' : 'open',
+                  roles: ['devops-role', 'viewer-role'],
+                  selectedRole: role,
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    [`POST /clusters/${cluster.path}/open`]: (r) => {
+      role = (r.request().postDataJSON() as { role?: string }).role ?? 'devops-role';
+      return r.fulfill(json({ state: 'open', role }));
+    },
+  });
+  await page.goto('/');
+  const rail = page.getByRole('navigation', { name: 'Clusters' });
+  await rail.getByLabel('Role for prod').selectOption('viewer-role');
+  await rail.getByRole('link', { name: 'prod' }).click();
+  await expect(rail.getByRole('img', { name: 'connected' })).toBeVisible();
+  expect(role).toBe('viewer-role');
+  await expect(rail.getByLabel('Role for prod')).toHaveValue('viewer-role');
+  await expect(rail.getByLabel('Role for prod')).toBeDisabled();
+});
+
 test('a deep link to a cluster that is not in the session shows the message', async ({ page }) => {
   await setup(page, {
     'GET /clusters/other/discovery': (r) =>
