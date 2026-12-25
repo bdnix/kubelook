@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Button } from '../../components/Button';
+import { Menu } from '../../components/Menu';
 import type { Column } from '../../kinds/types';
 import { toCsv } from '../../lib/csv';
 import { browserSaveFile, type SaveFile } from '../../lib/saveFile';
@@ -40,7 +39,6 @@ export function ExportMenu({
   saveFile = browserSaveFile,
   clock = () => new Date(),
 }: ExportMenuProps) {
-  const [open, setOpen] = useState(false);
   const save = (ext: 'csv' | 'json') => {
     const text =
       ext === 'csv'
@@ -50,28 +48,15 @@ export function ExportMenu({
           )
         : JSON.stringify({ apiVersion: 'v1', kind: 'List', items: rows }, null, 2) + '\n';
     saveFile(exportFileName(cluster, kind, clock(), ext), new TextEncoder().encode(text));
-    setOpen(false);
   };
   return (
-    <div className="export-menu">
-      <Button
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={rows.length === 0}
-        onClick={() => setOpen(!open)}
-      >
-        Export
-      </Button>
-      {open && (
-        <div role="menu" aria-label="Export">
-          <button type="button" role="menuitem" onClick={() => save('csv')}>
-            CSV
-          </button>
-          <button type="button" role="menuitem" onClick={() => save('json')}>
-            JSON
-          </button>
-        </div>
-      )}
-    </div>
+    <Menu
+      label="Export"
+      disabled={rows.length === 0}
+      items={[
+        { label: 'CSV', onClick: () => save('csv') },
+        { label: 'JSON', onClick: () => save('json') },
+      ]}
+    />
   );
 }

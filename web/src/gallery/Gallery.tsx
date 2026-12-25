@@ -1,6 +1,8 @@
-import { Container, Title } from '@mantine/core';
+import { Container, Group, Title } from '@mantine/core';
+import { IconEdit, IconFileText, IconPlugConnected, IconTerminal2, IconTrash } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Banner } from '../components/Banner';
+import { Menu } from '../components/Menu';
 import { StatusBadge } from '../components/StatusBadge';
 import { ConfirmDialog } from '../features/actions/ConfirmDialog';
 import type { Severity } from '../kinds/types';
@@ -44,6 +46,30 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
   { id: 'button', title: 'Button', content: <ButtonSheet /> },
   { id: 'form', title: 'Form fields', content: <FormSheet /> },
   { id: 'states', title: 'Empty, loading and usage', content: <StatesSheet /> },
+  {
+    id: 'menu',
+    title: 'Menu',
+    content: (
+      <Group justify="flex-end" maw={480} pb={320}>
+        <Menu
+          label="Actions"
+          items={[
+            { label: 'View logs', icon: <IconFileText size={14} />, onClick: ignore },
+            { label: 'Open shell', icon: <IconTerminal2 size={14} />, onClick: ignore },
+            {
+              label: 'Port forward',
+              icon: <IconPlugConnected size={14} />,
+              onClick: ignore,
+              disabled: true,
+              title: 'You may not create pods/portforward in shop',
+            },
+            { label: 'Edit YAML', icon: <IconEdit size={14} />, onClick: ignore },
+            { label: 'Delete', icon: <IconTrash size={14} />, onClick: ignore, danger: true },
+          ]}
+        />
+      </Group>
+    ),
+  },
   {
     id: 'confirm',
     title: 'Confirm dialog',

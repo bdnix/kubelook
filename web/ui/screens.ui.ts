@@ -20,6 +20,14 @@ for (const [id, title] of [
   });
 }
 
+test('the gallery shows Menu, open', async ({ page }) => {
+  await page.goto('/gallery.html?section=menu');
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'View logs' }).hover();
+  await screen(page, 'gallery-menu');
+});
+
 test('the token sheet', async ({ page }) => {
   await page.goto('/gallery.html?section=tokens');
   await expect(page.getByRole('region', { name: 'Tokens' })).toBeVisible();
