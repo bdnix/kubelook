@@ -30,3 +30,18 @@ test('the pods screen mock', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Pods screen' })).toBeVisible();
   await screen(page, 'pods-mock');
 });
+
+// The pods screen with one overlay or state each: what the owner approves next, in use.
+for (const [variant, title] of [
+  ['details', 'Pod details'],
+  ['menu', 'Row menu'],
+  ['confirm', 'Delete confirmation'],
+  ['empty', 'Empty namespace'],
+  ['loading', 'Loading'],
+] as const) {
+  test(`the pods screen mock: ${title}`, async ({ page }) => {
+    await page.goto(`/gallery.html?section=screen-pods-${variant}`);
+    await expect(page.getByRole('region', { name: title })).toBeVisible();
+    await screen(page, `pods-mock-${variant}`);
+  });
+}

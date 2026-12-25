@@ -19,6 +19,26 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
   { id: 'tokens', title: 'Tokens', content: <TokenSheet /> },
   // A whole screen, shown full size without the gallery's heading.
   { id: 'screen-pods', title: 'Pods screen', content: <PodsScreen />, screen: true },
+  {
+    id: 'screen-pods-details',
+    title: 'Pod details',
+    content: <PodsScreen variant="details" />,
+    screen: true,
+  },
+  { id: 'screen-pods-menu', title: 'Row menu', content: <PodsScreen variant="menu" />, screen: true },
+  {
+    id: 'screen-pods-confirm',
+    title: 'Delete confirmation',
+    content: <PodsScreen variant="confirm" />,
+    screen: true,
+  },
+  {
+    id: 'screen-pods-empty',
+    title: 'Empty namespace',
+    content: <PodsScreen variant="empty" />,
+    screen: true,
+  },
+  { id: 'screen-pods-loading', title: 'Loading', content: <PodsScreen variant="loading" />, screen: true },
   { id: 'button', title: 'Button', content: <ButtonSheet /> },
   { id: 'form', title: 'Form fields', content: <FormSheet /> },
   {

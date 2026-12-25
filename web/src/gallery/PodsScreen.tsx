@@ -43,6 +43,7 @@ import {
   IconTimeline,
 } from '@tabler/icons-react';
 import type { StatusKind } from '../theme/theme';
+import { DeleteConfirm, EmptyPods, LoadingRows, PodDetails, RowMenu } from './PodsOverlays';
 
 // A static mock of one real screen (walkthrough step 4: the pods of namespace shop in cluster prod), so the owner
 // judges the look in use, not as swatches. Nothing here is wired to data.
@@ -245,7 +246,12 @@ function Usage({ value }: { value: number }) {
   );
 }
 
-export function PodsScreen() {
+/** One state of the screen: the approved list, or the list with one overlay or state the owner approves next. */
+export type PodsVariant = 'list' | 'details' | 'menu' | 'confirm' | 'empty' | 'loading';
+
+export function PodsScreen({ variant = 'list' }: { variant?: PodsVariant }) {
+  const namespace = variant === 'empty' ? 'payments' : 'shop';
+  const count = variant === 'empty' ? '0' : variant === 'loading' ? '' : '12';
   return (
     <AppShell header={{ height: 52 }} navbar={{ width: 304, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
@@ -256,7 +262,7 @@ export function PodsScreen() {
             </Text>
             <Breadcrumbs separator="/" fz="sm">
               <Text size="sm">prod</Text>
-              <Text size="sm">shop</Text>
+              <Text size="sm">{namespace}</Text>
               <Text size="sm" fw={600}>
                 Pods
               </Text>
@@ -346,14 +352,14 @@ export function PodsScreen() {
           <Group justify="space-between">
             <Group gap="sm" align="baseline">
               <Title order={2}>Pods</Title>
-              <Text c="dimmed">12</Text>
+              <Text c="dimmed">{count}</Text>
             </Group>
             <Group gap="sm">
               <Select
                 size="sm"
                 w={180}
-                data={['shop']}
-                value="shop"
+                data={[namespace]}
+                value={namespace}
                 leftSection={
                   <Text size="xs" c="dimmed">
                     ns
@@ -374,90 +380,104 @@ export function PodsScreen() {
               <Button leftSection={<IconPlus size={14} />}>Create</Button>
             </Group>
           </Group>
-          <Table
-            highlightOnHover
-            verticalSpacing={6}
-            horizontalSpacing="sm"
-            style={{
-              border: '1px solid var(--mantine-color-default-border)',
-              borderRadius: 'var(--mantine-radius-sm)',
-            }}
-          >
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th w={36}>
-                  <Checkbox size="xs" aria-label="Select all" />
-                </Table.Th>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Status</Table.Th>
-                <Table.Th ta="right">Ready</Table.Th>
-                <Table.Th ta="right">Restarts</Table.Th>
-                <Table.Th>CPU</Table.Th>
-                <Table.Th>Memory</Table.Th>
-                <Table.Th>Node</Table.Th>
-                <Table.Th ta="right">Age</Table.Th>
-                <Table.Th w={40} />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {pods.map((p) => {
-                const Icon = STATUS_ICON[p.kind];
-                return (
-                  <Table.Tr key={p.name}>
-                    <Table.Td>
-                      <Checkbox size="xs" aria-label={`Select ${p.name}`} />
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" fw={500}>
-                        {p.name}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Group gap={6} wrap="nowrap" c={`var(--kl-status-${p.kind})`}>
-                        <Icon size={16} stroke={1.75} aria-hidden />
-                        <Text size="sm">{p.status}</Text>
-                      </Group>
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      <Text size="sm">{p.ready}</Text>
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      <Text size="sm" c={p.restarts > 5 ? 'var(--kl-status-warning)' : undefined}>
-                        {p.restarts}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Usage value={p.cpu} />
-                    </Table.Td>
-                    <Table.Td>
-                      <Usage value={p.memory} />
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" c="dimmed">
-                        {p.node}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      <Text size="sm" c="dimmed">
-                        {p.age}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <ActionIcon
-                        variant="subtle"
-                        color="gray"
-                        size="sm"
-                        aria-label={`Actions for ${p.name}`}
-                      >
-                        <IconDots size={16} />
-                      </ActionIcon>
-                    </Table.Td>
-                  </Table.Tr>
-                );
-              })}
-            </Table.Tbody>
-          </Table>
+          {variant === 'empty' ? (
+            <EmptyPods />
+          ) : (
+            <Table
+              highlightOnHover
+              verticalSpacing={6}
+              horizontalSpacing="sm"
+              style={{
+                border: '1px solid var(--mantine-color-default-border)',
+                borderRadius: 'var(--mantine-radius-sm)',
+              }}
+            >
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th w={36}>
+                    <Checkbox size="xs" aria-label="Select all" />
+                  </Table.Th>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                  <Table.Th ta="right">Ready</Table.Th>
+                  <Table.Th ta="right">Restarts</Table.Th>
+                  <Table.Th>CPU</Table.Th>
+                  <Table.Th>Memory</Table.Th>
+                  <Table.Th>Node</Table.Th>
+                  <Table.Th ta="right">Age</Table.Th>
+                  <Table.Th w={40} />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {variant === 'loading' ? (
+                  <LoadingRows />
+                ) : (
+                  pods.map((p) => {
+                    const Icon = STATUS_ICON[p.kind];
+                    return (
+                      <Table.Tr key={p.name}>
+                        <Table.Td>
+                          <Checkbox size="xs" aria-label={`Select ${p.name}`} />
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="sm" fw={500}>
+                            {p.name}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Group gap={6} wrap="nowrap" c={`var(--kl-status-${p.kind})`}>
+                            <Icon size={16} stroke={1.75} aria-hidden />
+                            <Text size="sm">{p.status}</Text>
+                          </Group>
+                        </Table.Td>
+                        <Table.Td ta="right">
+                          <Text size="sm">{p.ready}</Text>
+                        </Table.Td>
+                        <Table.Td ta="right">
+                          <Text size="sm" c={p.restarts > 5 ? 'var(--kl-status-warning)' : undefined}>
+                            {p.restarts}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Usage value={p.cpu} />
+                        </Table.Td>
+                        <Table.Td>
+                          <Usage value={p.memory} />
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="sm" c="dimmed">
+                            {p.node}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td ta="right">
+                          <Text size="sm" c="dimmed">
+                            {p.age}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          {variant === 'menu' && p.kind === 'error' ? (
+                            <RowMenu name={p.name} />
+                          ) : (
+                            <ActionIcon
+                              variant="subtle"
+                              color="gray"
+                              size="sm"
+                              aria-label={`Actions for ${p.name}`}
+                            >
+                              <IconDots size={16} />
+                            </ActionIcon>
+                          )}
+                        </Table.Td>
+                      </Table.Tr>
+                    );
+                  })
+                )}
+              </Table.Tbody>
+            </Table>
+          )}
         </Stack>
+        {variant === 'details' && <PodDetails />}
+        {variant === 'confirm' && <DeleteConfirm />}
       </AppShell.Main>
     </AppShell>
   );
