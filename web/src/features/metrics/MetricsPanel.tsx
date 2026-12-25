@@ -3,7 +3,7 @@ import { parseQuantity } from '../../lib/quantity';
 import type { K8sObject } from '../../state/live';
 import { cpuText, memoryText } from './columns';
 import { Sparkline } from './Sparkline';
-import { UsageBar } from './UsageBar';
+import { UsageBar } from '../../components/UsageBar';
 import { useMetricsHistory, useNodeMetrics, usePodMetrics } from './useMetrics';
 
 /** Usage bars of a node against what it can allocate. */
