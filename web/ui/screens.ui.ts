@@ -7,6 +7,7 @@ installGuard();
 // One screenshot per gallery section, so each design is approved on its own (PLAN.md §3.4).
 for (const [id, title] of [
   ['button', 'Button'],
+  ['form', 'Form fields'],
   ['banner', 'Banner'],
   ['status-badge', 'Status badge'],
 ] as const) {

@@ -106,6 +106,8 @@ export const cssVariablesResolver: CSSVariablesResolver = () => {
   const vars = (scheme: Scheme, anchor: string) => ({
     ...Object.fromEntries(Object.entries(STATUS_COLOURS[scheme]).map(([k, c]) => [`--kl-status-${k}`, c])),
     '--mantine-color-anchor': anchor,
+    // Field errors in the status error colour, which reads at AA on every surface (Mantine's dark default does not).
+    '--mantine-color-error': STATUS_COLOURS[scheme].error,
   });
   return {
     variables: { '--kl-row-height': `${ROW_HEIGHT}px` },

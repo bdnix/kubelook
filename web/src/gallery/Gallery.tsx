@@ -4,6 +4,7 @@ import { Banner } from '../components/Banner';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Severity } from '../kinds/types';
 import { ButtonSheet } from './ButtonSheet';
+import { FormSheet } from './FormSheet';
 import { PodsScreen } from './PodsScreen';
 import { TokenSheet } from './TokenSheet';
 
@@ -19,6 +20,7 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
   // A whole screen, shown full size without the gallery's heading.
   { id: 'screen-pods', title: 'Pods screen', content: <PodsScreen />, screen: true },
   { id: 'button', title: 'Button', content: <ButtonSheet /> },
+  { id: 'form', title: 'Form fields', content: <FormSheet /> },
   {
     id: 'banner',
     title: 'Banner',
