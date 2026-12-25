@@ -52,7 +52,9 @@ function wrap(routes: Record<string, (init?: RequestInit) => Response>) {
     const key = `${init?.method ?? 'GET'} ${String(input).replace('/api/v1', '')}`;
     calls.push(key);
     const make = routes[key];
-    return Promise.resolve(make ? make(init) : jsonResponse({ error: { code: 'not_found', message: key } }, 404));
+    return Promise.resolve(
+      make ? make(init) : jsonResponse({ error: { code: 'not_found', message: key } }, 404),
+    );
   });
   const client = createClient({ fetch });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -1,6 +1,7 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { Link } from 'react-router';
 import { clusterPath } from '../../lib/paths';
+import { allowedChoice, clusterRoleStore, useChosenRoles } from '../../state/clusterRole';
 import { VAULT_DOWN } from '../shell/Banners';
 import type { ClusterEntry, ClusterState, Source } from './useClusters';
 
@@ -34,7 +35,7 @@ export function ClusterRail({
   /** Closed Vault clusters cannot be opened while Vault is down. */
   vaultUnreachable?: boolean;
 }) {
-  const [roles, setRoles] = useState<Record<string, string>>({});
+  const chosen = useChosenRoles();
   const favouriteSet = new Set(favourites);
 
   const row = (c: ClusterEntry, vault: boolean) => (
@@ -62,8 +63,11 @@ export function ClusterRail({
       {vault && c.roles && c.roles.length > 1 && (
         <select
           aria-label={`Role for ${c.name}`}
-          value={roles[c.id] ?? c.selectedRole ?? c.roles[0]}
-          onChange={(e) => setRoles((r) => ({ ...r, [c.id]: e.target.value }))}
+          // An open cluster keeps the role it was opened with.
+          disabled={c.state === 'open'}
+          title={c.state === 'open' ? 'The role is chosen when the cluster is opened.' : undefined}
+          value={(c.state === 'open' ? undefined : allowedChoice(chosen, c)) ?? c.selectedRole ?? c.roles[0]}
+          onChange={(e) => clusterRoleStore.getState().choose(c.id, e.target.value)}
         >
           {c.roles.map((role) => (
             <option key={role} value={role}>
