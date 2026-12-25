@@ -52,11 +52,12 @@ test('adding a kubeconfig shows its clusters, saves a copy in this browser and r
   await expect(page.getByRole('heading', { name: 'Saved credentials' })).toBeVisible();
   await expect(page.getByText('Kubeconfig', { exact: true }).last()).toBeVisible();
 
-  // Every full page load keeps the encrypted copy in IndexedDB and sends it back to the server.
+  // Every full page load keeps the encrypted copy in IndexedDB and sends it back to the server: first this one
+  // (a reload before that would cancel it), then the reload.
+  await expect.poll(() => restoreBodies.length).toBe(1);
   await page.reload();
   await expect(rail.getByRole('link', { name: 'prod' })).toBeVisible();
-  // Each full page load (/settings, then the reload) sends the saved copy; only the content matters.
-  await expect.poll(() => restoreBodies.length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => restoreBodies.length).toBe(2);
   for (const body of restoreBodies) expect(body).toEqual({ items: [{ sealed: 'v1.k.sealed.copy' }] });
 });
 
