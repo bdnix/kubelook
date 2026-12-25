@@ -1,15 +1,3 @@
-:root {
-  /* The names the stylesheets use, mapped to the theme (src/theme/theme.ts), which sets them per colour scheme. */
-  --bg: var(--mantine-color-body);
-  --fg: var(--mantine-color-text);
-  --muted: var(--mantine-color-dimmed);
-  --border: var(--mantine-color-default-border);
-  --accent: var(--mantine-color-anchor);
-  --danger: var(--kl-status-error);
-  --warn: var(--kl-status-warning);
-  --ok: var(--kl-status-ok);
-}
-
 body {
   margin: 0;
 }

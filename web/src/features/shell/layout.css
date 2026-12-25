@@ -9,11 +9,11 @@
 }
 .layout-clusters {
   grid-area: clusters;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--mantine-color-default-border);
 }
 .layout-resources {
   grid-area: resources;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--mantine-color-default-border);
 }
 .layout-main {
   grid-area: main;
@@ -26,10 +26,10 @@
 .layout-drawer {
   grid-area: drawer;
   width: 28rem;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--mantine-color-default-border);
   overflow: auto;
 }
 .layout-dock {
   grid-area: dock;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--mantine-color-default-border);
 }
