@@ -27,6 +27,17 @@ describe('Select', () => {
     );
     expect(screen.getByRole('option', { name: 'Newest first' })).toHaveValue('age');
   });
+
+  it('can keep its label for screen readers only, in a toolbar', () => {
+    render(<Select label="Namespace" hideLabel value="shop" options={['shop']} onChange={() => {}} />);
+    expect(screen.getByRole('combobox', { name: 'Namespace' })).toBeInTheDocument();
+    expect(screen.queryByText('Namespace')).not.toBeInTheDocument();
+  });
+
+  it('can be disabled', () => {
+    render(<Select label="Namespace" value="shop" options={['shop']} onChange={() => {}} disabled />);
+    expect(screen.getByRole('combobox', { name: 'Namespace' })).toBeDisabled();
+  });
 });
 
 describe('Checkbox', () => {
@@ -40,5 +51,13 @@ describe('Checkbox', () => {
   it('can be mixed, for a header that selects some rows', () => {
     render(<Checkbox label="Select all" checked={false} indeterminate onChange={() => {}} />);
     expect(screen.getByRole('checkbox', { name: 'Select all' })).toHaveProperty('indeterminate', true);
+  });
+
+  it('can keep its label for screen readers only, in a table row', async () => {
+    const change = vi.fn();
+    render(<Checkbox label="Select web-6f8d2" hideLabel checked onChange={change} />);
+    expect(screen.queryByText('Select web-6f8d2')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select web-6f8d2' }));
+    expect(change).toHaveBeenCalledWith(false);
   });
 });
