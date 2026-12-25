@@ -13,8 +13,9 @@ The spec ([`docs/spec.md`](docs/spec.md)) has the goals, features, architecture 
 
 ## Status
 
-The plan is implemented and tested against a real Vault and two real Kubernetes clusters, but the product has not been used against a
-real organisation's Vault. That gate is open ([`docs/security-review.md`](docs/security-review.md)), so only release candidates are
+The server is implemented and tested against a real Vault and a real Kubernetes cluster; some platform features are tested only
+against fakes so far. The interface works but its screens are still being designed and built ([`PLAN.md`](PLAN.md) has the status of
+each stage). The product has not been used against a real organisation's Vault. That gate is open ([`docs/security-review.md`](docs/security-review.md)), so only release candidates are
 published. Nothing has had an external security review.
 
 ## Install
