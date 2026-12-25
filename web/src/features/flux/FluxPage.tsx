@@ -1,3 +1,4 @@
+import { PageHeader } from '../../components/Page';
 import { Loading } from '../../components/Loading';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDiscovery } from '../../api/discovery';
@@ -59,17 +60,19 @@ export function FluxPage({ cluster }: { cluster: string }): ReactNode {
   if (!discovery.data) return <Loading />;
   return (
     <>
-      <h1>FluxCD</h1>
-      {served.map((s) => (
-        <KindProbe key={idOf(s)} cluster={cluster} served={s} sink={sink} />
-      ))}
-      <DeploymentsProbe cluster={cluster} sink={sink} />
-      <FluxDashboardView
-        cluster={cluster}
-        rows={rows}
-        controllers={controllerHealth(lists.deployments ?? [])}
-      />
-      <FluxGraph cluster={cluster} objects={objects} />
+      <PageHeader title="FluxCD" />
+      <div className="kl-stack">
+        {served.map((s) => (
+          <KindProbe key={idOf(s)} cluster={cluster} served={s} sink={sink} />
+        ))}
+        <DeploymentsProbe cluster={cluster} sink={sink} />
+        <FluxDashboardView
+          cluster={cluster}
+          rows={rows}
+          controllers={controllerHealth(lists.deployments ?? [])}
+        />
+        <FluxGraph cluster={cluster} objects={objects} />
+      </div>
     </>
   );
 }

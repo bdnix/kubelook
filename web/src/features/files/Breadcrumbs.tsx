@@ -1,3 +1,4 @@
+import './files.css';
 import { Button } from '../../components/Button';
 
 /** The path as buttons: the root and every directory above the current one. */
@@ -5,9 +6,13 @@ export function Breadcrumbs({ path, onNavigate }: { path: string; onNavigate: (p
   const parts = path.split('/').filter((p) => p !== '');
   return (
     <nav aria-label="Path">
-      <ol>
+      <ol className="file-path">
         <li>
-          <Button onClick={() => onNavigate('/')} aria-current={parts.length === 0 ? 'page' : undefined}>
+          <Button
+            kind="subtle"
+            onClick={() => onNavigate('/')}
+            aria-current={parts.length === 0 ? 'page' : undefined}
+          >
             /
           </Button>
         </li>
@@ -16,6 +21,7 @@ export function Breadcrumbs({ path, onNavigate }: { path: string; onNavigate: (p
           return (
             <li key={to}>
               <Button
+                kind="subtle"
                 onClick={() => onNavigate(to)}
                 aria-current={i === parts.length - 1 ? 'page' : undefined}
               >

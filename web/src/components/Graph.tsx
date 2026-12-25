@@ -1,5 +1,16 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
-import { forceLayout, type Point } from '../lib/forceLayout';
+import { IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react';
+import { IconButton } from './Button';
+import './graph.css';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type CSSProperties,
+  type PointerEvent,
+  type WheelEvent,
+} from 'react';
+import { layeredLayout, type Point } from '../lib/layeredLayout';
 
 export type GraphStatus = 'ok' | 'warning' | 'error' | 'unknown';
 
@@ -33,14 +44,26 @@ function nodeLabel(n: GraphNode): string {
   return status === '' ? `${n.kind} ${n.name}` : `${n.kind} ${n.name}, ${status}`;
 }
 
+/** A curve from the side of one box to the facing side of the other. */
+function edgePath(a: Point, b: Point): string {
+  const side = b.x >= a.x ? NODE_W / 2 : -NODE_W / 2;
+  const [from, to] = [a.x + side, b.x - side];
+  const middle = (from + to) / 2;
+  return `M${from} ${a.y}C${middle} ${a.y} ${middle} ${b.y} ${to} ${b.y}`;
+}
+
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 1.1;
+const ZOOM_BUTTON = 1.25;
 const DRAG_THRESHOLD = 4;
-const WIDTH = 800;
+const MARGIN = 24;
+const WIDTH = 900;
 const HEIGHT = 500;
 const NODE_W = 150;
 const NODE_H = 36;
+/** Longer names are cut inside the box; the accessible name and the facts keep them whole. */
+const MAX_NAME = 22;
 
 export interface GraphProps {
   label: string;
@@ -64,12 +87,26 @@ interface Drag {
 export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
   const layout = useMemo(
     () =>
-      forceLayout(
+      layeredLayout(
         nodes.map((n) => ({ id: n.id })),
         edges.map((e) => ({ source: e.from, target: e.to })),
       ),
     [nodes, edges],
   );
+  // The whole graph in view, but a small one is not blown up. Dragging a node leaves the frame alone.
+  const box = useMemo(() => {
+    const points = [...layout.values()];
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    const span = (v: number[], size: number, min: number) => {
+      const [low, high] = [Math.min(...v) - size, Math.max(...v) + size];
+      const length = Math.max(min, high - low);
+      return [(low + high - length) / 2, length] as const;
+    };
+    const [x, width] = span(xs, NODE_W / 2 + MARGIN, WIDTH);
+    const [y, height] = span(ys, NODE_H / 2 + MARGIN, HEIGHT);
+    return { x, y, width, height };
+  }, [layout]);
+  const svg = useRef<SVGSVGElement>(null);
   const [moved, setMoved] = useState<Record<string, Point>>({});
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const [hover, setHover] = useState<string>();
@@ -77,12 +114,11 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
   const justDragged = useRef(false);
   const at = (id: string): Point => moved[id] ?? layout.get(id) ?? { x: 0, y: 0 };
 
-  if (nodes.length === 0) return <p>Nothing to show.</p>;
+  if (nodes.length === 0) return <p className="kl-dim">Nothing to show.</p>;
 
-  const onWheel = (e: WheelEvent) => {
-    const factor = e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+  const zoom = (factor: number) =>
     setView((v) => ({ ...v, k: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((v.k * factor).toFixed(4)))) }));
-  };
+  const onWheel = (e: WheelEvent) => zoom(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
   const onPointerDown = (e: PointerEvent, id?: string) => {
     e.stopPropagation();
     drag.current = { kind: id ? 'node' : 'pan', id, startX: e.clientX, startY: e.clientY, moved: false };
@@ -90,8 +126,11 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
   const onPointerMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
+    // A pixel on the screen is this much of the drawing.
+    const shown = svg.current?.getBoundingClientRect();
+    const unit = shown?.width ? Math.max(box.width / shown.width, box.height / shown.height) : 1;
+    const dx = (e.clientX - d.startX) * unit;
+    const dy = (e.clientY - d.startY) * unit;
     if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     d.moved = true;
     d.startX = e.clientX;
@@ -126,10 +165,31 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
 
   return (
     <div className="graph">
+      <div className="graph-zoom">
+        <IconButton
+          kind="secondary"
+          label="Zoom in"
+          icon={<IconPlus size={16} />}
+          onClick={() => zoom(ZOOM_BUTTON)}
+        />
+        <IconButton
+          kind="secondary"
+          label="Zoom out"
+          icon={<IconMinus size={16} />}
+          onClick={() => zoom(1 / ZOOM_BUTTON)}
+        />
+        <IconButton
+          kind="secondary"
+          label="Reset the view"
+          icon={<IconFocusCentered size={16} />}
+          onClick={() => setView({ x: 0, y: 0, k: 1 })}
+        />
+      </div>
       <svg
+        ref={svg}
         role="img"
         aria-label={label}
-        viewBox={`${-WIDTH / 2} ${-HEIGHT / 2} ${WIDTH} ${HEIGHT}`}
+        viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
         width="100%"
         height={HEIGHT}
         onWheel={onWheel}
@@ -141,17 +201,7 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
           {edges.map((e) => {
             const a = at(e.from);
             const b = at(e.to);
-            return (
-              <line
-                key={`${e.from}>${e.to}`}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
-                stroke="currentColor"
-                strokeOpacity={0.4}
-              />
-            );
+            return <path key={`${e.from}>${e.to}`} className="graph-edge" d={edgePath(a, b)} />;
           })}
           {nodes.map((n) => {
             const p = at(n.id);
@@ -177,13 +227,13 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
                   width={NODE_W}
                   height={NODE_H}
                   rx={6}
-                  {...(n.color && { fill: n.color })}
+                  {...(n.color && { style: { '--graph-node': n.color } as CSSProperties })}
                 />
-                <text textAnchor="middle" y={-2} fontSize={10}>
-                  {n.kind}
+                <text textAnchor="middle" y={-3} fontSize={10}>
+                  {n.icon === '⚠' ? `⚠ ${n.kind}` : n.kind}
                 </text>
                 <text textAnchor="middle" y={11} fontSize={11}>
-                  {n.name}
+                  {n.name.length > MAX_NAME ? `${n.name.slice(0, MAX_NAME - 1)}…` : n.name}
                 </text>
               </g>
             );

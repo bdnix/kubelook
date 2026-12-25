@@ -1,3 +1,4 @@
+import { DataTable } from '../../components/Page';
 import { get, getArray, getNumber, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 
@@ -28,11 +29,10 @@ function Table({
 }) {
   if (containers.length === 0) return null;
   return (
-    <table aria-label={title}>
+    <DataTable label={title}>
       <thead>
         <tr>
-          <th>Name</th>
-          <th>Image</th>
+          <th>Container</th>
           <th>State</th>
           <th>Restarts</th>
           <th>Ports</th>
@@ -45,9 +45,17 @@ function Table({
           const status = statuses.find((s) => getString(s, 'name') === name);
           return (
             <tr key={name}>
-              <td>{name}</td>
-              <td>{getString(c, 'image')}</td>
-              <td>{state(status)}</td>
+              <td>
+                <strong>{name}</strong>
+                <div className="kl-dim kl-break">{getString(c, 'image')}</div>
+              </td>
+              <td
+                style={
+                  getString(status, 'state.waiting.reason') ? { color: 'var(--kl-status-error)' } : undefined
+                }
+              >
+                {state(status)}
+              </td>
               <td>{getNumber(status, 'restartCount')}</td>
               <td>{ports(c)}</td>
               <td>{getString(status, 'lastState.terminated.reason')}</td>
@@ -55,7 +63,7 @@ function Table({
           );
         })}
       </tbody>
-    </table>
+    </DataTable>
   );
 }
 

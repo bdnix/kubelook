@@ -45,6 +45,16 @@ const oneCluster = [
   },
 ];
 
+const twoClusters = [
+  {
+    ...oneCluster[0],
+    clusters: [
+      { id: 'v:prod', name: 'prod', roles: ['r'], state: 'closed' },
+      { id: 'v:dev', name: 'dev', roles: ['r'], state: 'closed' },
+    ],
+  },
+];
+
 function signedIn(
   opts: { sources?: unknown[]; me?: Record<string, unknown>; extra?: Record<string, () => Response> } = {},
 ) {
@@ -80,12 +90,21 @@ describe('AppRoutes (signed in)', () => {
       },
     });
     renderApp(<AppRoutes />, { client });
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Account: Ann' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument();
   });
 
   it('/ with clusters shows the cluster picker', async () => {
+    renderApp(<AppRoutes />, { client: signedIn({ sources: twoClusters }) });
+    expect(await screen.findByRole('heading', { name: 'Choose a cluster' })).toBeInTheDocument();
+    expect(document.title).toBe('Kubelook');
+  });
+
+  it('/ with one cluster opens it, and the logo still leads to the cluster list', async () => {
     renderApp(<AppRoutes />, { client: signedIn() });
+    await waitFor(() => expect(document.title).toMatch(/^Overview · .+ · Kubelook$/));
+    await userEvent.click(screen.getByRole('link', { name: 'Kubelook' }));
     expect(await screen.findByRole('heading', { name: 'Choose a cluster' })).toBeInTheDocument();
   });
 
@@ -168,7 +187,7 @@ describe('AppRoutes (signed in)', () => {
   });
 
   it('opens the command palette on Ctrl+K', async () => {
-    renderApp(<AppRoutes />, { client: signedIn() });
+    renderApp(<AppRoutes />, { client: signedIn({ sources: twoClusters }) });
     await screen.findByRole('heading', { name: 'Choose a cluster' });
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull();
     await userEvent.keyboard('{Control>}k{/Control}');
@@ -207,6 +226,7 @@ describe('AppRoutes (signed in)', () => {
 
   it('shows no Vault banner when Vault is not configured', async () => {
     const client = signedIn({
+      sources: twoClusters,
       extra: {
         'GET /status': () => jsonResponse({ vault: { configured: false, reachable: true, since: null } }),
       },

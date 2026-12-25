@@ -1,3 +1,4 @@
+import { Group } from '@mantine/core';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 
@@ -20,8 +21,11 @@ export function ConflictBanner({
     <Banner kind="warning">
       {kind === 'save'
         ? 'The object changed since you loaded it, so your changes were not saved.'
-        : 'The object changed in the cluster while you were editing.'}{' '}
-      <Button onClick={onReload}>Reload</Button> <Button onClick={onDiff}>Diff against mine</Button>
+        : 'The object changed in the cluster while you were editing.'}
+      <Group gap="sm" mt="sm">
+        <Button onClick={onReload}>Reload</Button>
+        <Button onClick={onDiff}>Diff against mine</Button>
+      </Group>
     </Banner>
   );
 }

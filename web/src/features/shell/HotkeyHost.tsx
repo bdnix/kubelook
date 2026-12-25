@@ -1,5 +1,7 @@
-import { Dialog } from '../../components/Dialog';
-import { useEffect, useRef, useState } from 'react';
+import { Kbd } from '@mantine/core';
+import { useShortcutHelp } from '../../state/shortcutHelp';
+import { Dialog, DialogActions } from '../../components/Dialog';
+import { useEffect, useRef } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { createHotkeys, isTypingTarget } from '../../lib/hotkeys';
 import { clusterPath } from '../../lib/paths';
@@ -24,17 +26,19 @@ const SHORTCUTS: Array<[string, string]> = [
 function Help({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Keyboard shortcuts" onClose={() => onClose()}>
-      <dl>
+      <dl className="shortcuts">
         {SHORTCUTS.map(([keys, what]) => (
           <div key={keys}>
             <dt>
-              <kbd>{keys}</kbd>
+              <Kbd>{keys}</Kbd>
             </dt>
             <dd>{what}</dd>
           </div>
         ))}
       </dl>
-      <Button onClick={onClose}>Close</Button>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }
@@ -44,7 +48,7 @@ export function HotkeyHost() {
   const navigate = useNavigate();
   const match = useMatch('/c/:cluster/*');
   const cluster = match?.params['cluster'];
-  const [help, setHelp] = useState(false);
+  const { open: help, show: setHelp } = useShortcutHelp();
   const hotkeys = useRef(createHotkeys());
 
   useEffect(() => {
@@ -74,7 +78,7 @@ export function HotkeyHost() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [cluster, navigate]);
+  }, [cluster, navigate, setHelp]);
 
   return help ? <Help onClose={() => setHelp(false)} /> : null;
 }

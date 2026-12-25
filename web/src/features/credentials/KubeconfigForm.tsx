@@ -55,7 +55,7 @@ export function KubeconfigForm() {
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="Add a kubeconfig">
+    <form className="kl-form" onSubmit={(e) => void submit(e)} aria-label="Add a kubeconfig">
       <Field key={fileKey} label="Kubeconfig file" type="file" onChange={(e) => void onFile(e)} />
       <Field
         label="Label"
@@ -72,7 +72,7 @@ export function KubeconfigForm() {
         hint="Credentials must be inside the file as data. Exec plugins and file paths are not supported."
       />
       <ErrorText message={error} />
-      <Button type="submit" disabled={busy || label === '' || content === ''}>
+      <Button kind="primary" type="submit" disabled={busy || label === '' || content === ''}>
         Add kubeconfig
       </Button>
     </form>

@@ -1,3 +1,4 @@
+import { Facts, Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { getArray, getString } from '../../lib/path';
 import { resourcePath } from '../../lib/paths';
@@ -20,38 +21,36 @@ export function NodeKarpenterSection({ cluster, node }: { cluster: string; node:
     (t) => getString(t, 'key') === 'karpenter.sh/disrupted',
   );
   return (
-    <section aria-label="Karpenter">
-      <h3>Karpenter</h3>
-      <dl>
-        <dt>NodePool</dt>
-        <dd>
-          <Link to={resourcePath({ cluster, group: 'karpenter.sh', kind: 'NodePool', name: pool })}>
-            {pool}
-          </Link>
-        </dd>
-        {claim?.name && (
-          <>
-            <dt>NodeClaim</dt>
-            <dd>
-              <Link
-                to={resourcePath({ cluster, group: 'karpenter.sh', kind: 'NodeClaim', name: claim.name })}
-              >
-                {claim.name}
-              </Link>
-            </dd>
-          </>
-        )}
-        <dt>Instance type</dt>
-        <dd>{labelOf(node, 'node.kubernetes.io/instance-type')}</dd>
-        <dt>Capacity type</dt>
-        <dd>{labelOf(node, 'karpenter.sh/capacity-type')}</dd>
-        <dt>Zone</dt>
-        <dd>{labelOf(node, 'topology.kubernetes.io/zone')}</dd>
-      </dl>
+    <Section title="Karpenter" level={3}>
+      <Facts
+        items={[
+          [
+            'NodePool',
+            <Link
+              key="pool"
+              to={resourcePath({ cluster, group: 'karpenter.sh', kind: 'NodePool', name: pool })}
+            >
+              {pool}
+            </Link>,
+          ],
+          claim?.name !== undefined && [
+            'NodeClaim',
+            <Link
+              key="claim"
+              to={resourcePath({ cluster, group: 'karpenter.sh', kind: 'NodeClaim', name: claim.name })}
+            >
+              {claim.name}
+            </Link>,
+          ],
+          ['Instance type', labelOf(node, 'node.kubernetes.io/instance-type')],
+          ['Capacity type', labelOf(node, 'karpenter.sh/capacity-type')],
+          ['Zone', labelOf(node, 'topology.kubernetes.io/zone')],
+        ]}
+      />
       {annotations['karpenter.sh/do-not-disrupt'] === 'true' && (
         <p>This node has the annotation karpenter.sh/do-not-disrupt, so Karpenter will not disrupt it.</p>
       )}
       {disrupted && <p>This node is being disrupted: it has the taint karpenter.sh/disrupted.</p>}
-    </section>
+    </Section>
   );
 }

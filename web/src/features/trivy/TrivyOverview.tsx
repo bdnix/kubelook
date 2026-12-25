@@ -1,3 +1,4 @@
+import { Section, Stats } from '../../components/Page';
 import { Link } from 'react-router';
 import { getString } from '../../lib/path';
 import { resourcePath } from '../../lib/paths';
@@ -20,45 +21,41 @@ export function TrivyOverviewView({ cluster, reports }: { cluster: string; repor
   const ref = (o: K8sObject) => reports.find((r) => r.object === o);
   return (
     <>
-      <section aria-label="Totals">
-        <ul>
-          <li>
-            Critical <strong>{totals.critical}</strong>
-          </li>
-          <li>
-            High <strong>{totals.high}</strong>
-          </li>
-          <li>
-            Medium <strong>{totals.medium}</strong>
-          </li>
-          <li>
-            Low <strong>{totals.low}</strong>
-          </li>
+      <Section card title="Totals">
+        <Stats
+          items={[
+            { label: 'Critical', value: totals.critical, tone: totals.critical > 0 ? 'error' : undefined },
+            { label: 'High', value: totals.high, tone: totals.high > 0 ? 'warning' : undefined },
+            { label: 'Medium', value: totals.medium },
+            { label: 'Low', value: totals.low },
+          ]}
+        />
+      </Section>
+      <Section title="Worst reports">
+        <ul className="kl-rows" aria-label="Worst reports">
+          {worst.map((o) => {
+            const r = ref(o);
+            const name = getString(o, 'metadata.name');
+            const c = counts(o);
+            return (
+              <li key={`${r?.kind}/${getString(o, 'metadata.namespace')}/${name}`}>
+                <Link
+                  to={resourcePath({
+                    cluster,
+                    namespace: getString(o, 'metadata.namespace'),
+                    group: r?.group ?? '',
+                    kind: r?.kind ?? '',
+                    name,
+                  })}
+                >
+                  {name}
+                </Link>{' '}
+                <span className="kl-sub">{`${r?.kind ?? ''}: ${c.criticalCount ?? 0} critical, ${c.highCount ?? 0} high`}</span>
+              </li>
+            );
+          })}
         </ul>
-      </section>
-      <ul aria-label="Worst reports">
-        {worst.map((o) => {
-          const r = ref(o);
-          const name = getString(o, 'metadata.name');
-          const c = counts(o);
-          return (
-            <li key={`${r?.kind}/${getString(o, 'metadata.namespace')}/${name}`}>
-              <Link
-                to={resourcePath({
-                  cluster,
-                  namespace: getString(o, 'metadata.namespace'),
-                  group: r?.group ?? '',
-                  kind: r?.kind ?? '',
-                  name,
-                })}
-              >
-                {name}
-              </Link>{' '}
-              {`${r?.kind ?? ''}: ${c.criticalCount ?? 0} critical, ${c.highCount ?? 0} high`}
-            </li>
-          );
-        })}
-      </ul>
+      </Section>
     </>
   );
 }

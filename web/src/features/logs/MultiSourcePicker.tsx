@@ -1,3 +1,5 @@
+import { TextInput } from '@mantine/core';
+import { Select } from '../../components/Select';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 
@@ -57,45 +59,45 @@ export function MultiSourcePicker({ pod, containers, value, onChange }: MultiSou
 
   return (
     <span className="source-picker">
-      <label>
-        Source
-        <select value={mode} onChange={(e) => choose(e.target.value)}>
-          {containers.map((c) => (
-            <option key={c} value={`container:${c}`}>
-              {c}
-            </option>
-          ))}
-          <option value="all">All containers</option>
-          <option value="selector">Pods matching a label selector</option>
-          <option value="workload">Pods of a workload</option>
-        </select>
-      </label>
+      <Select
+        label="Source"
+        hideLabel
+        size="xs"
+        value={mode}
+        onChange={choose}
+        options={[
+          ...containers.map((c) => ({ value: `container:${c}`, label: c || 'Default container' })),
+          { value: 'all', label: 'All containers' },
+          { value: 'selector', label: 'Pods matching a label selector' },
+          { value: 'workload', label: 'Pods of a workload' },
+        ]}
+      />
       {mode === 'selector' && (
-        <label>
-          Label selector
-          <input
-            value={selector}
-            onChange={(e) => setSelector(e.target.value)}
-            placeholder="app=web,tier=frontend"
-          />
-        </label>
+        <TextInput
+          size="xs"
+          aria-label="Label selector"
+          value={selector}
+          onChange={(e) => setSelector(e.target.value)}
+          placeholder="app=web,tier=frontend"
+        />
       )}
       {mode === 'workload' && (
         <>
-          <label>
-            Workload kind
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              {WORKLOAD_KINDS.map(([k]) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Workload name
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
+          <Select
+            label="Workload kind"
+            hideLabel
+            size="xs"
+            value={kind}
+            onChange={setKind}
+            options={WORKLOAD_KINDS.map(([k]) => k)}
+          />
+          <TextInput
+            size="xs"
+            aria-label="Workload name"
+            placeholder="Workload name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </>
       )}
       {(mode === 'selector' || mode === 'workload') && (

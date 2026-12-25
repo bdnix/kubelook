@@ -1,3 +1,6 @@
+import { Banner } from '../../components/Banner';
+import { formatAge } from '../../lib/age';
+import { DataTable, Facts, Section } from '../../components/Page';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { SafeLink } from '../../components/SafeLink';
@@ -37,7 +40,7 @@ function Annotation({ name, value }: { name: string; value: string }) {
       <strong>{name}</strong>:{' '}
       {isUrl && !long ? <SafeLink href={value}>{value}</SafeLink> : <span>{text}</span>}
       {long && (
-        <button type="button" onClick={() => setOpen(!open)}>
+        <button type="button" className="kl-link" onClick={() => setOpen(!open)}>
           {open ? 'show less' : 'show more'}
         </button>
       )}
@@ -49,9 +52,8 @@ function Pairs({ title, pairs }: { title: string; pairs: Record<string, string> 
   const entries = Object.entries(pairs).sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) return null;
   return (
-    <section aria-label={title}>
-      <h3>{title}</h3>
-      <ul>
+    <Section title={title} level={3}>
+      <ul className={title === 'Annotations' ? 'kl-rows' : 'kl-chips'}>
         {entries.map(([k, v]) =>
           title === 'Annotations' ? (
             <Annotation key={k} name={k} value={v} />
@@ -60,7 +62,7 @@ function Pairs({ title, pairs }: { title: string; pairs: Record<string, string> 
           ),
         )}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -91,29 +93,59 @@ interface Props {
   pods: K8sObject[];
 }
 
+/** Why a container of the pod does not start, in the kubelet's words. */
+export function PodProblem({ pod }: { pod: K8sObject }) {
+  const waiting = getArray(pod, 'status.containerStatuses').find(
+    (s) =>
+      getString(s, 'state.waiting.reason') !== '' &&
+      !['ContainerCreating', 'PodInitializing'].includes(getString(s, 'state.waiting.reason')),
+  );
+  if (waiting === undefined) return null;
+  const reason = getString(waiting, 'state.waiting.reason');
+  return (
+    <Banner kind="error" title={`Container ${getString(waiting, 'name')} does not start`}>
+      {getString(waiting, 'state.waiting.message') || reason}
+    </Banner>
+  );
+}
+
+function PodSection({ cluster, pod, now }: { cluster: string; pod: K8sObject; now: number }) {
+  const node = getString(pod, 'spec.nodeName');
+  return (
+    <Section title="Pod" level={3}>
+      <Facts
+        items={[
+          [
+            'Node',
+            node && <Link to={resourcePath({ cluster, group: '', kind: 'Node', name: node })}>{node}</Link>,
+          ],
+          ['Pod IP', getString(pod, 'status.podIP')],
+          ['QoS class', getString(pod, 'status.qosClass')],
+          ['Created', `${formatAge(getString(pod, 'metadata.creationTimestamp'), now)} ago`],
+          ['Service account', getString(pod, 'spec.serviceAccountName')],
+          ['Restart policy', getString(pod, 'spec.restartPolicy')],
+        ]}
+      />
+    </Section>
+  );
+}
+
 function WorkloadSection({ object }: { object: K8sObject }) {
   const strategy = getString(object, 'spec.strategy.type') || getString(object, 'spec.updateStrategy.type');
   const desired = get(object, 'spec.replicas');
   return (
-    <section aria-label="Workload">
-      <h3>Workload</h3>
-      <dl>
-        {strategy && (
-          <>
-            <dt>Strategy</dt>
-            <dd>{strategy}</dd>
-          </>
-        )}
-        {typeof desired === 'number' && (
-          <>
-            <dt>Replicas</dt>
-            <dd>{`${String(get(object, 'status.readyReplicas') ?? 0)} ready of ${desired}`}</dd>
-          </>
-        )}
-        <dt>Selector</dt>
-        <dd>{labelString(get(object, 'spec.selector.matchLabels'))}</dd>
-      </dl>
-    </section>
+    <Section title="Workload" level={3}>
+      <Facts
+        items={[
+          ['Strategy', strategy],
+          typeof desired === 'number' && [
+            'Replicas',
+            `${String(get(object, 'status.readyReplicas') ?? 0)} ready of ${desired}`,
+          ],
+          ['Selector', labelString(get(object, 'spec.selector.matchLabels'))],
+        ]}
+      />
+    </Section>
   );
 }
 
@@ -122,42 +154,51 @@ function NodeSection({ object }: { object: K8sObject }) {
     (t) =>
       `${getString(t, 'key')}${getString(t, 'value') ? `=${getString(t, 'value')}` : ''}:${getString(t, 'effect')}`,
   );
+  const capacity = quantities(object, 'status.capacity');
+  const allocatable = new Map(quantities(object, 'status.allocatable'));
   const pressure = getArray(object, 'status.conditions').filter(
     (c) => /Pressure$|NetworkUnavailable$/.test(getString(c, 'type')) && getString(c, 'status') === 'True',
   );
   return (
-    <section aria-label="Node">
-      <h3>Node</h3>
-      <dl>
-        <dt>Capacity</dt>
-        <dd>
-          {quantities(object, 'status.capacity')
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(', ')}
-        </dd>
-        <dt>Allocatable</dt>
-        <dd>
-          {quantities(object, 'status.allocatable')
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(', ')}
-        </dd>
-        <dt>Taints</dt>
-        <dd>{taints.join(', ') || 'none'}</dd>
-        <dt>Pressure</dt>
-        <dd>{pressure.map((c) => getString(c, 'type')).join(', ') || 'none'}</dd>
-      </dl>
-    </section>
+    <Section title="Node" level={3}>
+      <Facts
+        items={[
+          ['Taints', taints.join(', ') || 'none'],
+          ['Pressure', pressure.map((c) => getString(c, 'type')).join(', ') || 'none'],
+          ['Kubelet', getString(object, 'status.nodeInfo.kubeletVersion')],
+          ['Operating system', getString(object, 'status.nodeInfo.osImage')],
+          ['Architecture', getString(object, 'status.nodeInfo.architecture')],
+        ]}
+      />
+      <DataTable label="Resources">
+        <thead>
+          <tr>
+            <th>Resource</th>
+            <th data-end>Capacity</th>
+            <th data-end>Allocatable</th>
+          </tr>
+        </thead>
+        <tbody>
+          {capacity.map(([k, v]) => (
+            <tr key={k}>
+              <td>{k}</td>
+              <td data-end>{v}</td>
+              <td data-end>{allocatable.get(k) ?? ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </DataTable>
+    </Section>
   );
 }
 
 function PodLinks({ cluster, label, pods }: { cluster: string; label: string; pods: K8sObject[] }) {
   return (
-    <section aria-label={label}>
-      <h3>{label}</h3>
+    <Section title={label} level={3}>
       {pods.length === 0 ? (
         <p>None</p>
       ) : (
-        <ul>
+        <ul className="kl-rows">
           {pods.map((p) => (
             <li key={getString(p, 'metadata.uid') || getString(p, 'metadata.name')}>
               <Link
@@ -175,7 +216,7 @@ function PodLinks({ cluster, label, pods }: { cluster: string; label: string; po
           ))}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -194,14 +235,13 @@ function ServiceSection({
   );
   return (
     <>
-      <section aria-label="Ports">
-        <h3>Ports</h3>
-        <ul>
+      <Section title="Ports" level={3}>
+        <ul className="kl-rows">
           {ports.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
-      </section>
+      </Section>
       <PodLinks cluster={cluster} label="Matched pods" pods={podsForService(object, pods)} />
     </>
   );
@@ -217,9 +257,8 @@ function IngressSection({ cluster, object }: { cluster: string; object: K8sObjec
     })),
   );
   return (
-    <section aria-label="Rules">
-      <h3>Rules</h3>
-      <ul>
+    <Section title="Rules" level={3}>
+      <ul className="kl-rows">
         {rules.map((r, i) => (
           <li key={`${r.host}${r.path}${i}`}>
             {`${r.host || '*'}${r.path} → `}
@@ -236,7 +275,7 @@ function IngressSection({ cluster, object }: { cluster: string; object: K8sObjec
         ))}
       </ul>
       {servicesOfIngress(object).length === 0 && <p>No backends</p>}
-    </section>
+    </Section>
   );
 }
 
@@ -244,8 +283,7 @@ function ClaimSection({ cluster, object, pods }: { cluster: string; object: K8sO
   const volume = getString(object, 'spec.volumeName');
   return (
     <>
-      <section aria-label="Volume">
-        <h3>Volume</h3>
+      <Section title="Volume" level={3}>
         {volume ? (
           <Link to={resourcePath({ cluster, group: '', kind: 'PersistentVolume', name: volume })}>
             {volume}
@@ -253,7 +291,7 @@ function ClaimSection({ cluster, object, pods }: { cluster: string; object: K8sO
         ) : (
           <p>Not bound</p>
         )}
-      </section>
+      </Section>
       <PodLinks cluster={cluster} label="Mounted by" pods={podsMountingClaim(object, pods)} />
     </>
   );
@@ -264,20 +302,19 @@ export function OverviewTab({ cluster, group, kind, object, now, chain, pods }: 
   const namespace = getString(object, 'metadata.namespace');
   const isCore = group === '' || group === 'core';
   return (
-    <div>
+    <div className="kl-stack">
       <OwnerChain chain={chain} cluster={cluster} namespace={namespace} />
-      <Pairs title="Labels" pairs={stringMap(get(object, 'metadata.labels'))} />
-      <Pairs title="Annotations" pairs={stringMap(get(object, 'metadata.annotations'))} />
-      <Conditions conditions={getArray(object, 'status.conditions')} now={now} />
+      {isCore && kind === 'Pod' && <PodSection cluster={cluster} pod={object} now={now} />}
+      {isCore && kind === 'Pod' && <ContainerList pod={object} />}
+      {isCore && kind === 'Node' && <NodeSection object={object} />}
+      {WORKLOADS.includes(kind) && groupOf(getString(object, 'apiVersion')) === 'apps' && (
+        <WorkloadSection object={object} />
+      )}
       {findFluxKind(group, kind) && (
         <FluxOverview cluster={cluster} group={group} kind={kind} object={object} now={now} />
       )}
       {!isBuiltInGroup(group) && !isKnownKind(group, kind) && (
         <CustomResourceOverview cluster={cluster} group={group} kind={kind} object={object} />
-      )}
-      {isCore && kind === 'Pod' && <ContainerList pod={object} />}
-      {WORKLOADS.includes(kind) && groupOf(getString(object, 'apiVersion')) === 'apps' && (
-        <WorkloadSection object={object} />
       )}
       {isCore && kind === 'Secret' && (
         <>
@@ -305,7 +342,6 @@ export function OverviewTab({ cluster, group, kind, object, now, chain, pods }: 
           namespace={namespace}
         />
       )}
-      {isCore && kind === 'Node' && <NodeSection object={object} />}
       {isCore && kind === 'Node' && <NodeKarpenterSection cluster={cluster} node={object} />}
       {group === 'karpenter.sh' && kind === 'NodeClaim' && (
         <NodeClaimDetails cluster={cluster} object={object} />
@@ -314,6 +350,11 @@ export function OverviewTab({ cluster, group, kind, object, now, chain, pods }: 
       {kind === 'Ingress' && <IngressSection cluster={cluster} object={object} />}
       {isCore && kind === 'PersistentVolumeClaim' && (
         <ClaimSection cluster={cluster} object={object} pods={pods} />
+      )}
+      <Pairs title="Labels" pairs={stringMap(get(object, 'metadata.labels'))} />
+      <Pairs title="Annotations" pairs={stringMap(get(object, 'metadata.annotations'))} />
+      {!findFluxKind(group, kind) && (
+        <Conditions conditions={getArray(object, 'status.conditions')} now={now} />
       )}
     </div>
   );

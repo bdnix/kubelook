@@ -1,3 +1,6 @@
+import { TextInput } from '@mantine/core';
+import { IconFilter } from '@tabler/icons-react';
+import './filter.css';
 import { useId, useMemo, useState } from 'react';
 import { Button } from '../../components/Button';
 import { compileFilter } from '../../lib/filter/evaluate';
@@ -59,17 +62,16 @@ export function FilterBar({ kind, objects, value, onChange }: FilterBarProps) {
         ))}
       </datalist>
       {mode === 'query' ? (
-        <label>
-          Field filter
-          <input
-            type="text"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            list={listId}
-            placeholder="status.phase = Running AND spec.nodeName contains worker"
-            spellCheck={false}
-          />
-        </label>
+        <TextInput
+          className="filter-query"
+          aria-label="Field filter"
+          leftSection={<IconFilter size={14} />}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          list={listId}
+          placeholder="Field filter: status.phase = Running AND spec.nodeName contains worker"
+          spellCheck={false}
+        />
       ) : (
         <FilterRows rows={rows} listId={listId} onChange={editRows} />
       )}
@@ -82,11 +84,22 @@ export function FilterBar({ kind, objects, value, onChange }: FilterBarProps) {
         <Button onClick={() => setMode('query')}>Edit as query</Button>
       )}
       {!parsed.ok && (
-        <p role="alert">{`${parsed.error.message} (at character ${parsed.error.position + 1})`}</p>
+        <p
+          role="alert"
+          className="filter-message"
+          data-error
+        >{`${parsed.error.message} (at character ${parsed.error.position + 1})`}</p>
       )}
-      {secretError && <p role="alert">{secretError}</p>}
+      {secretError && (
+        <p role="alert" className="filter-message" data-error>
+          {secretError}
+        </p>
+      )}
       {invalid.length > 0 && (
-        <p role="status">{`Invalid regular expression: ${invalid.join('; ')} — the list is not filtered by it.`}</p>
+        <p
+          role="status"
+          className="filter-message"
+        >{`Invalid regular expression: ${invalid.join('; ')} — the list is not filtered by it.`}</p>
       )}
     </div>
   );

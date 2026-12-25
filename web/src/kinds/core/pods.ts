@@ -103,6 +103,7 @@ export const podsKind: KindDescriptor = {
   title: 'Pods',
   section: 'Workloads',
   status,
+  actions: ['evict', 'delete'],
   columns: [
     { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name') },
     { id: 'namespace', title: 'Namespace', value: (o) => getString(o, 'metadata.namespace') },

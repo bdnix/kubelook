@@ -1,6 +1,9 @@
+import { EmptyState } from '../../components/EmptyState';
+import { PageHeader } from '../../components/Page';
+import { clusterPath } from '../../lib/paths';
 import { Loading } from '../../components/Loading';
 import { useEffect, useMemo } from 'react';
-import { Route, Routes, useParams } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useMe, type Me } from '../../api/me';
 import { useSettings } from '../../api/settings';
 import { useStatus, type ServerStatus } from '../../api/status';
@@ -9,14 +12,17 @@ import { Banner } from '../../components/Banner';
 import { SignInPage } from '../auth/SignInPage';
 import { ClusterPage } from '../clusters/ClusterPage';
 import { ClusterRail } from '../clusters/ClusterRail';
-import { useClusters } from '../clusters/useClusters';
+import { ClusterList } from '../clusters/ClusterList';
+import { useClusters, type Source } from '../clusters/useClusters';
 import { SmallScreenBanner } from '../../components/SmallScreenBanner';
-import { CommandPalette } from '../palette/CommandPalette';
 import { DockPage } from '../dock/DockPage';
 import { HotkeyHost } from './HotkeyHost';
 import { Dock } from '../dock/Dock';
 import { SettingsPage } from '../settings/SettingsPage';
 import { JobsPanel } from '../jobs/JobsPanel';
+import { summary, useJobs } from '../jobs/useJobs';
+import { useDock } from '../../state/dock';
+import { currentPage } from './currentPage';
 import { DrawerRoute } from '../details/DrawerRoute';
 import { AddCredentials } from '../credentials/AddCredentials';
 import { VaultStoreContext } from '../credentials/context';
@@ -24,38 +30,59 @@ import { useRestore, type RestoreState } from '../credentials/useRestore';
 import { openVaultStore } from '../credentials/vaultStore';
 import { Banners } from './Banners';
 import { Layout } from './Layout';
-import { SignOutButton } from './SignOutButton';
+import { TopBar } from './TopBar';
 import { ResourceSidebar } from './Sidebar';
 
 function Home({
   me,
   restore,
   hasClusters,
+  sources,
+  vaultDown,
 }: {
   me: Me;
   restore: RestoreState;
   hasClusters: boolean | undefined;
+  sources: Source[];
+  vaultDown: boolean;
 }) {
+  // React Router gives the first address of a visit the key "default"; a click inside the app has its own.
+  const arrived = useLocation().key === 'default';
   if (restore.state === 'restoring' || hasClusters === undefined) return <Loading />;
+  // Signing in with one cluster lands on it (D4); the logo and the breadcrumb still lead here.
+  const all = sources.flatMap((s) => s.clusters.map((c) => ({ ...c, vault: s.type === 'vault' })));
+  const only = all.length === 1 ? all[0] : undefined;
+  if (only && arrived && !(only.vault && vaultDown && only.state === 'closed'))
+    return <Navigate to={clusterPath(only.id)} replace />;
   if (!hasClusters) {
     return (
       <>
-        <h1>Add your credentials</h1>
-        <p>Add a Vault token or a kubeconfig to see your clusters.</p>
+        <PageHeader
+          title="Add your credentials"
+          note="Add a Vault token or a kubeconfig to see your clusters. It is used for this session; this browser can keep a copy that only the server can open."
+        />
         <AddCredentials features={me.features} />
       </>
     );
   }
-  return <h1>Choose a cluster</h1>;
+  return (
+    <>
+      <PageHeader title="Choose a cluster" />
+      <ClusterList
+        sources={sources}
+        favourites={me.settings.favouriteClusters ?? []}
+        vaultUnreachable={vaultDown}
+      />
+    </>
+  );
 }
 
-function SidebarRoute() {
-  const { cluster = '' } = useParams();
-  return <ResourceSidebar cluster={cluster} />;
+function clusterName(sources: Source[] | undefined, id: string | undefined): string | undefined {
+  return sources?.flatMap((s) => s.clusters).find((c) => c.id === id)?.name ?? id;
 }
 
 function NotFound() {
-  return <p>Page not found</p>;
+  return <EmptyState title="Page not found" actions={[{ label: 'All clusters', to: '/' }]} />;
 }
 
 /** The signed-in app: restores saved credentials, then shows the cluster rail, banners and pages. */
@@ -82,8 +109,18 @@ function SignedIn({ me }: { me: Me }) {
   const status = useStatus();
   const vault = status.data?.vault as ServerStatus['vault'] | null | undefined;
   const vaultDown = vault?.configured === true && !vault.reachable;
+  const page = currentPage(useLocation().pathname);
+  useEffect(() => {
+    document.title = [page.object, page.title, clusterName(sources, page.cluster), 'Kubelook']
+      .filter((p) => p !== undefined)
+      .join(' · ');
+  }, [page.object, page.title, page.cluster, sources]);
+  const hasTabs = useDock().tabs.length > 0;
+  const jobs = useJobs().data ?? [];
+  const hasJobs = jobs.length > 0;
   return (
     <Layout
+      header={<TopBar user={me.user} />}
       clusterRail={
         <ClusterRail
           sources={sources ?? []}
@@ -92,37 +129,51 @@ function SignedIn({ me }: { me: Me }) {
           vaultUnreachable={vaultDown}
         />
       }
-      resourceNav={
-        <Routes>
-          <Route path="/c/:cluster/*" element={<SidebarRoute />} />
-        </Routes>
-      }
-      drawer={
-        <Routes>
-          <Route path="/c/:cluster/ns/:namespace/:group/:kind/:name" element={<DrawerRoute />} />
-          <Route path="/c/:cluster/:group/:kind/:name" element={<DrawerRoute />} />
-        </Routes>
-      }
-      dock={
+      resourceNav={page.cluster !== undefined && <ResourceSidebar cluster={page.cluster} />}
+      banners={
         <>
-          <JobsPanel />
-          <Dock liveBufferLines={me.limits.logsLiveBufferLines} />
+          <SmallScreenBanner />
+          <Banners
+            maintenanceBanner={me.maintenanceBanner}
+            sources={sources}
+            vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
+            vaultUnreachable={vaultDown}
+            notices={restore.notices}
+          />
         </>
       }
+      drawer={
+        page.object !== undefined && (
+          <Routes>
+            <Route path="/c/:cluster/ns/:namespace/:group/:kind/:name" element={<DrawerRoute />} />
+            <Route path="/c/:cluster/:group/:kind/:name" element={<DrawerRoute />} />
+          </Routes>
+        )
+      }
+      dock={
+        (hasTabs || hasJobs) && (
+          <Dock
+            liveBufferLines={me.limits.logsLiveBufferLines}
+            jobs={hasJobs ? <JobsPanel /> : undefined}
+            jobsSummary={summary(jobs)}
+          />
+        )
+      }
     >
-      <SmallScreenBanner />
-      <SignOutButton />
-      <CommandPalette />
       <HotkeyHost />
-      <Banners
-        maintenanceBanner={me.maintenanceBanner}
-        sources={sources}
-        vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
-        vaultUnreachable={vaultDown}
-        notices={restore.notices}
-      />
       <Routes>
-        <Route path="/" element={<Home me={me} restore={restore} hasClusters={hasClusters} />} />
+        <Route
+          path="/"
+          element={
+            <Home
+              me={me}
+              restore={restore}
+              hasClusters={hasClusters}
+              sources={sources ?? []}
+              vaultDown={vaultDown}
+            />
+          }
+        />
         <Route path="/settings" element={<SettingsPage me={me} />} />
         <Route path="/c/:cluster/*" element={<ClusterPage />} />
         <Route path="*" element={<NotFound />} />

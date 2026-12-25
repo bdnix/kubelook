@@ -1,8 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import type { Discovery, DiscoveryResource } from '../../api/discovery';
+import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
 import { jsonResponse, renderApp } from '../../test/render';
 import { ResourceSidebar, Sidebar } from './Sidebar';
 
@@ -33,6 +35,8 @@ const discovery: Discovery = {
 const all = () => true;
 
 describe('Sidebar', () => {
+  beforeEach(() => layoutStore.setState(LAYOUT_DEFAULTS));
+
   it('shows the sections that have items, in the order of the spec, with the kinds the cluster serves', () => {
     renderApp(<Sidebar cluster="v:prod" discovery={discovery} canList={all} />);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
@@ -89,6 +93,27 @@ describe('Sidebar', () => {
     renderApp(<Sidebar cluster="c" discovery={discovery} canList={all} />, { route: '/c/c/apps/Deployment' });
     expect(screen.getByRole('link', { name: 'Deployments' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Pods' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the kind marked while one of its objects is open in the drawer', () => {
+    renderApp(<Sidebar cluster="k:prod/ctx" discovery={discovery} canList={all} />, {
+      route: '/c/k%3Aprod%2Fctx/ns/shop/core/Pod/web-1',
+    });
+    expect(screen.getByRole('link', { name: 'Pods' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('collapses a section and remembers it', async () => {
+    const first = renderApp(<Sidebar cluster="c" discovery={discovery} canList={all} />);
+    const toggle = screen.getByRole('button', { name: 'Workloads' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Pods' })).toBeNull();
+    first.unmount();
+    renderApp(<Sidebar cluster="c" discovery={discovery} canList={all} />);
+    expect(screen.queryByRole('link', { name: 'Pods' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Services' })).toBeInTheDocument();
   });
 
   it('lists the custom kinds the cluster serves under Custom Resources, by API group, and hides the ones the user cannot list', () => {

@@ -38,7 +38,7 @@ describe('ModulePage', () => {
   it('shows the module and links to the lists of its kinds', async () => {
     mount('keda');
     expect(await screen.findByRole('heading', { name: 'KEDA' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'ScaledObject' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'All ScaledObjects' })).toHaveAttribute(
       'href',
       '/c/c/keda.sh/ScaledObject',
     );

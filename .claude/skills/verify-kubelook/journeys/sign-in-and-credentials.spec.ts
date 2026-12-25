@@ -34,7 +34,8 @@ test("a reload keeps the session; after sign-out and sign-in the saved token cop
   await signInWithToken(page, "alice");
   await page.reload();
   await expect(clusterRail(page).getByRole("link", { name: "demo" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: /^Account: / }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
   await expect(clusterRail(page)).toHaveCount(0);
   await proof(page, info, "1-signed-out");

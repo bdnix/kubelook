@@ -54,7 +54,7 @@ export function VaultTokenForm({
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label={formLabel}>
+    <form className="kl-form" onSubmit={(e) => void submit(e)} aria-label={formLabel}>
       <Field
         label={label}
         type="password"
@@ -64,7 +64,7 @@ export function VaultTokenForm({
         hint="Kubelook keeps the token for this session only. An encrypted copy can be saved in this browser."
       />
       <ErrorText message={error} />
-      <Button type="submit" disabled={busy || token === ''}>
+      <Button kind="primary" type="submit" disabled={busy || token === ''}>
         {submitLabel}
       </Button>
     </form>

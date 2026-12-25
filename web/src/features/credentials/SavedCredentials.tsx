@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { useApi } from '../../api/context';
@@ -37,24 +38,25 @@ export function SavedCredentials() {
   }
 
   return (
-    <section aria-label="Saved credentials">
-      <h2>Saved credentials</h2>
-      <p>
+    <Section card title="Saved credentials">
+      <p className="kl-dim">
         Removing deletes only the copy saved in this browser and the credential in your current session. Other
         browsers keep their own copies.
       </p>
       {items?.length === 0 && <p>No credentials are saved in this browser.</p>}
-      <ul>
+      <ul className="kl-rows">
         {items?.map((item) => (
-          <li key={item.id}>
-            <span>{KIND_NAMES[item.kind]}</span> <span>{item.label}</span>{' '}
-            <small>Saved {item.savedAt.slice(0, 10)}</small>{' '}
+          <li key={item.id} className="kl-row">
+            <span className="kl-grow">
+              <span className="kl-dim">{KIND_NAMES[item.kind]}</span> <span>{item.label}</span>{' '}
+              <small>Saved {item.savedAt.slice(0, 10)}</small>
+            </span>
             <Button aria-label={`Remove ${item.label}`} onClick={() => void remove(item)}>
               Remove
             </Button>
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }

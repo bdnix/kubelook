@@ -1,3 +1,5 @@
+import { IconAlertTriangle } from '@tabler/icons-react';
+import { DataTable, Section } from '../../components/Page';
 import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../../api/context';
 
@@ -57,16 +59,15 @@ export function CertificateDetails({
   const certs = q.data?.certificates ?? [];
   if (certs.length === 0) return null;
   return (
-    <section aria-label="Certificates">
-      <h3>Certificates</h3>
-      <table aria-label="Certificate list">
+    <Section title="Certificates" level={3}>
+      <DataTable label="Certificate list">
         <thead>
           <tr>
             <th>Key</th>
             <th>Subject</th>
             <th>Issuer</th>
-            <th>Names</th>
             <th>Expires</th>
+            <th>Names</th>
           </tr>
         </thead>
         <tbody>
@@ -84,21 +85,24 @@ export function CertificateDetails({
                 <>
                   <td>{c.subject}</td>
                   <td>{c.issuer}</td>
-                  <td>{c.dnsNames.join(', ')}</td>
                   <td>
                     {c.expiresInSeconds < WARN_SECONDS && (
-                      <span role="img" aria-label="expires soon">
-                        !{' '}
-                      </span>
+                      <IconAlertTriangle
+                        size={14}
+                        role="img"
+                        aria-label="expires soon"
+                        style={{ verticalAlign: '-2px', marginInlineEnd: 4 }}
+                      />
                     )}
                     {expiry(c)}
                   </td>
+                  <td>{c.dnsNames.join(', ')}</td>
                 </>
               )}
             </tr>
           ))}
         </tbody>
-      </table>
-    </section>
+      </DataTable>
+    </Section>
   );
 }

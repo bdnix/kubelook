@@ -19,7 +19,7 @@ without pasting them again.
 - On `Add your credentials`, paste a token into `Vault token` and choose `Add Vault token`.
 - On the same page, in the form `Add a kubeconfig`, fill `Label` and `Kubeconfig` (or pick a `Kubeconfig file`) and choose
   `Add kubeconfig`.
-- Choose `Sign out` at the top of any page.
+- Open the user menu (the round button at the top right of any page) and choose `Sign out`.
 
 ## Driving it with Playwright
 
@@ -37,7 +37,7 @@ Preconditions:
 - **Kubeconfig.** In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
   (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has a group `verify-kc` with the link
   `kind-kubelook-demo`. Opening it shows no `alert`.
-- **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out`: `Sign in with GitHub` shows and the rail is
+- **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out` in the user menu: `Sign in with GitHub` shows and the rail is
   gone. Sign in again without pasting: `demo` is back.
 - **Proof.** `proof()` on the empty credentials page, the opened cluster, bob's rail, the signed-out page and the restored
   rail. Run: `scripts/drive.sh journeys/sign-in-and-credentials.spec.ts`.

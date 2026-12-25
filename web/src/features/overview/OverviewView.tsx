@@ -1,3 +1,4 @@
+import { Cards, PageHeader } from '../../components/Page';
 import type { K8sObject } from '../../state/live';
 import { FailingPods } from './FailingPods';
 import { FailureCounts, type FailureCountsProps } from './FailureCounts';
@@ -32,21 +33,23 @@ export function OverviewView({
     flux !== undefined || helm !== undefined || vaultSecrets !== undefined || karpenter !== undefined;
   return (
     <>
-      <h1>Overview</h1>
-      {nodes && <NodeHealth cluster={cluster} counts={nodeHealth(nodes)} />}
-      {pods && <FailingPods cluster={cluster} pods={failingPods(pods)} />}
-      {pods && <PendingPods cluster={cluster} pods={pendingPods(pods, events ?? [])} />}
-      {pods && <NotReadyPods cluster={cluster} pods={notReadyPods(pods)} />}
-      {events && <WarningTimeline buckets={warningTimeline(events, now)} />}
-      {hasFailures && (
-        <FailureCounts
-          cluster={cluster}
-          flux={flux}
-          helm={helm}
-          vaultSecrets={vaultSecrets}
-          karpenter={karpenter}
-        />
-      )}
+      <PageHeader title="Overview" />
+      <Cards>
+        {nodes && <NodeHealth cluster={cluster} counts={nodeHealth(nodes)} />}
+        {pods && <FailingPods cluster={cluster} pods={failingPods(pods)} />}
+        {pods && <PendingPods cluster={cluster} pods={pendingPods(pods, events ?? [])} />}
+        {pods && <NotReadyPods cluster={cluster} pods={notReadyPods(pods)} />}
+        {events && <WarningTimeline buckets={warningTimeline(events, now)} />}
+        {hasFailures && (
+          <FailureCounts
+            cluster={cluster}
+            flux={flux}
+            helm={helm}
+            vaultSecrets={vaultSecrets}
+            karpenter={karpenter}
+          />
+        )}
+      </Cards>
     </>
   );
 }

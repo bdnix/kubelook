@@ -1,3 +1,5 @@
+import { EmptyState } from '../../components/EmptyState';
+import { Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { groupOf, type ChainLink } from '../../lib/owners';
 import { resourcePath } from '../../lib/paths';
@@ -18,16 +20,15 @@ interface Props {
 function List({ title, items }: { title: string; items: { key: string; label: string; to: string }[] }) {
   if (items.length === 0) return null;
   return (
-    <section aria-label={title}>
-      <h3>{title}</h3>
-      <ul>
+    <Section title={title} level={3}>
+      <ul className="kl-rows">
         {items.map((i) => (
           <li key={i.key}>
             <Link to={i.to}>{i.label}</Link>
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -65,7 +66,7 @@ export function RelatedTab({ cluster, kind, object, chain, children, pods }: Pro
   const matched = kind === 'Service' ? podsForService(object, pods) : [];
   const empty = owners.length + children.length + services.length + matched.length === 0;
   return (
-    <div>
+    <div className="kl-stack">
       <List title="Owners" items={owners} />
       <List title="Children" items={children.map((c) => link(cluster, c))} />
       <List title="Pods" items={matched.map((p) => link(cluster, { ...p, kind: 'Pod', apiVersion: 'v1' }))} />
@@ -77,7 +78,11 @@ export function RelatedTab({ cluster, kind, object, chain, children, pods }: Pro
           to: resourcePath({ cluster, namespace: ns, group: '', kind: 'Service', name: s }),
         }))}
       />
-      {empty && <p>Nothing related.</p>}
+      {empty && (
+        <EmptyState title="Nothing related.">
+          It has no owner, no children and nothing that selects it.
+        </EmptyState>
+      )}
     </div>
   );
 }

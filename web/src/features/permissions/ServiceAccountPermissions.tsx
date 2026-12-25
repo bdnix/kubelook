@@ -1,3 +1,6 @@
+import { StatusBadge } from '../../components/StatusBadge';
+import type { Severity } from '../../kinds/types';
+import { DataTable, Section } from '../../components/Page';
 import { Loading } from '../../components/Loading';
 import { Link } from 'react-router';
 import { Banner } from '../../components/Banner';
@@ -10,6 +13,13 @@ import { useLive } from '../../state/useLive';
 import { useRbacData } from '../rbac/useRbacData';
 
 const ORDER: Risk[] = ['critical', 'high', 'medium', 'low'];
+
+const SEVERITY: Record<Risk, Severity> = {
+  critical: 'error',
+  high: 'error',
+  medium: 'warning',
+  low: 'ok',
+};
 
 export interface PermissionsViewProps {
   cluster: string;
@@ -40,8 +50,7 @@ export function ServiceAccountPermissionsView({
         a.name.localeCompare(b.name),
     );
   return (
-    <section aria-label="ServiceAccount permissions">
-      <h2>ServiceAccount permissions</h2>
+    <Section title="ServiceAccount permissions">
       <p>Based on RBAC rules only.</p>
       {forbidden.length > 0 && (
         <Banner kind="info">{`You may not list ${forbidden.join(', ')}, so the answer is incomplete.`}</Banner>
@@ -49,7 +58,7 @@ export function ServiceAccountPermissionsView({
       {truncated.length > 0 && (
         <Banner kind="info">{`${truncated.join(', ')} was cut off at the limit, so the answer is incomplete.`}</Banner>
       )}
-      <table aria-label="ServiceAccounts">
+      <DataTable label="ServiceAccounts">
         <thead>
           <tr>
             <th>Risk</th>
@@ -61,7 +70,9 @@ export function ServiceAccountPermissionsView({
         <tbody>
           {rows.map((r) => (
             <tr key={`${r.namespace}/${r.name}`}>
-              <td>{r.level}</td>
+              <td>
+                <StatusBadge status={{ text: r.level, severity: SEVERITY[r.level] }} />
+              </td>
               <td>
                 <Link
                   to={resourcePath({
@@ -80,8 +91,8 @@ export function ServiceAccountPermissionsView({
             </tr>
           ))}
         </tbody>
-      </table>
-    </section>
+      </DataTable>
+    </Section>
   );
 }
 

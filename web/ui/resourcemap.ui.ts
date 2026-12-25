@@ -63,7 +63,7 @@ test('the map draws the nodes and edges of the graph, the legend, and names what
   await expect(page.getByRole('button', { name: 'Pod web-2, running' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deployment web' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Service web' })).toBeVisible();
-  await expect(page.locator('svg line')).toHaveCount(3);
+  await expect(page.locator('.graph-edge')).toHaveCount(3);
   await expect(page.getByRole('region', { name: 'Legend' })).toContainText('Failed pods are marked');
   await expect(page.getByText(/You may not list Secret/)).toBeVisible();
   await expect(page.getByText(/huge could not be shown/)).toBeVisible();

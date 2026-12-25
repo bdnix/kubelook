@@ -1,0 +1,332 @@
+.kl-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+.kl-page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.kl-page-title h1 {
+  margin: 0;
+  font-size: var(--mantine-h2-font-size);
+  line-height: var(--mantine-h2-line-height);
+  font-weight: 600;
+}
+.kl-count {
+  color: var(--mantine-color-dimmed);
+}
+.kl-note {
+  flex-basis: 100%;
+  margin: -8px 0 0;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.kl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.kl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+.kl-section-head :is(h2, h3, h4) {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.4;
+  font-weight: 600;
+}
+.kl-section-head :is(h3, h4) {
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-section[data-card] {
+  padding: 16px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default);
+}
+.kl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  align-items: stretch;
+  gap: 16px;
+}
+.kl-cards > [data-wide] {
+  grid-column: 1 / -1;
+}
+.kl-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.kl-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px 16px;
+  margin: 0;
+}
+.kl-facts dt {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+.kl-facts dd {
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.kl-data {
+  overflow-x: auto;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+.kl-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-data :is(th, td) {
+  padding: 7px 12px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.kl-data th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kl-data tbody tr {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.kl-data tbody tr:hover {
+  background: var(--mantine-color-default-hover);
+}
+.kl-data [data-end] {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.kl-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kl-stats li {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  display: flex;
+  flex-direction: column-reverse;
+}
+.kl-stats strong {
+  color: var(--mantine-color-text);
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kl-stat-label {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+
+/* Rows: a list of things, one per line. */
+.kl-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-rows > li {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.kl-rows > li + li {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.kl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kl-row > .kl-grow {
+  flex: 1;
+  min-width: 0;
+}
+.kl-dim {
+  color: var(--mantine-color-dimmed);
+}
+
+/* Chips: labels, roles, short values. */
+.kl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kl-chips > li {
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.kl-rows:empty {
+  display: none;
+}
+/* In a card a long list scrolls, so one card does not push the others off the screen. */
+.kl-section[data-card] .kl-rows {
+  max-height: 328px;
+  overflow-y: auto;
+}
+/* A second line of a row: the reason or message under a name. */
+.kl-sub {
+  display: block;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+/* A button that reads as a link, for names that open something on the same page. */
+.kl-link {
+  all: unset;
+  color: var(--mantine-color-anchor);
+  cursor: pointer;
+}
+.kl-link:hover {
+  text-decoration: underline;
+}
+.kl-link:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+/* A short form in one line. */
+.kl-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.kl-usage:empty {
+  display: none;
+}
+.cert-warning td:nth-child(4) {
+  color: var(--kl-status-warning);
+}
+.cert-error td {
+  color: var(--kl-status-error);
+}
+/* A job: its title and status in a line, its progress and messages under it. */
+.job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.job > :is(p, ul, .kl-toolbar) {
+  flex-basis: 100%;
+}
+.jobs {
+  padding: 8px 16px;
+}
+.kl-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.kl-form > button {
+  align-self: flex-start;
+}
+.kl-narrow {
+  max-width: 860px;
+}
+.watch-idle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--mantine-font-size-sm);
+}
+.watch-idle input {
+  width: 240px;
+  accent-color: var(--mantine-primary-color-filled);
+}
+.signin {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: var(--mantine-color-default-hover);
+}
+.signin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 360px;
+  padding: 32px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-color-body);
+  text-align: center;
+}
+.signin-card h1 {
+  margin: 0;
+  font-size: 26px;
+}
+.signin-card ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kl-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border: 2px solid;
+  border-radius: 3px;
+}
+.kl-usage svg {
+  color: var(--mantine-primary-color-filled);
+}
+.kl-break {
+  overflow-wrap: anywhere;
+}
+.kl-usage {
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-usage > .kl-row > span:first-child {
+  width: 60px;
+}
+.kl-label {
+  margin: 0 0 -8px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}

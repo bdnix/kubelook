@@ -1,3 +1,6 @@
+import { EmptyState } from '../../components/EmptyState';
+import { StatusBadge } from '../../components/StatusBadge';
+import { DataTable } from '../../components/Page';
 import { formatAge } from '../../lib/age';
 import { getNumber, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
@@ -14,9 +17,10 @@ function when(e: K8sObject): string {
 
 /** The events of the object, newest first (the caller filters and sorts). */
 export function EventsTab({ events, now }: { events: K8sObject[]; now: number }) {
-  if (events.length === 0) return <p>No events.</p>;
+  if (events.length === 0)
+    return <EmptyState title="No events.">The cluster keeps events for a short time only.</EmptyState>;
   return (
-    <table aria-label="Events">
+    <DataTable label="Events">
       <thead>
         <tr>
           <th>Type</th>
@@ -29,7 +33,14 @@ export function EventsTab({ events, now }: { events: K8sObject[]; now: number })
       <tbody>
         {events.map((e) => (
           <tr key={getString(e, 'metadata.uid') || getString(e, 'metadata.name')}>
-            <td>{getString(e, 'type')}</td>
+            <td>
+              <StatusBadge
+                status={{
+                  text: getString(e, 'type'),
+                  severity: getString(e, 'type') === 'Warning' ? 'warning' : 'ok',
+                }}
+              />
+            </td>
             <td>{getString(e, 'reason')}</td>
             <td>{getString(e, 'note') || getString(e, 'message')}</td>
             <td>
@@ -39,6 +50,6 @@ export function EventsTab({ events, now }: { events: K8sObject[]; now: number })
           </tr>
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }

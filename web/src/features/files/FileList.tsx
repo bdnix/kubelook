@@ -1,13 +1,24 @@
+import { TextInput } from '@mantine/core';
+import {
+  IconDownload,
+  IconFile,
+  IconFileUnknown,
+  IconFolder,
+  IconLink,
+  IconSearch,
+  IconTrash,
+} from '@tabler/icons-react';
+import { DataTable } from '../../components/Page';
 import { useState } from 'react';
-import { Button } from '../../components/Button';
+import { IconButton } from '../../components/Button';
 import { humanSize } from '../../lib/bytes';
 import type { FileEntry } from './useFiles';
 
-const TYPES: Record<FileEntry['type'], { icon: string; label: string }> = {
-  file: { icon: '📄', label: 'File' },
-  dir: { icon: '📁', label: 'Directory' },
-  link: { icon: '🔗', label: 'Link' },
-  other: { icon: '⚙', label: 'Special file' },
+const TYPES: Record<FileEntry['type'], { Icon: typeof IconFile; label: string }> = {
+  file: { Icon: IconFile, label: 'File' },
+  dir: { Icon: IconFolder, label: 'Directory' },
+  link: { Icon: IconLink, label: 'Link' },
+  other: { Icon: IconFileUnknown, label: 'Special file' },
 };
 
 export interface FileListProps {
@@ -23,15 +34,17 @@ export function FileList({ entries, onOpen, onDownload, onDelete }: FileListProp
   const needle = filter.trim().toLowerCase();
   const shown = needle === '' ? entries : entries.filter((e) => e.name.toLowerCase().includes(needle));
   return (
-    <div>
-      <input
+    <div className="kl-section">
+      <TextInput
         type="search"
+        w={240}
         aria-label="Filter files"
         placeholder="Filter files"
+        leftSection={<IconSearch size={14} />}
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
-      <table aria-label="Files">
+      <DataTable label="Files">
         <thead>
           <tr>
             <th>Name</th>
@@ -47,10 +60,14 @@ export function FileList({ entries, onOpen, onDownload, onDelete }: FileListProp
             return (
               <tr key={e.name}>
                 <td>
-                  <span role="img" aria-label={kind.label}>
-                    {kind.icon}
-                  </span>{' '}
-                  <button type="button" onClick={() => onOpen(e)}>
+                  <kind.Icon
+                    size={16}
+                    stroke={1.75}
+                    role="img"
+                    aria-label={kind.label}
+                    style={{ verticalAlign: '-3px', marginInlineEnd: 6 }}
+                  />
+                  <button type="button" className="kl-link" onClick={() => onOpen(e)}>
                     {e.name}
                   </button>
                   {e.target !== undefined && <span>{` → ${e.target}`}</span>}
@@ -59,20 +76,29 @@ export function FileList({ entries, onOpen, onDownload, onDelete }: FileListProp
                 <td>{e.type === 'dir' ? '' : humanSize(e.size)}</td>
                 <td>{e.modified}</td>
                 <td>
-                  <Button onClick={() => onDownload(e)} aria-label={`Download ${e.name}`}>
-                    Download
-                  </Button>{' '}
-                  <Button onClick={() => onDelete(e)} aria-label={`Delete ${e.name}`}>
-                    Delete
-                  </Button>
+                  <span className="kl-row">
+                    <IconButton
+                      label={`Download ${e.name}`}
+                      icon={<IconDownload size={16} />}
+                      onClick={() => onDownload(e)}
+                    />
+                    <IconButton
+                      kind="danger"
+                      label={`Delete ${e.name}`}
+                      icon={<IconTrash size={16} />}
+                      onClick={() => onDelete(e)}
+                    />
+                  </span>
                 </td>
               </tr>
             );
           })}
         </tbody>
-      </table>
+      </DataTable>
       {shown.length === 0 && (
-        <p>{entries.length === 0 ? 'This directory is empty.' : 'No file matches the filter.'}</p>
+        <p className="kl-dim">
+          {entries.length === 0 ? 'This directory is empty.' : 'No file matches the filter.'}
+        </p>
       )}
     </div>
   );

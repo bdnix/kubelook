@@ -1,0 +1,68 @@
+/* The field filter beside the name filter: it takes the room that is left. */
+.filter-bar {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 320px;
+}
+.filter-query {
+  flex: 1;
+  min-width: 240px;
+}
+.filter-query input {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+}
+.filter-message {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+.filter-message[data-error] {
+  color: var(--kl-status-error);
+}
+.filter-rows {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.filter-rows fieldset {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.saved-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bulk-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+  font-size: var(--mantine-font-size-sm);
+}
+.bulk-bar > span:first-child {
+  margin-inline-end: auto;
+  font-weight: 600;
+}
+.bulk-names {
+  max-height: 200px;
+  overflow-y: auto;
+}

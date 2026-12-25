@@ -1,7 +1,8 @@
 import { render } from '../../test/render';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GatewayOverview, gatewayState } from './GatewayOverview';
+import { gatewayState } from '../../kinds/gatewayapi';
+import { GatewayOverview } from './GatewayOverview';
 
 const obj = (conditions: { type: string; status: string }[]) => ({
   metadata: { name: 'x', namespace: 'ns' },
@@ -43,6 +44,20 @@ describe('gatewayState', () => {
     [[], 'unknown'],
   ] as const)('%j → %s', (conditions, want) => {
     expect(gatewayState(obj([...conditions]))).toBe(want);
+  });
+});
+
+describe('gatewayState of a route', () => {
+  const route = (...accepted: string[]) => ({
+    status: {
+      parents: accepted.map((status) => ({ conditions: [{ type: 'Accepted', status }] })),
+    },
+  });
+
+  it('comes from the conditions of its parents', () => {
+    expect(gatewayState(route('True'))).toBe('ready');
+    expect(gatewayState(route('True', 'False'))).toBe('notReady');
+    expect(gatewayState(route())).toBe('unknown');
   });
 });
 

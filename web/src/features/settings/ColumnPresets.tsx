@@ -1,5 +1,7 @@
+import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
+import { Checkbox, Select } from '../../components/Select';
 import { useState } from 'react';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
 import { knownKinds } from '../../kinds/registry';
 import { applyPreset, movePreset, presetKey, togglePreset } from './columnPreset';
 
@@ -27,56 +29,54 @@ export function ColumnPresets({ presets, onChange }: ColumnPresetsProps) {
   };
 
   return (
-    <div className="column-presets">
-      <label>
-        Kind
-        <select value={selected} onChange={(e) => setSelected(e.target.value)}>
-          <option value="">Choose a kind</option>
-          {kinds.map((k) => (
-            <option key={presetKey(k.group, k.kind)} value={presetKey(k.group, k.kind)}>
-              {k.title}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="kl-section">
+      <Select
+        label="Kind"
+        w={260}
+        value={selected}
+        onChange={setSelected}
+        options={[
+          { value: '', label: 'Choose a kind' },
+          ...kinds.map((k) => ({ value: presetKey(k.group, k.kind), label: k.title })),
+        ]}
+      />
       {kind && (
         <>
-          <ul aria-label="Columns">
+          <ul className="kl-rows" aria-label="Columns">
             {[...visible, ...hidden].map((id) => {
               const shown = visible.includes(id);
               return (
-                <li key={id}>
-                  <label>
-                    <input
-                      type="checkbox"
+                <li key={id} className="kl-row">
+                  <span className="kl-grow">
+                    <Checkbox
+                      label={title(id)}
                       checked={shown}
                       onChange={() => set(togglePreset(all, preset, id))}
                     />
-                    {title(id)}
-                  </label>
+                  </span>
                   {shown && (
                     <>
-                      <Button
-                        aria-label={`Move ${title(id)} up`}
+                      <IconButton
+                        label={`Move ${title(id)} up`}
+                        icon={<IconArrowUp size={14} />}
                         onClick={() => set(movePreset(all, preset, id, -1))}
-                      >
-                        ↑
-                      </Button>
-                      <Button
-                        aria-label={`Move ${title(id)} down`}
+                      />
+                      <IconButton
+                        label={`Move ${title(id)} down`}
+                        icon={<IconArrowDown size={14} />}
                         onClick={() => set(movePreset(all, preset, id, 1))}
-                      >
-                        ↓
-                      </Button>
+                      />
                     </>
                   )}
                 </li>
               );
             })}
           </ul>
-          <Button disabled={preset === undefined} onClick={reset}>
-            Reset columns
-          </Button>
+          <div>
+            <Button disabled={preset === undefined} onClick={reset}>
+              Reset columns
+            </Button>
+          </div>
         </>
       )}
     </div>

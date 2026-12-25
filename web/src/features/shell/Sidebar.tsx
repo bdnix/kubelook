@@ -1,5 +1,7 @@
 import { Loading } from '../../components/Loading';
-import { NavLink } from 'react-router';
+import { VisuallyHidden } from '@mantine/core';
+import { IconChevronDown, IconPuzzle } from '@tabler/icons-react';
+import { useId, type ReactNode } from 'react';
 import { findResource, useDiscovery, type Discovery } from '../../api/discovery';
 import { useAccess, type AccessCheck } from '../../api/access';
 import { knownKinds } from '../../kinds/registry';
@@ -8,6 +10,9 @@ import { CrdSidebarSection } from '../crds/CrdSidebarSection';
 import { customKinds } from '../crds/customKinds';
 import { claimedBy, MODULE_ENTRIES, visibleEntries, type ModuleStatus } from '../modules/registry';
 import { useModules } from '../modules/useModules';
+import { useLayout } from '../../state/layout';
+import { navIcon } from './icons';
+import { NavItem } from './NavItem';
 
 /** The sections of the resource sidebar, in the order of the spec. */
 export const SECTIONS = [
@@ -71,24 +76,69 @@ function kindItems(cluster: string, discovery: Discovery, canList: SidebarProps[
 
 function ModuleLinks({ cluster, entries }: { cluster: string; entries: typeof MODULE_ENTRIES }) {
   const link = (e: (typeof MODULE_ENTRIES)[number]) => (
-    <li key={e.name}>
-      <NavLink to={`${clusterPath(cluster)}/modules/${e.name}`} end>
-        {e.title}
-      </NavLink>
-    </li>
+    <NavItem key={e.name} to={`${clusterPath(cluster)}/modules/${e.name}`} icon={IconPuzzle}>
+      {e.title}
+    </NavItem>
   );
   const security = entries.filter((e) => e.group === 'Security');
   return (
     <>
-      <ul>{entries.filter((e) => e.group === undefined).map(link)}</ul>
+      <ul className="nav-list">{entries.filter((e) => e.group === undefined).map(link)}</ul>
       {security.length > 0 && (
         <div role="group" aria-label="Security">
           <h3>Security</h3>
-          <ul>{security.map(link)}</ul>
+          <ul className="nav-list">{security.map(link)}</ul>
         </div>
       )}
     </>
   );
+}
+
+/** A section with a heading that opens and closes it. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const { closedSections, toggleSection } = useLayout();
+  const id = useId();
+  const open = !closedSections.includes(title);
+  return (
+    <section aria-label={title} className="nav-section">
+      <h2>
+        <button
+          type="button"
+          className="nav-section-toggle"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => toggleSection(title)}
+        >
+          {title}
+          <IconChevronDown size={14} aria-hidden />
+        </button>
+      </h2>
+      <div id={id} hidden={!open}>
+        {open && children}
+      </div>
+    </section>
+  );
+}
+
+function Items({ section, items }: { section: string; items: Item[] }) {
+  const list = (
+    <ul className="nav-list">
+      {items.map((item) => (
+        <NavItem key={item.key} to={item.to} icon={navIcon(section, item.key)}>
+          {item.title}
+        </NavItem>
+      ))}
+    </ul>
+  );
+  // A section that is one page of the same name is just the link; its heading stays for screen readers.
+  if (items.length === 1 && items[0]?.title === section)
+    return (
+      <section aria-label={section} className="nav-section" data-page>
+        <VisuallyHidden component="h2">{section}</VisuallyHidden>
+        {list}
+      </section>
+    );
+  return <Section title={section}>{list}</Section>;
 }
 
 /** The resource sidebar: sections and kinds the cluster serves and the user may list. */
@@ -119,28 +169,15 @@ export function Sidebar({ cluster, discovery, modules, canList }: SidebarProps) 
     <>
       {SECTIONS.filter(has).map((section) =>
         section === 'Custom Resources' ? (
-          <section key={section} aria-label={section} className="sidebar-section">
-            <h2>{section}</h2>
+          <Section key={section} title={section}>
             <CrdSidebarSection cluster={cluster} kinds={custom} />
-          </section>
+          </Section>
         ) : section === 'Modules' ? (
-          <section key={section} aria-label={section} className="sidebar-section">
-            <h2>{section}</h2>
+          <Section key={section} title={section}>
             <ModuleLinks cluster={cluster} entries={entries} />
-          </section>
+          </Section>
         ) : (
-          <section key={section} aria-label={section} className="sidebar-section">
-            <h2>{section}</h2>
-            <ul>
-              {bySection.get(section)?.map((item) => (
-                <li key={item.key}>
-                  <NavLink to={item.to} end>
-                    {item.title}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <Items key={section} section={section} items={bySection.get(section) ?? []} />
         ),
       )}
     </>

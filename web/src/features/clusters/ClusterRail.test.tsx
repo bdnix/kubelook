@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clusterRoleStore } from '../../state/clusterRole';
+import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
 import { renderApp } from '../../test/render';
 import { ClusterRail } from './ClusterRail';
 import type { Source } from './useClusters';
@@ -33,7 +34,10 @@ function Location() {
 }
 
 describe('ClusterRail', () => {
-  beforeEach(() => clusterRoleStore.setState({ chosen: {} }));
+  beforeEach(() => {
+    clusterRoleStore.setState({ chosen: {} });
+    layoutStore.setState(LAYOUT_DEFAULTS);
+  });
 
   it('groups clusters by source under the headings "Vault" and each kubeconfig label', () => {
     renderApp(<ClusterRail sources={sources} favourites={[]} />);
@@ -137,6 +141,36 @@ describe('ClusterRail', () => {
     // open clusters and kubeconfig clusters are unaffected
     expect(within(vault).getByRole('link', { name: 'a' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'ctx1' })).toBeInTheDocument();
+  });
+
+  it('marks the cluster in view', () => {
+    renderApp(<ClusterRail sources={sources} favourites={[]} />, { route: '/c/k%3Aprod%2Fctx1/core/Pod' });
+    expect(screen.getByRole('link', { name: 'ctx1' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('link', { name: 'a' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('collapses to initials that keep their names, groups and status', async () => {
+    const named: Source[] = [
+      {
+        type: 'vault',
+        label: 'Vault',
+        status: 'ok',
+        clusters: [
+          { id: 'v:prod', name: 'prod', roles: ['x', 'y'], state: 'open' },
+          { id: 'v:edge-eu', name: 'edge-eu', state: 'closed' },
+        ],
+      },
+    ];
+    renderApp(<ClusterRail sources={named} favourites={[]} onToggleFavourite={() => undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the cluster list' }));
+    const vault = within(screen.getByRole('group', { name: 'Vault' }));
+    expect(vault.getByRole('link', { name: 'prod' })).toHaveTextContent('PR');
+    expect(vault.getByRole('link', { name: 'edge-eu' })).toHaveTextContent('EE');
+    expect(vault.getByRole('img', { name: 'connected' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Role for prod')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add prod to favourites' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Expand the cluster list' }));
+    expect(screen.getByLabelText('Role for prod')).toBeInTheDocument();
   });
 
   it('says so when there are no clusters', () => {

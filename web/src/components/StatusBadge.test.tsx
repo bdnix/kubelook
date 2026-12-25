@@ -10,6 +10,7 @@ describe('StatusBadge', () => {
     ['warning', 'needs attention'],
     ['error', 'failing'],
     ['unknown', 'unknown'],
+    ['pending', 'in progress'],
   ])('shows the text and an icon labelled for %s', (severity, label) => {
     render(<StatusBadge status={{ text: 'CrashLoopBackOff', severity }} />);
     expect(screen.getByText(/CrashLoopBackOff/)).toBeInTheDocument();

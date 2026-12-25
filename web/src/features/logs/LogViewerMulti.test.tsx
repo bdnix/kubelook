@@ -141,6 +141,7 @@ describe('LogViewer: structure', () => {
       ],
     });
     const log = screen.getByRole('log');
+    await userEvent.click(screen.getByRole('button', { name: 'Levels and fields' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'INFO' }));
     expect(within(log).queryByText('ok one')).toBeNull();
     expect(within(log).getByText('bad two')).toBeInTheDocument();
@@ -236,8 +237,8 @@ describe('LogViewer: export', () => {
       return Promise.resolve(new Response(null, { status: 204 }));
     });
     send('lines', { lines: [{ ts: '2026-11-14T12:00:01Z', text: 'x' }] });
-    await userEvent.selectOptions(screen.getByLabelText('Download as'), 'ndjson');
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'As NDJSON' }));
     await waitFor(() => expect(saveFile).toHaveBeenCalled());
     expect(calls).toEqual(['POST /api/v1/clusters/v%3Aprod/logs/downloads', 'save web-1-app.ndjson']);
   });
@@ -253,6 +254,7 @@ describe('LogViewer: export', () => {
     );
     send('lines', { lines: [{ ts: '2026-11-14T12:00:01Z', text: 'x' }] });
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'As text' }));
     expect(await screen.findByText('Audit unavailable.')).toBeInTheDocument();
     expect(saveFile).not.toHaveBeenCalled();
   });

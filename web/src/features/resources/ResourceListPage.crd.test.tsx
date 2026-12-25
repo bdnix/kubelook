@@ -102,6 +102,7 @@ describe('ResourceListPage for a custom kind', () => {
       expect.stringContaining('Namespace'),
       expect.stringContaining('State'),
       expect.stringContaining('Age'),
+      '', // the row menus
     ]);
   });
 

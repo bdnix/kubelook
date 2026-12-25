@@ -1,3 +1,5 @@
+import { TextInput } from '@mantine/core';
+import { Checkbox } from '../../components/Select';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { LEVELS, type LineFilter } from './levels';
@@ -34,25 +36,29 @@ export function FieldFilter({ value, onChange }: FieldFilterProps) {
   };
   return (
     <fieldset className="field-filter">
-      <legend>Filter structured lines</legend>
+      <legend className="log-note">Filter structured lines</legend>
       {LEVELS.map((level) => (
-        <label key={level}>
-          <input
-            type="checkbox"
-            checked={!value.levels || value.levels.has(level)}
-            onChange={() => toggle(level)}
-          />{' '}
-          {level}
-        </label>
+        <Checkbox
+          key={level}
+          label={level}
+          checked={!value.levels || value.levels.has(level)}
+          onChange={() => toggle(level)}
+        />
       ))}
-      <label>
-        Field
-        <input value={key} onChange={(e) => setField(e.target.value, fieldValue)} />
-      </label>
-      <label>
-        Value
-        <input value={fieldValue} onChange={(e) => setField(key, e.target.value)} />
-      </label>
+      <TextInput
+        size="xs"
+        aria-label="Field"
+        placeholder="Field, such as order"
+        value={key}
+        onChange={(e) => setField(e.target.value, fieldValue)}
+      />
+      <TextInput
+        size="xs"
+        aria-label="Value"
+        placeholder="Value"
+        value={fieldValue}
+        onChange={(e) => setField(key, e.target.value)}
+      />
       {key !== '' && (
         <>
           <small>Plain lines are hidden while a field filter is on.</small>

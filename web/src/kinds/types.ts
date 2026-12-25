@@ -1,6 +1,6 @@
 import type { K8sObject } from '../state/live';
 
-export type Severity = 'ok' | 'warning' | 'error' | 'unknown';
+export type Severity = 'ok' | 'warning' | 'error' | 'unknown' | 'pending';
 
 export interface Status {
   text: string;

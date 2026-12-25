@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { getArray, getNumber, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 
@@ -23,28 +24,26 @@ export function gatekeeperSummary(o: K8sObject): ConstraintSummary {
 /** The Gatekeeper constraints with their action and violations. Read only. */
 export function GatekeeperConstraints({ constraints }: { constraints: ConstraintRef[] }) {
   return (
-    <section aria-label="Gatekeeper">
-      <h2>Gatekeeper</h2>
+    <Section title="Gatekeeper">
       {constraints.map((c) => {
         const s = gatekeeperSummary(c.object);
         const name = getString(c.object, 'metadata.name');
         return (
-          <section key={`${c.kind}/${name}`} aria-label={`Constraint ${name}`}>
-            <h3>{name}</h3>
+          <Section key={`${c.kind}/${name}`} card level={3} title={name} label={`Constraint ${name}`}>
             <p>{`${c.kind}, action ${s.action}, ${s.total} violations`}</p>
             {s.cut && (
               <p>{`Showing ${s.listed} of ${s.total} violations (Gatekeeper keeps a limited number per constraint).`}</p>
             )}
-            <ul>
+            <ul className="kl-rows">
               {getArray(c.object, 'status.violations').map((v, i) => (
                 <li
                   key={i}
                 >{`${getString(v, 'kind')} ${getString(v, 'namespace') ? `${getString(v, 'namespace')}/` : ''}${getString(v, 'name')}: ${getString(v, 'message')}`}</li>
               ))}
             </ul>
-          </section>
+          </Section>
         );
       })}
-    </section>
+    </Section>
   );
 }

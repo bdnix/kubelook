@@ -1,4 +1,5 @@
-import { Dialog } from '../../components/Dialog';
+import { Section } from '../../components/Page';
+import { Dialog, DialogActions, DialogBody } from '../../components/Dialog';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
@@ -24,30 +25,36 @@ export function ConsumersPanel({ cluster, consumers }: { cluster: string; consum
     setAsking(false);
   };
   return (
-    <section aria-label="Consumers">
-      <h3>Consumers</h3>
-      <ul>
+    <Section
+      title="Consumers"
+      level={3}
+      actions={<Button onClick={() => setAsking(true)}>Restart consumers</Button>}
+    >
+      <ul className="kl-rows">
         {consumers.map((c) => (
           <li key={`${c.kind}/${c.name}`}>{`${c.kind} ${c.name}`}</li>
         ))}
       </ul>
-      <Button onClick={() => setAsking(true)}>Restart consumers</Button>
       {asking && (
         <Dialog title={`Restart ${consumers.length} workloads`} onClose={() => setAsking(false)}>
-          <ul>
-            {consumers.map((c) => (
-              <li key={`${c.kind}/${c.name}`}>{`${c.kind} ${c.name}`}</li>
-            ))}
-          </ul>
-          <ErrorText message={error} />
-          <Button data-autofocus onClick={() => setAsking(false)}>
-            Cancel
-          </Button>
-          <Button disabled={busy} onClick={() => void restart()}>
-            Restart
-          </Button>
+          <DialogBody>
+            <ul className="kl-rows">
+              {consumers.map((c) => (
+                <li key={`${c.kind}/${c.name}`}>{`${c.kind} ${c.name}`}</li>
+              ))}
+            </ul>
+            <ErrorText message={error} />
+            <DialogActions>
+              <Button data-autofocus onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+              <Button kind="danger" disabled={busy} onClick={() => void restart()}>
+                Restart
+              </Button>
+            </DialogActions>
+          </DialogBody>
         </Dialog>
       )}
-    </section>
+    </Section>
   );
 }
