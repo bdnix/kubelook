@@ -117,7 +117,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
 | 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
-| 3 | The shell | code | 2 | todo | – |
+| 3 | The shell | code | 2 | in progress | – |
 | 4 | Lists and tables | code | 3 | todo | – |
 | 5 | Details drawer, dialogs and forms | code | 4 | todo | – |
 | 6 | Home, navigation and first run | code | 5 | todo | – |
@@ -237,7 +237,7 @@ from approved parts.
 
 # Stage 3 — The shell
 
-**Status:** todo · **Pull request:** – · **Depends on:** 2
+**Status:** in progress · **Pull request:** – · **Depends on:** 2
 
 **Goal.** The frame every screen sits in, designed and built in code and approved by the owner.
 

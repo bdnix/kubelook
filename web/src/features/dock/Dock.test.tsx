@@ -3,6 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dockStore, logTab } from '../../state/dock';
+import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
 import { FakeWebSocket } from '../../test/FakeWebSocket';
 import { SocketContext } from '../../ws/context';
 import { createSocket, type WebSocketCtor } from '../../ws/socket';
@@ -31,6 +32,7 @@ const tab = (pod: string) => logTab({ cluster: 'v:prod', namespace: 'ns', pod, c
 describe('Dock', () => {
   beforeEach(() => {
     dockStore.setState({ tabs: [], active: null });
+    layoutStore.setState(LAYOUT_DEFAULTS);
   });
 
   it('shows no tabs without open items', () => {
@@ -81,5 +83,25 @@ describe('Dock', () => {
     first.unmount();
     mount();
     expect(screen.getByRole('tab', { name: 'Logs: a' })).toBeInTheDocument();
+  });
+
+  it('collapses to its bar while the streams keep running, and opens again with a tab', async () => {
+    mount();
+    act(() => dockStore.getState().open(tab('a')));
+    act(() => FakeWebSocket.last.serverOpen());
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the dock' }));
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Logs: a' })).toBeInTheDocument();
+    expect(FakeWebSocket.last.frames.filter((f) => f.op === 'logs.close')).toEqual([]);
+    await userEvent.click(screen.getByRole('tab', { name: 'Logs: a' }));
+    expect(screen.getByRole('tabpanel', { name: 'Logs: a' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse the dock' })).toBeInTheDocument();
+  });
+
+  it('opening something new opens a collapsed dock', () => {
+    layoutStore.getState().change({ dockCollapsed: true });
+    mount();
+    act(() => dockStore.getState().open(tab('a')));
+    expect(screen.getByRole('tabpanel', { name: 'Logs: a' })).toBeInTheDocument();
   });
 });

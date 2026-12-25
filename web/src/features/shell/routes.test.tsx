@@ -80,7 +80,8 @@ describe('AppRoutes (signed in)', () => {
       },
     });
     renderApp(<AppRoutes />, { client });
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Account: Ann' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument();
   });
 
