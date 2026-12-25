@@ -22,8 +22,7 @@ import {
   IconHelpCircle,
   IconStack2,
 } from '@tabler/icons-react';
-import type { StatusKind } from '../theme/directions';
-import { contrast, themeOther } from '../theme/theme';
+import { contrast, ROW_HEIGHT, STATUS_COLOURS, SURFACES, type StatusKind } from '../theme/theme';
 
 const SIZES: MantineSize[] = ['xs', 'sm', 'md', 'lg', 'xl'];
 const STATUS_ICONS: Record<StatusKind, typeof IconCircleCheck> = {
@@ -60,18 +59,16 @@ function Palette({ name }: { name: string }) {
   );
 }
 
-/** The design tokens of one candidate look (D3), for the owner to compare in both colour schemes. */
+/** The design tokens of the theme (src/theme/theme.ts), in the colour scheme the page shows. */
 export function TokenSheet() {
   const theme = useMantineTheme();
-  const { direction, rowHeight } = themeOther(theme);
   const scheme = useComputedColorScheme('light');
-  const page = direction.surfaces[scheme][0] ?? '#ffffff';
+  const page = SURFACES[scheme][0] ?? '#ffffff';
   return (
     <Stack gap="lg">
-      <Title order={3}>{direction.label}</Title>
       <SimpleGrid cols={2} spacing="xl">
         <Stack gap="md">
-          {Object.keys(direction.colors).map((name) => (
+          {['gray', 'dark', 'cobalt'].map((name) => (
             <Palette key={name} name={name} />
           ))}
           <Group gap="sm">
@@ -85,9 +82,9 @@ export function TokenSheet() {
             <NavLink label="Deployments" leftSection={<IconStack2 size={16} />} />
           </Paper>
           <Stack gap={4}>
-            {(Object.keys(direction.status[scheme]) as StatusKind[]).map((kind) => {
+            {(Object.keys(STATUS_COLOURS[scheme]) as StatusKind[]).map((kind) => {
               const Icon = STATUS_ICONS[kind];
-              const colour = direction.status[scheme][kind];
+              const colour = STATUS_COLOURS[scheme][kind];
               return (
                 <Group key={kind} gap="xs" c={`var(--kl-status-${kind})`}>
                   <Icon size={18} stroke={1.75} aria-hidden />
@@ -132,7 +129,7 @@ export function TokenSheet() {
                   key={row}
                   size="sm"
                   px="sm"
-                  h={rowHeight}
+                  h={ROW_HEIGHT}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -145,7 +142,7 @@ export function TokenSheet() {
             )}
           </Paper>
           <Text size="xs" c="dimmed">
-            Rows are {rowHeight}px: a list shows about 24 rows at 1440×900.
+            Rows are {ROW_HEIGHT}px: a list shows about 24 rows at 1440×900.
           </Text>
         </Stack>
       </SimpleGrid>

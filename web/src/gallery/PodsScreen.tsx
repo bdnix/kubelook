@@ -42,7 +42,7 @@ import {
   IconStack2,
   IconTimeline,
 } from '@tabler/icons-react';
-import type { StatusKind } from '../theme/directions';
+import type { StatusKind } from '../theme/theme';
 
 // A static mock of one real screen (walkthrough step 4: the pods of namespace shop in cluster prod), so the owner
 // judges the look in use, not as swatches. Nothing here is wired to data.

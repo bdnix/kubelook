@@ -17,20 +17,15 @@ for (const [id, title] of [
   });
 }
 
-// The candidate looks of D3, side by side for the owner to choose from.
-for (const direction of ['slate', 'mantine', 'violet']) {
-  test(`the token sheet of the ${direction} direction`, async ({ page }) => {
-    await page.goto(`/gallery.html?section=tokens&direction=${direction}`);
-    await expect(page.getByRole('region', { name: 'Tokens' })).toBeVisible();
-    await screen(page, `tokens-${direction}`);
-  });
-}
+test('the token sheet', async ({ page }) => {
+  await page.goto('/gallery.html?section=tokens');
+  await expect(page.getByRole('region', { name: 'Tokens' })).toBeVisible();
+  await screen(page, 'tokens');
+});
 
-// A real screen in each candidate look, to judge the look in use.
-for (const direction of ['slate', 'mantine', 'violet']) {
-  test(`the pods screen in the ${direction} direction`, async ({ page }) => {
-    await page.goto(`/gallery.html?section=screen-pods&direction=${direction}`);
-    await expect(page.getByRole('region', { name: 'Pods screen' })).toBeVisible();
-    await screen(page, `pods-${direction}`);
-  });
-}
+// A static mock of the pods screen in the approved look: the reference for Stages 3 and 4, which replace it.
+test('the pods screen mock', async ({ page }) => {
+  await page.goto('/gallery.html?section=screen-pods');
+  await expect(page.getByRole('region', { name: 'Pods screen' })).toBeVisible();
+  await screen(page, 'pods-mock');
+});
