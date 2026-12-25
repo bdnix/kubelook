@@ -10,6 +10,7 @@
 }
 .kl-table-head,
 .kl-table-row {
+  background: var(--mantine-color-body);
   display: grid;
   grid-template-columns: var(--kl-cols);
   align-items: center;
@@ -29,7 +30,8 @@
   gap: 4px;
   height: 100%;
   min-width: 0;
-  padding: 0 12px;
+  padding: 0 10px;
+  white-space: nowrap;
   cursor: pointer;
 }
 .kl-table-sort[data-end] {
@@ -54,7 +56,7 @@
 }
 .kl-table-cell {
   min-width: 0;
-  padding: 0 12px;
+  padding: 0 10px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -70,4 +72,89 @@
   display: flex;
   align-items: center;
   padding-left: 12px;
+}
+/* The name opens the row's object, and reads as a name until the pointer is on it. */
+.kl-table-open {
+  all: unset;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  cursor: pointer;
+}
+.kl-table-open:hover {
+  color: var(--mantine-color-anchor);
+  text-decoration: underline;
+}
+.kl-table-actions {
+  position: sticky;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+.kl-table-row > .kl-table-actions {
+  background: inherit;
+}
+.kl-table-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+/* The rows scroll inside the list, under its header; the list is as tall as its rows, up to the room there is. */
+.table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.kl-table-grid {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Columns that do not fit are scrolled to; the row menu stays at the edge. */
+.kl-table-head,
+.kl-table-rows {
+  min-width: var(--kl-least);
+}
+.kl-table-top {
+  flex: none;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.kl-table-rows {
+  position: relative;
+}
+.kl-table-scroll {
+  min-height: 0;
+  overflow: auto;
+}
+.kl-table-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 14px;
+}
+.kl-table-none {
+  margin: 0;
+  padding: 24px;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+}
+/* A page that is one list: the list takes the height that is left. */
+.kl-list-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 320px;
+}
+.kl-list-page > .table {
+  flex: 0 1 auto;
 }

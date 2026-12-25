@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { render } from '../../test/render';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -10,7 +11,7 @@ import { createSocket, type WebSocketCtor } from '../../ws/socket';
 import { Layout } from '../shell/Layout';
 import { Dock } from './Dock';
 
-function mount() {
+function mount(jobs?: ReactNode) {
   FakeWebSocket.reset();
   const socket = createSocket({
     url: 'ws://x/api/v1/ws',
@@ -20,7 +21,7 @@ function mount() {
   });
   return render(
     <SocketContext.Provider value={socket}>
-      <Layout dock={<Dock liveBufferLines={100} />}>
+      <Layout dock={<Dock liveBufferLines={100} jobs={jobs} jobsSummary="1 running" />}>
         <p>main</p>
       </Layout>
     </SocketContext.Provider>,
@@ -31,13 +32,29 @@ const tab = (pod: string) => logTab({ cluster: 'v:prod', namespace: 'ns', pod, c
 
 describe('Dock', () => {
   beforeEach(() => {
-    dockStore.setState({ tabs: [], active: null });
+    dockStore.setState({ tabs: [], active: null, jobs: false });
     layoutStore.setState(LAYOUT_DEFAULTS);
   });
 
   it('shows no tabs without open items', () => {
     mount();
     expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('shows the jobs only when asked, and a tab takes their place', async () => {
+    mount(<p>the jobs</p>);
+    const button = screen.getByRole('button', { name: 'Jobs 1 running' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('the jobs')).not.toBeVisible();
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('the jobs')).toBeVisible();
+    act(() => dockStore.getState().open(tab('web-1')));
+    expect(screen.getByText('the jobs')).not.toBeVisible();
+    await userEvent.click(button);
+    expect(screen.getByText('the jobs')).toBeVisible();
+    await userEvent.click(button);
+    expect(screen.getByText('the jobs')).not.toBeVisible();
   });
 
   it('is a region named Dock with keyboard-reachable tabs', async () => {

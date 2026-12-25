@@ -1,4 +1,5 @@
-import { Dialog } from '../../components/Dialog';
+import { Section } from '../../components/Page';
+import { Dialog, DialogActions, DialogBody } from '../../components/Dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
@@ -61,41 +62,45 @@ export function UpgradeDialog({
     return v.ok && Object.keys(v.value).length > 0 ? stringify(v.value, { lineWidth: 0 }) : '';
   };
   return (
-    <Dialog title={`Upgrade ${release.name}`} onClose={() => onClose()}>
-      <ChartFields value={chart} onChange={setChart} repositories={repos.data ?? []} />
-      <YamlEditor label="Values (YAML)" value={text} onChange={setText} />
-      <ErrorText
-        message={values.ok ? (preview.error?.message ?? job.error ?? reveal.error?.message) : values.error}
-      />
-      <Button
-        disabled={!body || preview.isPending}
-        onClick={() => {
-          if (body) preview.mutate(body, { onSuccess: () => setPreviewed(key) });
-        }}
-      >
-        Preview
-      </Button>
-      {previewed === key && preview.data && values.ok && (
-        <>
-          <section aria-label="Values diff">
-            <h3>Values</h3>
-            <SavePreview diff={diffLines(normalized(original), normalized(text))} />
-          </section>
-          <section aria-label="Manifest diff">
-            <h3>Manifest</h3>
-            <SavePreview diff={diffLines(preview.data.currentManifest, preview.data.newManifest)} />
-          </section>
-        </>
-      )}
-      <Button onClick={onClose}>Cancel</Button>
-      <Button
-        disabled={previewed !== key || !body || job.busy}
-        onClick={() => {
-          if (body) void job.start(body).then((ok) => ok && onClose());
-        }}
-      >
-        Confirm upgrade
-      </Button>
+    <Dialog title={`Upgrade ${release.name}`} size={860} onClose={() => onClose()}>
+      <DialogBody>
+        <ChartFields value={chart} onChange={setChart} repositories={repos.data ?? []} />
+        <h3 className="kl-label">Values (YAML)</h3>
+        <YamlEditor label="Values (YAML)" value={text} onChange={setText} />
+        <ErrorText
+          message={values.ok ? (preview.error?.message ?? job.error ?? reveal.error?.message) : values.error}
+        />
+        <Button
+          disabled={!body || preview.isPending}
+          onClick={() => {
+            if (body) preview.mutate(body, { onSuccess: () => setPreviewed(key) });
+          }}
+        >
+          Preview
+        </Button>
+        {previewed === key && preview.data && values.ok && (
+          <>
+            <Section title="Values" label="Values diff" level={3}>
+              <SavePreview diff={diffLines(normalized(original), normalized(text))} />
+            </Section>
+            <Section title="Manifest" label="Manifest diff" level={3}>
+              <SavePreview diff={diffLines(preview.data.currentManifest, preview.data.newManifest)} />
+            </Section>
+          </>
+        )}
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            kind="primary"
+            disabled={previewed !== key || !body || job.busy}
+            onClick={() => {
+              if (body) void job.start(body).then((ok) => ok && onClose());
+            }}
+          >
+            Confirm upgrade
+          </Button>
+        </DialogActions>
+      </DialogBody>
     </Dialog>
   );
 }

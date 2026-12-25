@@ -174,10 +174,26 @@ describe('ResourceListPage', () => {
     act(() =>
       FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [pod('1', 'web-1')], more: false } }),
     );
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved filters' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Load Pending' }));
     expect(screen.getByRole('combobox', { name: 'Field filter' })).toHaveValue('status.phase = Pending');
     await userEvent.type(screen.getByLabelText('Name'), 'Mine');
     expect(screen.getByRole('button', { name: 'Save filter' })).toBeEnabled();
+  });
+
+  it('says what is missing when there is nothing, and when the field filter hides everything', async () => {
+    mount();
+    await connected();
+    act(() => FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [], more: false } }));
+    expect(await screen.findByRole('heading', { name: 'No Pods' })).toBeInTheDocument();
+    act(() =>
+      FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [pod('1', 'web-1')], more: false } }),
+    );
+    await screen.findByText('web-1');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Field filter' }), 'metadata.name = other');
+    expect(await screen.findByRole('heading', { name: 'Nothing matches the filter' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+    expect(await screen.findByText('web-1')).toBeInTheDocument();
   });
 
   it('watches each selected namespace once, or all namespaces when none is selected', async () => {

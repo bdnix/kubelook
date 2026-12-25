@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { clusterPath, resourcePath } from '../../lib/paths';
 import type { FailingPod } from './triage';
@@ -5,12 +6,11 @@ import type { FailingPod } from './triage';
 /** Pods that failed or whose containers fail to start. */
 export function FailingPods({ cluster, pods }: { cluster: string; pods: FailingPod[] }) {
   return (
-    <section aria-label="Failing pods">
-      <h2>Failing pods</h2>
+    <Section title="Failing pods" card>
       <p>
         <Link to={`${clusterPath(cluster)}/core/Pod`}>{`${pods.length} failing`}</Link>
       </p>
-      <ul>
+      <ul className="kl-rows">
         {pods.map((p) => (
           <li key={`${p.namespace}/${p.name}`}>
             <Link
@@ -18,10 +18,10 @@ export function FailingPods({ cluster, pods }: { cluster: string; pods: FailingP
             >
               {p.name}
             </Link>{' '}
-            {p.reason}
+            <span className="kl-sub">{p.reason}</span>
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }

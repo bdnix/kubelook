@@ -1,3 +1,4 @@
+import { Select } from '../../components/Select';
 import { useState } from 'react';
 import { Field } from '../../components/Field';
 import { kubectlCommand } from '../editor/kubectlCommand';
@@ -59,22 +60,18 @@ export function SetImageDialog({
       onCancel={onCancel}
       clipboard={clipboard}
     >
-      <label>
-        Container
-        <select
-          value={index}
-          onChange={(e) => {
-            setIndex(Number(e.target.value));
-            setImage(undefined);
-          }}
-        >
-          {containers.map((c, i) => (
-            <option key={`${c.init}-${c.name}`} value={i}>
-              {c.init ? `${c.name} (init)` : c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Container"
+        value={String(index)}
+        onChange={(v) => {
+          setIndex(Number(v));
+          setImage(undefined);
+        }}
+        options={containers.map((c, i) => ({
+          value: String(i),
+          label: c.init ? `${c.name} (init)` : c.name,
+        }))}
+      />
       <Field
         label="Image"
         value={value}

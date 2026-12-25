@@ -77,8 +77,8 @@ describe('ContainerList', () => {
       within(within(containers).getAllByRole('row')[row] as HTMLElement)
         .getAllByRole('cell')
         .map((c) => c.textContent);
-    expect(cells(1)).toEqual(['app', 'nginx:1', 'Running', '3', '80/TCP, 53/UDP', 'OOMKilled']);
-    expect(cells(2)).toEqual(['side', 'busybox', 'Waiting: ImagePullBackOff', '0', '', '']);
+    expect(cells(1)).toEqual(['appnginx:1', 'Running', '3', '80/TCP, 53/UDP', 'OOMKilled']);
+    expect(cells(2)).toEqual(['sidebusybox', 'Waiting: ImagePullBackOff', '0', '', '']);
     const init = screen.getByRole('table', { name: 'Init containers' });
     expect(within(init).getByText('Terminated: Completed')).toBeInTheDocument();
   });
@@ -287,8 +287,8 @@ describe('OverviewTab', () => {
       },
     });
     const n = within(screen.getByRole('region', { name: 'Node' }));
-    expect(n.getByText('cpu: 4, memory: 16Gi')).toBeInTheDocument();
-    expect(n.getByText('cpu: 3920m, memory: 15Gi')).toBeInTheDocument();
+    expect(n.getByRole('row', { name: 'cpu 4 3920m' })).toBeInTheDocument();
+    expect(n.getByRole('row', { name: 'memory 16Gi 15Gi' })).toBeInTheDocument();
     expect(n.getByText('dedicated=gpu:NoSchedule, x:NoExecute')).toBeInTheDocument();
     expect(n.getByText('MemoryPressure')).toBeInTheDocument();
   });

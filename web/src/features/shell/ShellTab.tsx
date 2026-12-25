@@ -29,8 +29,16 @@ export function ShellTab(request: ShellRequest) {
       {shell.status === 'exited' && (
         <Banner kind="info">{`The shell ended${shell.exitCode ? ` with exit code ${shell.exitCode}` : ''}.`}</Banner>
       )}
-      {ended && <Button onClick={shell.restart}>Start a new shell</Button>}
-      {shell.status === 'connecting' && <p role="status">Starting the shell…</p>}
+      {ended && (
+        <div>
+          <Button onClick={shell.restart}>Start a new shell</Button>
+        </div>
+      )}
+      {shell.status === 'connecting' && (
+        <p role="status" className="kl-dim">
+          Starting the shell…
+        </p>
+      )}
       <Suspense fallback={<Loading label="Loading the terminal…" />}>
         <Terminal label={`Shell in ${request.container}`} onReady={shell.attach} />
       </Suspense>

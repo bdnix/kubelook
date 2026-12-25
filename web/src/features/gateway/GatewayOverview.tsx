@@ -1,18 +1,8 @@
+import { gatewayState, type GatewayState } from '../../kinds/gatewayapi';
+import { DataTable, Section } from '../../components/Page';
 import { formatAge } from '../../lib/age';
-import { getArray, getString } from '../../lib/path';
+import { getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
-
-export type GatewayState = 'ready' | 'notReady' | 'inProgress' | 'unknown';
-const TYPES = ['Accepted', 'Programmed', 'Ready'];
-
-/** Any False condition is Not Ready, any Unknown is In Progress, all True is Ready, none of them is Unknown. */
-export function gatewayState(o: K8sObject): GatewayState {
-  const seen = getArray(o, 'status.conditions').filter((c) => TYPES.includes(getString(c, 'type')));
-  if (seen.length === 0) return 'unknown';
-  if (seen.some((c) => getString(c, 'status') === 'False')) return 'notReady';
-  if (seen.some((c) => getString(c, 'status') !== 'True')) return 'inProgress';
-  return 'ready';
-}
 
 const when = (e: K8sObject) =>
   getString(e, 'lastTimestamp') || getString(e, 'eventTime') || getString(e, 'metadata.creationTimestamp');
@@ -30,7 +20,7 @@ export function GatewayOverview({
   if (kinds.length === 0) return <p>This cluster serves no Gateway API kinds.</p>;
   return (
     <>
-      <table aria-label="Gateway API objects">
+      <DataTable label="Gateway API objects">
         <thead>
           <tr>
             {['Kind', 'Ready', 'Not Ready', 'In Progress', 'Unknown'].map((h) => (
@@ -45,22 +35,27 @@ export function GatewayOverview({
               <tr key={kind}>
                 <td>{kind}</td>
                 <td>{count('ready')}</td>
-                <td>{count('notReady')}</td>
+                <td style={count('notReady') > 0 ? { color: 'var(--kl-status-error)' } : undefined}>
+                  {count('notReady')}
+                </td>
                 <td>{count('inProgress')}</td>
                 <td>{count('unknown')}</td>
               </tr>
             );
           })}
         </tbody>
-      </table>
-      <ul aria-label="Events">
-        {events.map((e, i) => (
-          <li key={i}>
-            <strong>{getString(e, 'reason')}</strong> {getString(e, 'message') || getString(e, 'note')}{' '}
-            {formatAge(when(e), now)}
-          </li>
-        ))}
-      </ul>
+      </DataTable>
+      <Section title="Events">
+        {events.length === 0 && <p className="kl-dim">No events.</p>}
+        <ul className="kl-rows" aria-label="Events">
+          {events.map((e, i) => (
+            <li key={i}>
+              <strong>{getString(e, 'reason')}</strong> {getString(e, 'message') || getString(e, 'note')}{' '}
+              {formatAge(when(e), now)}
+            </li>
+          ))}
+        </ul>
+      </Section>
     </>
   );
 }

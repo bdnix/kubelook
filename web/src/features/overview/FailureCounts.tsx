@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { clusterPath } from '../../lib/paths';
 
@@ -13,9 +14,8 @@ export interface FailureCountsProps {
 export function FailureCounts({ cluster, flux, helm, vaultSecrets, karpenter }: FailureCountsProps) {
   const base = clusterPath(cluster);
   return (
-    <section aria-label="Failures">
-      <h2>Failures</h2>
-      <ul>
+    <Section title="Failures" card>
+      <ul className="kl-rows">
         {flux && (
           <li>
             <Link to={`${base}/flux`}>{`${flux.failed} failing Flux objects`}</Link>
@@ -43,6 +43,6 @@ export function FailureCounts({ cluster, flux, helm, vaultSecrets, karpenter }: 
           </li>
         )}
       </ul>
-    </section>
+    </Section>
   );
 }

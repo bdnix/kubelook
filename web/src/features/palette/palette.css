@@ -14,3 +14,23 @@
 .palette-hint:hover {
   background: var(--mantine-color-default-hover);
 }
+.palette-results {
+  max-height: 50vh;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.palette-results li {
+  padding: 7px 10px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  cursor: pointer;
+}
+.palette-results li:hover {
+  background: var(--mantine-color-default-hover);
+}
+.palette-results li[aria-selected='true'] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-color-anchor);
+}

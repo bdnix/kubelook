@@ -1,4 +1,4 @@
-import { Box, Code, Group, Stack } from '@mantine/core';
+import { Code, Group, Stack } from '@mantine/core';
 import { IconCopy } from '@tabler/icons-react';
 import { Dialog } from '../../components/Dialog';
 import { type ReactNode } from 'react';
@@ -48,7 +48,11 @@ export function ConfirmDialog({
   return (
     <Dialog title={title} onClose={onCancel}>
       <Stack gap="md">
-        {children && <Box fz="sm">{children}</Box>}
+        {children && (
+          <Stack gap="sm" fz="sm">
+            {children}
+          </Stack>
+        )}
         <Group gap="xs" wrap="nowrap" align="flex-start">
           <Code block flex={1} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
             {kubectl}

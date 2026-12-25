@@ -16,8 +16,8 @@ export interface WatchIdleSettingProps {
 /** How long a hidden tab keeps its live lists before they pause: 30 seconds to 5 minutes. */
 export function WatchIdleSetting({ seconds, onChange }: WatchIdleSettingProps) {
   return (
-    <div className="watch-idle">
-      <label>
+    <div className="kl-row">
+      <label className="watch-idle">
         Pause hidden live lists after
         <input
           type="range"

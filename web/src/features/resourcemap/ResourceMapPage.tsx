@@ -1,3 +1,4 @@
+import { PageHeader } from '../../components/Page';
 import { Loading } from '../../components/Loading';
 import { useNavigate } from 'react-router';
 import { useSettings } from '../../api/settings';
@@ -27,27 +28,29 @@ export function ResourceMapPage({ cluster }: { cluster: string }) {
   const nodes = map.graph?.nodes ?? [];
   return (
     <>
-      <h1>Resource Map</h1>
-      {map.status === 'error' && <Banner kind="error">{map.error}</Banner>}
-      {map.graph && map.graph.omittedKinds.length > 0 && (
-        <Banner kind="info">{`You may not list ${map.graph.omittedKinds.join(', ')}, so the map is drawn without them.`}</Banner>
-      )}
-      {map.graph?.leftOutNamespaces && map.graph.leftOutNamespaces.length > 0 && (
-        <Banner kind="info">{`${map.graph.leftOutNamespaces.join(', ')} could not be shown: a map watches at most 24 lists. Select fewer namespaces.`}</Banner>
-      )}
-      {map.status === 'loading' && <Loading />}
-      {map.graph && (
-        <Graph
-          label="Resource map"
-          nodes={mapNodes(nodes)}
-          edges={map.graph.edges}
-          onOpen={(g) => {
-            const n = nodes.find((x) => x.id === g.id);
-            if (n) void navigate(openNode(cluster, n));
-          }}
-        />
-      )}
-      <Legend />
+      <PageHeader title="Resource Map" count={map.graph ? nodes.length : undefined} />
+      <div className="kl-stack">
+        {map.status === 'error' && <Banner kind="error">{map.error}</Banner>}
+        {map.graph && map.graph.omittedKinds.length > 0 && (
+          <Banner kind="info">{`You may not list ${map.graph.omittedKinds.join(', ')}, so the map is drawn without them.`}</Banner>
+        )}
+        {map.graph?.leftOutNamespaces && map.graph.leftOutNamespaces.length > 0 && (
+          <Banner kind="info">{`${map.graph.leftOutNamespaces.join(', ')} could not be shown: a map watches at most 24 lists. Select fewer namespaces.`}</Banner>
+        )}
+        {map.status === 'loading' && <Loading />}
+        {map.graph && (
+          <Graph
+            label="Resource map"
+            nodes={mapNodes(nodes)}
+            edges={map.graph.edges}
+            onOpen={(g) => {
+              const n = nodes.find((x) => x.id === g.id);
+              if (n) void navigate(openNode(cluster, n));
+            }}
+          />
+        )}
+        <Legend />
+      </div>
     </>
   );
 }

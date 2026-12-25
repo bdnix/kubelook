@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forceLayout } from './forceLayout';
+import { COLUMN, layeredLayout, ROW } from './layeredLayout';
 
 const nodes = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
 const links = [
@@ -8,15 +8,15 @@ const links = [
   { source: 'a', target: 'd' },
 ];
 
-describe('forceLayout', () => {
+describe('layeredLayout', () => {
   it('gives the same coordinates for the same input, every time', () => {
-    const first = [...forceLayout(nodes, links).entries()];
-    const second = [...forceLayout(nodes, links).entries()];
+    const first = [...layeredLayout(nodes, links).entries()];
+    const second = [...layeredLayout(nodes, links).entries()];
     expect(second).toEqual(first);
   });
 
   it('places every node at finite, distinct coordinates', () => {
-    const out = forceLayout(nodes, links);
+    const out = layeredLayout(nodes, links);
     expect([...out.keys()].sort()).toEqual(['a', 'b', 'c', 'd']);
     const spots = new Set<string>();
     for (const { x, y } of out.values()) {
@@ -29,7 +29,7 @@ describe('forceLayout', () => {
 
   it('keeps linked nodes closer than a node that is far down the chain', () => {
     const chain = Array.from({ length: 6 }, (_, i) => ({ id: `n${i}` }));
-    const out = forceLayout(
+    const out = layeredLayout(
       chain,
       chain.slice(1).map((n, i) => ({ source: `n${i}`, target: n.id })),
     );
@@ -38,13 +38,33 @@ describe('forceLayout', () => {
     expect(d('n0', 'n1')).toBeLessThan(d('n0', 'n5'));
   });
 
+  it('puts a node to the right of what points at it, and overlaps nothing', () => {
+    const fan = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}` }));
+    const out = layeredLayout(
+      [{ id: 'web' }, ...fan, { id: 'alone' }],
+      fan.map((p) => ({ source: 'web', target: p.id })),
+    );
+    for (const p of fan) expect(out.get(p.id)?.x).toBe((out.get('web')?.x ?? 0) + COLUMN);
+    const all = [...out.values()];
+    all.forEach((a, i) =>
+      all.slice(i + 1).forEach((b) => {
+        expect(Math.abs(a.x - b.x) >= COLUMN || Math.abs(a.y - b.y) >= ROW).toBe(true);
+      }),
+    );
+  });
+
+  it('places the nodes of a cycle', () => {
+    const out = layeredLayout(nodes, [...links, { source: 'c', target: 'a' }, { source: 'd', target: 'd' }]);
+    expect(out.size).toBe(4);
+  });
+
   it('ignores a link to a node that is not there', () => {
-    const out = forceLayout(nodes, [...links, { source: 'a', target: 'missing' }]);
+    const out = layeredLayout(nodes, [...links, { source: 'a', target: 'missing' }]);
     expect(out.size).toBe(4);
   });
 
   it('handles no nodes and one node', () => {
-    expect(forceLayout([], []).size).toBe(0);
-    expect(forceLayout([{ id: 'only' }], []).get('only')).toBeDefined();
+    expect(layeredLayout([], []).size).toBe(0);
+    expect(layeredLayout([{ id: 'only' }], []).get('only')).toBeDefined();
   });
 });

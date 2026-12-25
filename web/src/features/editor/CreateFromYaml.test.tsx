@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
@@ -53,6 +53,18 @@ describe('CreateFromYaml', () => {
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/clusters/v%3Aprod/apply');
     expect(list).toHaveTextContent('ConfigMap default/a: created');
     expect(list).toHaveTextContent('Secret default/b: created');
+  });
+
+  it('reports back when everything was created, and not after a preview', async () => {
+    const onCreated = vi.fn();
+    const fetch = vi.fn(() => Promise.resolve(jsonResponse(ok(1))));
+    renderApp(<CreateFromYaml cluster="c" onCreated={onCreated} />, { client: createClient({ fetch }) });
+    await enter(two);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(/would be created/)).toBeInTheDocument();
+    expect(onCreated).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
   });
 
   it('stops after a failing dry run and shows the error of that document', async () => {

@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import type { Bucket } from './triage';
 
 const time = (ms: number) => new Date(ms).toISOString().slice(11, 16);
@@ -6,22 +7,21 @@ const time = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 export function WarningTimeline({ buckets }: { buckets: Bucket[] }) {
   const max = Math.max(1, ...buckets.map((b) => b.count));
   return (
-    <section aria-label="Warning events">
-      <h2>Warning events</h2>
+    <Section title="Warning events" card>
       {buckets.length === 0 ? (
         <p>No warnings in the events the cluster holds.</p>
       ) : (
         <p>Only the events the cluster still holds are counted.</p>
       )}
-      <ul aria-label="Warnings per five minutes">
+      <ul className="kl-rows" aria-label="Warnings per five minutes">
         {buckets.map((b) => (
-          <li key={b.start}>
+          <li key={b.start} className="kl-row">
             {`${time(b.start)} UTC `}
-            <progress aria-label={`${time(b.start)} UTC`} value={b.count} max={max} />
+            <progress className="kl-grow" aria-label={`${time(b.start)} UTC`} value={b.count} max={max} />
             {` ${b.count}`}
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }

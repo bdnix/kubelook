@@ -1,5 +1,7 @@
+import { useShortcutHelp } from '../../state/shortcutHelp';
 import { Avatar, Badge, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
+  IconKeyboard,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLogout,
@@ -61,6 +63,7 @@ function roleOf(cluster: ClusterEntry | undefined): string | undefined {
 
 function UserMenu({ user }: { user: User }) {
   const signOut = useSignOut();
+  const showShortcuts = useShortcutHelp((s) => s.show);
   const name = user.name || user.email;
   return (
     <Menu position="bottom-end" width={220} shadow="md">
@@ -85,6 +88,9 @@ function UserMenu({ user }: { user: User }) {
         <Menu.Divider />
         <Menu.Item component={Link} to="/settings" leftSection={<IconSettings size={14} />}>
           Settings
+        </Menu.Item>
+        <Menu.Item leftSection={<IconKeyboard size={14} />} onClick={() => showShortcuts(true)}>
+          Keyboard shortcuts
         </Menu.Item>
         <Menu.Item leftSection={<IconLogout size={14} />} onClick={() => void signOut()}>
           Sign out

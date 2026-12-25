@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import type { GraphNode, GraphStatus } from '../../components/Graph';
 
 /** A node as the `map.open` channel sends it. */
@@ -91,27 +92,26 @@ export function mapNodes(nodes: MapNode[]): GraphNode[] {
 /** What the colours and icons mean. */
 export function Legend() {
   return (
-    <section aria-label="Legend">
-      <h2>Legend</h2>
-      <ul>
+    <Section title="Legend">
+      <ul className="kl-chips">
         {Object.entries(KINDS).map(([kind, s]) => (
           <li key={kind}>
-            <span aria-hidden="true" style={{ color: s.color }}>{`${s.icon} `}</span>
+            <span aria-hidden="true" className="kl-swatch" style={{ borderColor: s.color }} />
             {kind}
           </li>
         ))}
       </ul>
-      <ul aria-label="Pod phases">
+      <ul className="kl-chips" aria-label="Pod phases">
         {Object.entries(PHASES)
           .filter(([phase]) => phase !== 'Unknown')
           .map(([phase, s]) => (
             <li key={phase}>
-              <span aria-hidden="true" style={{ color: s.color }}>{`${s.icon ?? 'P'} `}</span>
+              <span aria-hidden="true" className="kl-swatch" style={{ borderColor: s.color }} />
               {`Pod ${phase}`}
             </li>
           ))}
       </ul>
-      <p>Failed pods are marked with a warning icon and the word “failed”.</p>
-    </section>
+      <p className="kl-dim">Failed pods are marked with a warning icon and the word “failed”.</p>
+    </Section>
   );
 }

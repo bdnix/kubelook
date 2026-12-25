@@ -1,4 +1,4 @@
-import { Group, Kbd, Text, UnstyledButton } from '@mantine/core';
+import { Group, Kbd, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { Dialog } from '../../components/Dialog';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -30,7 +30,9 @@ function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void
 
   return (
     <Dialog title="Command palette" onClose={() => onClose()}>
-      <input
+      <TextInput
+        placeholder="A page or a kind, such as pods"
+        leftSection={<IconSearch size={14} />}
         data-autofocus
         role="combobox"
         aria-expanded="true"
@@ -57,7 +59,7 @@ function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void
           }
         }}
       />
-      <ul id={listId} role="listbox" aria-label="Results">
+      <ul className="palette-results" id={listId} role="listbox" aria-label="Results">
         {shown.map((item, i) => (
           <li
             key={item.id}
@@ -71,7 +73,7 @@ function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <p>Nothing matches.</p>}
+      {shown.length === 0 && <p className="kl-dim">Nothing matches.</p>}
     </Dialog>
   );
 }

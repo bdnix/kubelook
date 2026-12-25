@@ -68,3 +68,49 @@
 .dock-panel[hidden] {
   display: none;
 }
+/* The chosen tab fills the dock: the log's lines or the terminal take the room that is left. */
+.dock-body {
+  display: flex;
+  flex-direction: column;
+}
+.dock-panel {
+  flex: 1;
+  min-height: 160px;
+}
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+.terminal {
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  border-radius: var(--mantine-radius-sm);
+  background: #000;
+}
+.dock-jobs {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 16px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.dock-jobs:hover {
+  background: var(--mantine-color-default-hover);
+}
+.dock-jobs:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.dock-jobs[aria-expanded='true'] {
+  color: var(--mantine-color-anchor);
+}
+.dock-jobs:last-of-type {
+  margin-inline-end: auto;
+}

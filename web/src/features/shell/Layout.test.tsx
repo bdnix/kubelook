@@ -1,3 +1,4 @@
+import { dockStore } from '../../state/dock';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -6,7 +7,10 @@ import { renderApp } from '../../test/render';
 import { Layout } from './Layout';
 
 describe('Layout', () => {
-  beforeEach(() => layoutStore.setState(LAYOUT_DEFAULTS));
+  beforeEach(() => {
+    layoutStore.setState(LAYOUT_DEFAULTS);
+    dockStore.setState({ tabs: [], active: null, jobs: true });
+  });
 
   it('exposes its areas as landmarks', () => {
     renderApp(

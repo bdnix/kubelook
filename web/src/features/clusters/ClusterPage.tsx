@@ -1,3 +1,6 @@
+import { EmptyState } from '../../components/EmptyState';
+import { Loading } from '../../components/Loading';
+import { clusterPath } from '../../lib/paths';
 import { Route, Routes, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { useOpenCluster } from '../../api/open';
@@ -34,7 +37,7 @@ export function ClusterPage() {
       return <NoAccessPage reason="forbidden" />;
     return <Banner kind="error">{opened.error.message}</Banner>;
   }
-  if (opened.status === 'opening') return <p role="status">Opening the cluster…</p>;
+  if (opened.status === 'opening') return <Loading label="Opening the cluster…" lines={8} />;
   return (
     <Routes>
       {/* Absolute: a relative link would encode the already encoded ID a second time. */}
@@ -49,7 +52,15 @@ export function ClusterPage() {
       {/* The details drawer is its own route in the layout; the list stays behind it. */}
       <Route path=":group/:kind/:name" element={<ListRoute cluster={cluster} />} />
       <Route path="ns/:namespace/:group/:kind/:name" element={<ListRoute cluster={cluster} />} />
-      <Route path="*" element={<p>Page not found</p>} />
+      <Route
+        path="*"
+        element={
+          <EmptyState
+            title="Page not found"
+            actions={[{ label: 'Cluster overview', to: clusterPath(cluster) }]}
+          />
+        }
+      />
     </Routes>
   );
 }

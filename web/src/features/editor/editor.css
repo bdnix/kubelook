@@ -1,0 +1,27 @@
+/* The editor is as tall as its place allows; a dialog gives it less. */
+.kl-editor {
+  height: 60vh;
+  min-height: 240px;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+[role='dialog'] .kl-editor {
+  height: 260px;
+}
+/* The save bar stays in view at the bottom of the drawer. */
+.kl-savebar {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 -20px -16px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+}
+.kl-savebar > p {
+  margin-inline-end: auto;
+}

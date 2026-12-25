@@ -27,10 +27,13 @@ export type DockTab =
 export interface DockState {
   tabs: DockTab[];
   active: string | null;
+  /** Whether the jobs are shown in place of the active tab. */
+  jobs: boolean;
   /** Opens a tab, or activates the one with the same id. */
   open(tab: DockTab): void;
   close(id: string): void;
   activate(id: string): void;
+  showJobs(show: boolean): void;
 }
 
 /** `onOpen` hears every request to open a tab, also for one that is open already. */
@@ -38,10 +41,12 @@ export function createDockStore(onOpen: () => void = () => undefined) {
   return createStore<DockState>()((set) => ({
     tabs: [],
     active: null,
+    jobs: false,
     open: (tab) => {
       set((s) => ({
         tabs: s.tabs.some((t) => t.id === tab.id) ? s.tabs : [...s.tabs, tab],
         active: tab.id,
+        jobs: false,
       }));
       onOpen();
     },
@@ -53,7 +58,11 @@ export function createDockStore(onOpen: () => void = () => undefined) {
         const active = s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active;
         return { tabs, active };
       }),
-    activate: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { active: id } : s)),
+    activate: (id) => set((s) => (s.tabs.some((t) => t.id === id) ? { active: id, jobs: false } : s)),
+    showJobs: (jobs) => {
+      set({ jobs });
+      if (jobs) onOpen();
+    },
   }));
 }
 

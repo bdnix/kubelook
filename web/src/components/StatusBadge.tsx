@@ -1,11 +1,18 @@
 import { Group, Text } from '@mantine/core';
-import { IconAlertTriangle, IconCircleCheck, IconCircleX, IconHelpCircle } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconCircleX,
+  IconHelpCircle,
+  IconProgress,
+} from '@tabler/icons-react';
 import type { Severity, Status } from '../kinds/types';
 
 const ICONS: Record<Severity, { Icon: typeof IconCircleCheck; label: string }> = {
   ok: { Icon: IconCircleCheck, label: 'healthy' },
   warning: { Icon: IconAlertTriangle, label: 'needs attention' },
   error: { Icon: IconCircleX, label: 'failing' },
+  pending: { Icon: IconProgress, label: 'in progress' },
   unknown: { Icon: IconHelpCircle, label: 'unknown' },
 };
 

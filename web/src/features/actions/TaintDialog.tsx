@@ -1,4 +1,5 @@
-import { Dialog } from '../../components/Dialog';
+import { Select } from '../../components/Select';
+import { Dialog, DialogActions, DialogBody } from '../../components/Dialog';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
@@ -32,45 +33,42 @@ export function TaintDialog({ nodeName, taints, busy, error, onAdd, onRemove, on
   const duplicate = key !== '' && taints.some((t) => t.key === key && t.effect === effect);
   return (
     <Dialog title={`Taints of ${nodeName}`} onClose={() => onClose()}>
-      {taints.length === 0 ? (
-        <p>This node has no taints.</p>
-      ) : (
-        <ul>
-          {taints.map((t) => (
-            <li key={`${t.key}:${t.effect}`}>
-              <span>{describe(t)}</span>{' '}
-              <Button
-                aria-label={`Remove ${describe(t)}`}
-                disabled={busy}
-                onClick={() => onRemove({ key: t.key, effect: t.effect })}
-              >
-                Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Field label="Key" value={key} onChange={(e) => setKey(e.target.value)} />
-      <Field label="Value (optional)" value={value} onChange={(e) => setValue(e.target.value)} />
-      <div className="field">
-        <label htmlFor="taint-effect">Effect</label>
-        <select id="taint-effect" value={effect} onChange={(e) => setEffect(e.target.value)}>
-          {TAINT_EFFECTS.map((x) => (
-            <option key={x} value={x}>
-              {x}
-            </option>
-          ))}
-        </select>
-      </div>
-      {duplicate && <p role="status">The node already has this taint.</p>}
-      <ErrorText message={error} />
-      <Button onClick={onClose}>Close</Button>
-      <Button
-        disabled={busy || key.trim() === '' || duplicate}
-        onClick={() => onAdd({ key: key.trim(), value, effect })}
-      >
-        Add taint
-      </Button>
+      <DialogBody>
+        {taints.length === 0 ? (
+          <p>This node has no taints.</p>
+        ) : (
+          <ul className="kl-rows">
+            {taints.map((t) => (
+              <li key={`${t.key}:${t.effect}`} className="kl-row">
+                <span className="kl-grow">{describe(t)}</span>
+                <Button
+                  kind="subtle"
+                  aria-label={`Remove ${describe(t)}`}
+                  disabled={busy}
+                  onClick={() => onRemove({ key: t.key, effect: t.effect })}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Field label="Key" value={key} onChange={(e) => setKey(e.target.value)} />
+        <Field label="Value (optional)" value={value} onChange={(e) => setValue(e.target.value)} />
+        <Select label="Effect" value={effect} onChange={setEffect} options={TAINT_EFFECTS} />
+        {duplicate && <p role="status">The node already has this taint.</p>}
+        <ErrorText message={error} />
+        <DialogActions>
+          <Button onClick={onClose}>Close</Button>
+          <Button
+            kind="primary"
+            disabled={busy || key.trim() === '' || duplicate}
+            onClick={() => onAdd({ key: key.trim(), value, effect })}
+          >
+            Add taint
+          </Button>
+        </DialogActions>
+      </DialogBody>
     </Dialog>
   );
 }

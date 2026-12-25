@@ -1,3 +1,5 @@
+import { IconTerminal2 } from '@tabler/icons-react';
+import { Toolbar } from '../../components/Page';
 import { useRef, useState } from 'react';
 import { useAccess } from '../../api/access';
 import { Button } from '../../components/Button';
@@ -21,15 +23,16 @@ export function OpenShell({ cluster, pod }: { cluster: string; pod: K8sObject })
   const container = chosen ?? containers[0]?.name ?? '';
   if (containers.length === 0) return null;
   return (
-    <div className="open-shell">
+    <Toolbar>
       <ContainerPicker containers={containers} value={container} onChange={setChosen} />
       <Button
+        icon={<IconTerminal2 size={14} />}
         disabled={denied}
         title={denied ? missingPermission(check) : undefined}
         onClick={() => open(shellTab({ cluster, namespace, pod: name, container }, ++serial.current))}
       >
         Open shell
       </Button>
-    </div>
+    </Toolbar>
   );
 }

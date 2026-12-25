@@ -204,3 +204,19 @@
 .crumbs [aria-current] {
   font-weight: 600;
 }
+.shortcuts {
+  margin: 0 0 16px;
+  font-size: var(--mantine-font-size-sm);
+}
+.shortcuts div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.shortcuts dt {
+  width: 150px;
+}
+.shortcuts dd {
+  margin: 0;
+}

@@ -1,3 +1,4 @@
+import { Select } from '../../components/Select';
 import { useState } from 'react';
 import { kubectlCommand } from '../editor/kubectlCommand';
 import { ConfirmDialog, type Clipboard } from './ConfirmDialog';
@@ -53,16 +54,15 @@ export function RollbackDialog({
       {revisions.length === 0 ? (
         <p>There is no earlier revision to roll back to.</p>
       ) : (
-        <label>
-          Revision
-          <select value={revision} onChange={(e) => setRevision(Number(e.target.value))}>
-            {revisions.map((r) => (
-              <option key={r.revision} value={r.revision}>
-                {`${r.revision}: ${r.images.join(', ')}`}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Revision"
+          value={String(revision)}
+          onChange={(v) => setRevision(Number(v))}
+          options={revisions.map((r) => ({
+            value: String(r.revision),
+            label: `${r.revision}: ${r.images.join(', ')}`,
+          }))}
+        />
       )}
     </ConfirmDialog>
   );

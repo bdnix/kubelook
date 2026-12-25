@@ -21,7 +21,7 @@ describe('Graph', () => {
       '0',
     );
     expect(screen.getByRole('button', { name: 'Kustomization apps, failed' })).toBeInTheDocument();
-    expect(document.querySelectorAll('line')).toHaveLength(1);
+    expect(document.querySelectorAll('.graph-edge')).toHaveLength(1);
   });
 
   it('opens a node on click, Enter and Space', async () => {

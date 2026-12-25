@@ -1,3 +1,5 @@
+import { useDock } from '../../state/dock';
+import { isCollapsed } from '../dock/Dock';
 import { AppShell, useAppShellResize } from '@mantine/core';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLayout } from '../../state/layout';
@@ -32,7 +34,16 @@ const dockLimits = { min: 120, max: 640, label: 'Resize the dock' };
  * over the page's right side, and the dock along the bottom. An area without content is left out.
  */
 export function Layout({ header, clusterRail, resourceNav, banners, drawer, dock, children }: LayoutProps) {
-  const { railCollapsed, sidebarHidden, drawerWidth, dockHeight, dockCollapsed, change } = useLayout();
+  const {
+    railCollapsed,
+    sidebarHidden,
+    drawerWidth,
+    dockHeight,
+    dockCollapsed: collapsed,
+    change,
+  } = useLayout();
+  const { tabs, jobs } = useDock();
+  const dockCollapsed = isCollapsed(collapsed, tabs.length, jobs);
   const [initialSizes] = useState(() => ({
     ...(drawerWidth !== undefined && { aside: drawerWidth }),
     ...(dockHeight !== undefined && { footer: dockHeight }),

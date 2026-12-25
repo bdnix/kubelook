@@ -1,3 +1,4 @@
+import { DataTable } from '../../components/Page';
 import { formatAge } from '../../lib/age';
 import { getString } from '../../lib/path';
 
@@ -5,7 +6,7 @@ import { getString } from '../../lib/path';
 export function Conditions({ conditions, now }: { conditions: unknown[]; now: number }) {
   if (conditions.length === 0) return null;
   return (
-    <table aria-label="Conditions">
+    <DataTable label="Conditions">
       <thead>
         <tr>
           <th>Type</th>
@@ -26,6 +27,6 @@ export function Conditions({ conditions, now }: { conditions: unknown[]; now: nu
           </tr>
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }

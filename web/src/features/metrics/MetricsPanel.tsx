@@ -54,7 +54,7 @@ function History({ cluster, kind, object }: { cluster: string; kind: 'pod' | 'no
   return (
     <>
       {history.data.series.map((s) => (
-        <div key={s.metric}>
+        <div key={s.metric} className="kl-row">
           <span>{s.metric === 'cpu' ? 'CPU' : 'Memory'}</span>{' '}
           <Sparkline label={`${s.metric === 'cpu' ? 'CPU' : 'Memory'}, last 60 minutes`} points={s.points} />
         </div>
@@ -75,7 +75,7 @@ export function MetricsPanel({
 }) {
   if (kind !== 'Pod' && kind !== 'Node') return null;
   return (
-    <section aria-label="Usage">
+    <section aria-label="Usage" className="kl-section kl-usage">
       {kind === 'Node' ? (
         <NodeUsage cluster={cluster} object={object} />
       ) : (

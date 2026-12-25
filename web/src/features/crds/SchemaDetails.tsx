@@ -1,3 +1,5 @@
+import '../details/details.css';
+import { Section } from '../../components/Page';
 import { stringify } from 'yaml';
 import type { K8sObject } from '../../state/live';
 
@@ -31,7 +33,7 @@ function Value({ value, schema, depth }: { value: unknown; schema: SchemaNode | 
   }
   if (isMap(value)) {
     return (
-      <ul>
+      <ul className="field-tree">
         {Object.keys(value)
           .sort()
           .map((k) => (
@@ -42,7 +44,7 @@ function Value({ value, schema, depth }: { value: unknown; schema: SchemaNode | 
   }
   if (Array.isArray(value)) {
     return (
-      <ul>
+      <ul className="field-tree">
         {value.map((v, i) => (
           <Entry key={i} name={String(i)} value={v} schema={child(schema, i)} depth={depth + 1} hideName />
         ))}
@@ -78,10 +80,9 @@ function Entry({
 function Part({ title, value, schema }: { title: string; value: unknown; schema: SchemaNode | undefined }) {
   if (value === undefined || value === null) return null;
   return (
-    <section aria-label={title}>
-      <h3>{title}</h3>
+    <Section title={title} level={3}>
       <Value value={value} schema={schema} depth={0} />
-    </section>
+    </Section>
   );
 }
 
