@@ -74,6 +74,24 @@ const stat = (text: string) => ({
 const TEXT =
   '#!/bin/sh\nset -eu\n\n# Wait for the configuration, then start the server.\nuntil [ -f /app/config/config.yaml ]; do sleep 1; done\nexec node /app/server.js\n';
 
+/** The part of the map that a node belongs to: everything joined to it, however far. */
+function around(map: ReturnType<typeof graph>, focus: string): ReturnType<typeof graph> {
+  const part = new Set([focus]);
+  for (let size = 0; size !== part.size;) {
+    size = part.size;
+    for (const e of map.edges)
+      if (part.has(e.from) || part.has(e.to)) {
+        part.add(e.from);
+        part.add(e.to);
+      }
+  }
+  return {
+    ...map,
+    nodes: map.nodes.filter((n) => part.has(n.id)),
+    edges: map.edges.filter((e) => part.has(e.from)),
+  };
+}
+
 function graph(namespaces: string[]) {
   const inScope = (o: K8sObject) =>
     namespaces.length === 0
@@ -81,8 +99,8 @@ function graph(namespaces: string[]) {
       : namespaces.includes(getString(o, 'metadata.namespace'));
   const id = (kind: string, o: K8sObject) =>
     `${kind}/${getString(o, 'metadata.namespace')}/${getString(o, 'metadata.name')}`;
-  const nodes: K8sObject[] = [];
-  const edges: K8sObject[] = [];
+  const nodes: (K8sObject & { id: string })[] = [];
+  const edges: { from: string; to: string; type: string }[] = [];
   for (const [resource, group] of [
     ['ingresses', 'networking.k8s.io'],
     ['services', ''],
@@ -120,6 +138,14 @@ function graph(namespaces: string[]) {
     }
   return { nodes, edges, omittedKinds: [], leftOutNamespaces: [] };
 }
+
+interface Focus {
+  kind: string;
+  namespace: string;
+  name: string;
+}
+const mapFor = (namespaces: string[], focus: Focus | undefined) =>
+  focus ? around(graph(namespaces), `${focus.kind}/${focus.namespace}/${focus.name}`) : graph(namespaces);
 
 /** Stands in for the browser's WebSocket. */
 export class DemoSocket implements WebSocketLike {
@@ -174,7 +200,7 @@ export class DemoSocket implements WebSocketLike {
       }
       case 'map.open':
         reply(ch, 'opened');
-        reply(ch, 'graph', graph(d.namespaces as string[]));
+        reply(ch, 'graph', mapFor(d.namespaces as string[], d.focus as Focus | undefined));
         return;
       case 'logs.open': {
         reply(ch, 'opened');

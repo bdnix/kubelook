@@ -134,10 +134,24 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
 
   ['helm', `${PROD}/helm`, sees('ingress-nginx')],
   ['helm-release', `${PROD}/helm`, press('storefront', sees('Reveal values'))],
-  ['helm-install', `${PROD}/helm`, press('Install a chart', sees('Values (YAML)'))],
+  [
+    'helm-install',
+    `${PROD}/helm`,
+    press('Install a chart', sees('Values (YAML)'), async (page) => {
+      await expect(page.locator('.view-lines')).toBeVisible();
+    }),
+  ],
   ['flux', `${PROD}/flux`, sees('experiments')],
   ['resource-map', `${PROD}/resource-map`, sees('Legend')],
-  ['pod-files-page', `${PROD}/pod-files`, sees('Pick a namespace and a running pod')],
+  [
+    'pod-files-page',
+    `${PROD}/pod-files`,
+    async (page) => {
+      await page.getByLabel('Namespace', { exact: true }).selectOption('shop');
+      await page.getByLabel('Pod', { exact: true }).selectOption(WEB);
+      await sees('entrypoint.sh')(page);
+    },
+  ],
   ['karpenter', `${PROD}/modules/karpenter`, sees('NodePools ready')],
   ['karpenter-topology', `${PROD}/modules/karpenter`, tab('Topology', sees('Size by'))],
   ['karpenter-decisions', `${PROD}/modules/karpenter`, tab('Scaling decisions', sees('Launched'))],
@@ -145,10 +159,18 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
   ['external-secrets', `${PROD}/modules/externalSecrets`, sees('All 3')],
   ['vault-secrets', `${PROD}/modules/vaultSecrets`, sees('All 2')],
   ['cert-manager', `${PROD}/modules/certManager`, sees('All 3')],
-  ['gateway-api', `${PROD}/modules/gatewayApi`, sees('GatewayClass')],
+  ['gateway-api', `${PROD}/modules/gatewayApi`, sees('gateway.envoyproxy.io/gatewayclass-controller')],
   ['trivy', `${PROD}/modules/trivy`, sees('deployment-recommendations')],
   ['permissions', `${PROD}/modules/permissions`, sees('ServiceAccount')],
-  ['who-can', `${PROD}/who-can`, sees('Other authorizers, if any, are not shown.')],
+  [
+    'who-can',
+    `${PROD}/who-can`,
+    async (page) => {
+      await page.getByLabel('Verb', { exact: true }).selectOption('list');
+      await page.getByLabel('Resource', { exact: true }).selectOption({ label: 'secrets' });
+      await sees('orders')(page);
+    },
+  ],
   [
     'command-palette',
     PROD,
