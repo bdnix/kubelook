@@ -2,6 +2,7 @@ import { Container, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Banner } from '../components/Banner';
 import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmDialog } from '../features/actions/ConfirmDialog';
 import type { Severity } from '../kinds/types';
 import { ButtonSheet } from './ButtonSheet';
 import { FormSheet } from './FormSheet';
@@ -43,6 +44,22 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
   { id: 'button', title: 'Button', content: <ButtonSheet /> },
   { id: 'form', title: 'Form fields', content: <FormSheet /> },
   { id: 'states', title: 'Empty, loading and usage', content: <StatesSheet /> },
+  {
+    id: 'confirm',
+    title: 'Confirm dialog',
+    content: (
+      <ConfirmDialog
+        title="Delete pod web-6f8d2c4b7-q9tll?"
+        confirmLabel="Delete pod"
+        destructive
+        kubectl="kubectl delete pod web-6f8d2c4b7-q9tll -n shop"
+        onConfirm={ignore}
+        onCancel={ignore}
+      >
+        Its ReplicaSet web-6f8d2c4b7 starts a replacement, so the pod&apos;s logs and files are lost.
+      </ConfirmDialog>
+    ),
+  },
   {
     id: 'banner',
     title: 'Banner',
