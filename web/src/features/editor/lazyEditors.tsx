@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { lazy, Suspense } from 'react';
 import type { CodeEditorProps } from '../../adapters/monaco/CodeEditor';
 import type { DiffViewerProps } from '../../adapters/monaco/DiffViewer';
@@ -15,7 +16,7 @@ const CodeEditorLazy = lazy(() =>
   import('../../adapters/monaco/CodeEditor').then((m) => ({ default: m.CodeEditor })),
 );
 
-const fallback = <p role="status">Loading the editor…</p>;
+const fallback = <Loading label="Loading the editor…" />;
 
 export function YamlEditor(props: YamlEditorProps) {
   return (

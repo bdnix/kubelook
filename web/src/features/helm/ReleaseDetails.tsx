@@ -1,3 +1,4 @@
+import { Tabs } from '../../components/Tabs';
 import { useState } from 'react';
 import { useAccess } from '../../api/access';
 import { Banner } from '../../components/Banner';
@@ -125,14 +126,9 @@ export function ReleaseDetails({
               Uninstall
             </Button>
           </div>
-          <div role="tablist" aria-label="Release">
-            {TABS.map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <Body cluster={cluster} detail={detail} tab={tab} />
+          <Tabs label="Release" tabs={TABS.map((t) => ({ id: t, title: t }))} value={tab} onChange={setTab}>
+            <Body cluster={cluster} detail={detail} tab={tab} />
+          </Tabs>
           {dialog === 'upgrade' && <UpgradeDialog cluster={cluster} release={detail} onClose={close} />}
           {dialog === 'rollback' && (
             <ConfirmDialog

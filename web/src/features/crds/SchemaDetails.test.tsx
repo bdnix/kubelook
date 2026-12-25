@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
-import { jsonResponse, renderApp } from '../../test/render';
+import { jsonResponse, render, renderApp } from '../../test/render';
 import type { CrdLike } from '../../kinds/generic';
 import { CustomResourceOverview } from './CustomResourceOverview';
 import { SchemaDetails } from './SchemaDetails';

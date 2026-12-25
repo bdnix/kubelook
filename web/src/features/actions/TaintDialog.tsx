@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Dialog } from '../../components/Dialog';
+import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
 import { Field } from '../../components/Field';
-import { useFocusTrap } from '../../lib/useFocusTrap';
 
 export interface Taint {
   key: string;
@@ -29,25 +29,9 @@ export function TaintDialog({ nodeName, taints, busy, error, onAdd, onRemove, on
   const [key, setKey] = useState('');
   const [value, setValue] = useState('');
   const [effect, setEffect] = useState(TAINT_EFFECTS[0] as string);
-  const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref);
-  useEffect(() => ref.current?.focus(), []);
   const duplicate = key !== '' && taints.some((t) => t.key === key && t.effect === effect);
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Taints of ${nodeName}`}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      <h2>{`Taints of ${nodeName}`}</h2>
+    <Dialog title={`Taints of ${nodeName}`} onClose={() => onClose()}>
       {taints.length === 0 ? (
         <p>This node has no taints.</p>
       ) : (
@@ -87,6 +71,6 @@ export function TaintDialog({ nodeName, taints, busy, error, onAdd, onRemove, on
       >
         Add taint
       </Button>
-    </div>
+    </Dialog>
   );
 }

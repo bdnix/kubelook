@@ -1,7 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Button } from '../../components/Button';
+import { Box, Code, Group, Stack } from '@mantine/core';
+import { IconCopy } from '@tabler/icons-react';
+import { Dialog } from '../../components/Dialog';
+import { type ReactNode } from 'react';
+import { Button, IconButton } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
-import { useFocusTrap } from '../../lib/useFocusTrap';
 
 export interface Clipboard {
   writeText(text: string): Promise<void>;
@@ -43,37 +45,36 @@ export function ConfirmDialog({
   copyLabel = 'Copy as kubectl',
   children,
 }: ConfirmDialogProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref);
-  useEffect(() => ref.current?.focus(), []);
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onCancel();
-        }
-      }}
-    >
-      <h2>{title}</h2>
-      {children}
-      <p>
-        <code>{kubectl}</code> <Button onClick={() => void clipboard.writeText(kubectl)}>{copyLabel}</Button>
-      </p>
-      <ErrorText message={error} />
-      <Button onClick={onCancel}>Cancel</Button>
-      <Button
-        onClick={onConfirm}
-        disabled={busy || !canConfirm}
-        className={destructive ? 'danger' : undefined}
-      >
-        {confirmLabel}
-      </Button>
-    </div>
+    <Dialog title={title} onClose={onCancel}>
+      <Stack gap="md">
+        {children && <Box fz="sm">{children}</Box>}
+        <Group gap="xs" wrap="nowrap" align="flex-start">
+          <Code block flex={1} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+            {kubectl}
+          </Code>
+          <IconButton
+            label={copyLabel}
+            kind="secondary"
+            icon={<IconCopy size={14} />}
+            onClick={() => void clipboard.writeText(kubectl)}
+          />
+        </Group>
+        <ErrorText message={error} />
+        <Group justify="flex-end" gap="sm">
+          <Button data-autofocus onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            kind={destructive ? 'danger' : 'primary'}
+            onClick={onConfirm}
+            disabled={!canConfirm}
+            loading={busy}
+          >
+            {confirmLabel}
+          </Button>
+        </Group>
+      </Stack>
+    </Dialog>
   );
 }

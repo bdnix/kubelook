@@ -31,8 +31,7 @@ user meets it. This plan adds that check (§3.2) and fixes what it finds.
 
 ## §2 How to use this plan
 
-1. Work through the stages in the order of the status board (§4). A stage is one pull request unless it says otherwise;
-   a stage marked **gate** is a document the owner approves, not code.
+1. Work through the stages in the order of the status board (§4). A stage is one pull request unless it says otherwise.
 2. **Status is kept in this file.** Each stage and each step has a `Status` field with one of these values:
 
    | Status | Meaning |
@@ -80,48 +79,45 @@ when all of these hold:
 3. **No dead ends.** Every new screen is reachable by clicking from the home page; the pull request names the click path.
 4. **Wiring check.** Every API endpoint and WebSocket channel the stage adds is called by the web app, and a browser
    test exercises that call (no endpoint that only unit tests reach).
-5. **Design match.** Each screen the stage touches is built from its frame in the Figma file (§3.4). The pull request
-   body links the frame next to the screenshot and lists every deviation with its reason. A deviation that is better than
-   the design changes the Figma frame first (in the same pull request, noted in the body), so the file never lags the code.
+5. **Design approval.** Every screen the stage builds or changes is shown to the owner as its screenshot, one at a time,
+   before the pull request is opened, and approved as §3.4 says. The pull request lists each screen with its screenshot
+   and names anything that differs from `docs/ui-spec.md`, with the reason.
 
-### 3.4 New: Figma is the source of the design
+### 3.4 New: the design lives in code
 
-The interface is designed in Figma (D8), not in Markdown wireframes. The split of roles:
+The interface is designed in code (D8, decided again 2026-12-14), not in a design tool or in Markdown wireframes:
 
-- **The Figma file** (location: D8a) holds the design: variables for the colour, spacing, radius and type tokens, a
-  component library with the states of U2.3, one frame per screen and state of U2.4, and prototype flows for the click
-  paths of U2.5. It is the source of truth for *how it looks*.
-- **`docs/ui-spec.md`** is the written companion: the rules that do not show in a picture (density, keyboard behaviour,
-  empty/loading/error text, what each screen reads from which API), and a table that links every frame (Figma URL and
-  node ID). PNG exports of the frames live in `docs/ui/` so a pull request shows them and the spec reads offline.
+- **The design is the running screen.** Each component, the shell and each screen is built with Mantine, run against the
+  stand-in API of `web/ui` with the fixture names of §6, and shown as a Playwright screenshot at 1440×900 in both themes.
+  What the owner approves is what ships.
+- **The gallery.** A page outside the production bundle, served only to the UI tests (U2.1), shows the tokens (colours,
+  status colours, type, spacing, radius) and every shared component in each of its states. Tokens and components are
+  designed there before screens use them.
+- **One source for the tokens.** The Mantine theme object in `web/src/theme/` is the only place a token's value is
+  written. `docs/ui-spec.md` says what each token is for and does not copy the values.
+- **`docs/ui-spec.md`** holds what a picture does not show: density, keyboard behaviour, empty, loading and error text,
+  what each screen reads from which API, and the screen inventory with the stage that builds each screen and the click
+  path to it. The committed screenshot baselines (§3.2.1) are the pictures; nothing is exported to `docs/`.
   `docs/spec.md` stays the source of truth for *what the product does*.
-- **Who works where.** The agent builds and edits the file through the Figma MCP tools (`use_figma`, `get_variable_defs`,
-  `get_design_context`, `get_screenshot`) and reads frames back when it builds a screen; the owner reviews and comments in
-  Figma. Both need edit access to the file (D8a).
-- **Tokens.** The Figma variables are the source of the Mantine theme object in `web/src/theme/` (U3.2). A token changes
-  in Figma first, then in the theme, in the same pull request.
-- **The owner approves every design, one at a time.** Each component (U2.3), each frame, that is each screen and each
-  state (U2.4), the shell (U2.2), the home page and navigation (U2.5) and the token set (U2.1) is shown to the owner on its
-  own, through the Figma MCP (a screenshot of the node, with its link) or by any other means the owner chooses. The owner
-  approves or rejects it. A rejected design is changed and shown again until the owner is satisfied. Nothing moves forward
-  until the previous one is approved: the agent does not start the next screen, component or step before that.
-- **Not a dependency.** Figma is a design tool, not a build input: nothing in `make verify` or CI calls Figma, and the
-  repository does not need a Figma token. The screenshot baselines (§3.2.1) remain what CI enforces.
+- **The owner approves every design, one at a time.** The token sheet, each component, the shell and each screen are
+  shown to the owner on their own, as screenshots in both themes. The owner approves or rejects each. A rejected design is
+  changed and shown again until the owner is satisfied. Nothing moves forward until the previous one is approved.
+- **No design tool.** The Figma file made in U2.0 is no longer used, and nothing in the repository reads it.
 
 ### 3.3 Dependencies
 
 The dependency rule of the archived plan holds: add or change a dependency only where a step names it and the owner has
 agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@mantine/core`, `@mantine/hooks` (D1a) and
-`@fontsource-variable/inter` (D2) in U3.2; the icon package once U2.1 confirms it. Figma (§3.4) adds no dependency, and Code Connect is not used (D8c).
+`@fontsource-variable/inter` (D2) and `@tabler/icons-react` (D15) in U2.2.
 
 ## §4 Status board
 
 | Stage | Title | Kind | Depends on | Status | Pull request |
 | --- | --- | --- | --- | --- | --- |
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
-| 1 | Finish what is half done, remove leftovers | code | 0 | in review | [#45](https://github.com/bdnix/kubelook/pull/45) |
-| 2 | UI design in Figma and its specification | **gate** (design + document) | 0 | todo | – |
-| 3 | UI foundation: tokens, base styles, the shell, screenshot tests | code | 2 | todo | – |
+| 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
+| 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | in review | [#81](https://github.com/bdnix/kubelook/pull/81) |
+| 3 | The shell | code | 2 | todo | – |
 | 4 | Lists and tables | code | 3 | todo | – |
 | 5 | Details drawer, dialogs and forms | code | 4 | todo | – |
 | 6 | Home, navigation and first run | code | 5 | todo | – |
@@ -137,22 +133,24 @@ else runs in the order of the table.
 
 | # | Decision | Needed by | Options | Status |
 | --- | --- | --- | --- | --- |
-| D1 | How the interface is styled | U2.1 | (a) plain CSS with custom properties, as the first plan chose (no new dependency); (b) a headless component library (for example Radix primitives) plus our CSS; (c) a full component library | **decided 2026-11-26: (c) a full component library**; which one is D1a |
-| D1a | Which component library | U2.1 | Mantine, PatternFly, MUI, Chakra UI | **decided 2026-11-26: Mantine** (`@mantine/core`, `@mantine/hooks`, and further `@mantine/*` packages only where a step names them) |
-| D2 | A self-hosted UI font for stable screenshots and a consistent look (for example Inter, OFL licence, served from the app because the CSP allows only `font-src 'self'`) | U3.1 | yes (one font package) / no (system fonts, screenshots tolerate font differences) | **decided 2026-11-26: yes, bundle Inter** (`@fontsource-variable/inter`) |
-| D3 | Visual reference for the design | U2.1 | Freelens, Headlamp, the Kubernetes Dashboard, or "none, design from the spec" | **decided 2026-11-26: Headlamp.** Headlamp shows details as full pages, while the spec asks for a details drawer: U2.2 proposes how to reconcile the two (for example a drawer for quick looks and a full page per object) and the owner decides in U2.7 |
+| D1 | How the interface is styled | U2.2 | (a) plain CSS with custom properties, as the first plan chose (no new dependency); (b) a headless component library (for example Radix primitives) plus our CSS; (c) a full component library | **decided 2026-11-26: (c) a full component library**; which one is D1a |
+| D1a | Which component library | U2.2 | Mantine, PatternFly, MUI, Chakra UI | **decided 2026-11-26: Mantine** (`@mantine/core`, `@mantine/hooks`, and further `@mantine/*` packages only where a step names them) |
+| D2 | A self-hosted UI font for stable screenshots and a consistent look (for example Inter, OFL licence, served from the app because the CSP allows only `font-src 'self'`) | U2.2 | yes (one font package) / no (system fonts, screenshots tolerate font differences) | **decided 2026-11-26: yes, bundle Inter** (`@fontsource-variable/inter`) |
+| D3 | Visual reference for the design | U2.2 | Freelens, Headlamp, the Kubernetes Dashboard, or "none, design from the spec" | **decided 2026-11-26: Headlamp; reversed 2026-12-14: Kubelook must not look like Headlamp. Decided 2026-12-24: "slate"**, a quiet developer tool: cool slate greys, white or near-black pages, one cobalt accent (`src/theme/theme.ts`). Chosen from three candidates (slate, Mantine's stock look, violet) after seeing each as a token sheet and as a mock of the pods screen |
 | D4 | When the user has exactly one cluster, open it directly instead of showing the home page | U6.1 | yes / no | **decided 2026-11-26: yes**, land on that cluster's overview; the home page stays reachable from the logo and breadcrumb |
 | D5 | Add `deadcode` (golang.org/x/tools) to CI so code reachable only from tests fails the build | U1.5 | yes / no | **decided 2026-11-26: no**; U1.3 removes today's leftovers and code review watches for new ones |
 | D7 | Which ecosystem components the integration environment installs in Stage 9 (each adds minutes to CI) | U9.1 | CRDs + fixtures only; real where cheap; everything real; two tiers | **decided 2026-11-26: two tiers.** Every pull request: CRDs and fixture objects for every module, with metrics-server and Flux running for real. Before a release candidate: a separate job installs every component for real (Karpenter stays CRDs and fixtures) and runs the same tests |
-| D8 | Where the interface is designed | U2.0 | in Figma (§3.4) / in Markdown wireframes under `docs/ui/` as the plan first said | **decided 2026-11-26: in Figma** |
-| D8a | Where the Figma file lives | U2.0 | – | **decided 2026-11-26:** the owner's personal Figma account (Starter plan), one shared (collaborative) file for the whole of Kubelook, owner has edit access. `whoami` shows the account's seat on that team as `View`; whether the agent can write to the file with that seat is checked in U2.0, not assumed |
-| D8b | Component library in Figma | U2.1 | – | **decided 2026-11-26: adopt a community Mantine kit for Figma.** U2.1 picks the kit (licence, current for the Mantine version in use, light and dark) and records its name and link in `docs/ui-spec.md`; nothing is assumed about which kits exist. It is duplicated into the Kubelook file, not linked |
-| D8c | Map React components to Figma components with Code Connect | U3.3 | yes / no | **decided 2026-11-26: no.** The agent adapts the output of `get_design_context` to Mantine without mappings; the owner may reopen this after Stage 3 |
+| D8 | Where the interface is designed | U2.0 | in Figma / in Markdown wireframes under `docs/ui/` as the plan first said / in code | **decided 2026-11-26: in Figma; decided again 2026-12-14: in code (§3.4).** Figma allows a View seat on the Starter plan 20 MCP read calls a month, too few for one screenshot per approval; a paid Full seat was the other option |
+| D8a | Where the Figma file lives | U2.0 | – | superseded 2026-12-14 by D8: the design is in code |
+| D8b | Component library in Figma | U2.1 | – | superseded 2026-12-14 by D8: the design is in code |
+| D8c | Map React components to Figma components with Code Connect | U3.3 | yes / no | superseded 2026-12-14 by D8: the design is in code |
 | D9 | How much real infrastructure the integration tests stand up (reviewed against Argo CD, Freelens, Headlamp, Kubernetes Dashboard and k9s on 2026-11-26) | U1.2, U9.1 | keep it all / keep a thin real-cluster layer and use fixtures and fakes for the rest | **decided 2026-11-26: a thin layer.** Real kind clusters stay for Kubernetes API behaviour (discovery, RBAC, watch, exec, files, Helm), the chart install test and a few browser tests. The identity stand-in as a Kubernetes OIDC issuer, and real installs of ecosystem components, are not built; fixtures copied from the real controllers stand in. Heavy jobs run only when relevant paths change. Nothing new is added to the integration environment until the existing one has run reliably |
 | D10 | Is a single Kubelook replica on SQLite enough, so PostgreSQL and the multi-replica tests can go | U1.6 | yes / no (keep PostgreSQL for several replicas) | **decided 2026-11-26: no, keep PostgreSQL support.** It stays in the code, the chart and the docs, but the PostgreSQL and multi-replica integration tests (PostgreSQL container, host cluster running the chart on two replicas) do not run on every pull request: they run when paths that can affect them change, and before a release candidate (U1.6) |
 | D12 | Which cluster credentials Kubelook accepts | U1.1, U1.2, U1.7 | Vault and static kubeconfigs only / also OIDC `auth-provider` kubeconfigs | **decided 2026-12-08: Vault and static kubeconfigs only** (an embedded client certificate or bearer token). OIDC `auth-provider` kubeconfigs are not supported: their refresh path, the pending browser copies and U1.1 and U1.2 are removed (U1.7). The revert of 2026-11-26 that kept them (`76f9a01`) misrecorded the owner |
 | D13 | How much CI runs on a pull request | – | – | **decided 2026-12-09: only what tests Kubelook, and only for the changes it tests.** No tests of Kubernetes, Vault, PostgreSQL or Helm themselves (one Kubernetes version, one kind cluster mounted twice in Vault, Kubelook as containers); each job checks its own paths in its first step and passes in seconds when unaffected (no separate detection job; GitHub's workflow `paths:` filter would leave required checks pending); the integration jobs start their environment while the image is built; the image is built from a natively compiled binary, arm64 only on `main`; the two-replica tests have their own job, and the store's queries are tested on PostgreSQL by the unit tests (docs/ci.md). Supersedes the single-job layout of U1.6 and the path trigger of D10 |
 | D14 | How Kubelook treats its database | – | – | **decided 2026-12-09: as one SQL database reached through one URL.** `KUBELOOK_DATABASE_URL` (`sqlite:` for a file, the default; `postgres://` for a server) is the only database setting; `database.driver` and `database.sqlitePath` are gone, and nothing outside `store.Open` asks which database it is. The chart describes needs (a URL Secret, a volume for a file database), the integration environment always uses a database server with two replicas, and the same store tests run against a file or a server. Kubelook no longer creates database roles: the roles script and `database.rolesSecret` are removed, and docs/database.md gives least-privilege credentials as guidance |
+| D15 | Which icon set the interface uses (the CSP forbids remote images, so icons are bundled) | U2.2 | Tabler icons (`@tabler/icons-react`, MIT, the set Mantine's docs use) / no new dependency (text glyphs and hand-drawn SVGs) / another set | **decided 2026-12-14: Tabler icons** |
+| D16 | Whether the dock holds editor tabs, as `docs/spec.md` promised | U7.1 | build them (an object's YAML editor open in the dock, kept across navigation) / drop them (YAML is edited in the drawer) | **decided 2026-12-25: drop them.** No walkthrough step needs them (step 8 edits in the drawer) and they would enlarge U7.1; they can return as a feature of their own |
 
 ## §6 The user walkthrough
 
@@ -197,7 +195,7 @@ defect of the stage that owns that screen.
 
 # Stage 1 — Finish what is half done, remove leftovers
 
-**Status:** in review · **Pull request:** [#45](https://github.com/bdnix/kubelook/pull/45) · **Depends on:** 0
+**Status:** done · **Pull request:** [#45](https://github.com/bdnix/kubelook/pull/45) · **Depends on:** 0
 
 **Goal.** No feature is half wired, and no production code exists only for tests.
 
@@ -217,44 +215,36 @@ wiring check holds for the pending-credentials endpoints.
 
 ---
 
-# Stage 2 — UI design in Figma and its specification (gate)
+# Stage 2 — Design direction in code
 
-**Status:** todo · **Pull request:** – · **Depends on:** 0 · **Needs:** D1, D3, D8, D8a, D8b
+**Status:** in review · **Pull request:** [#81](https://github.com/bdnix/kubelook/pull/81) · **Depends on:** 0 · **Needs:** D1, D1a, D2, D3, D8
 
-**Goal.** A design the owner approves in Figma before any styling is built, so the stages after it build the same thing
-(§3.4). Output: the Figma file, `docs/ui-spec.md` (the written companion with the frame links), referenced from
-`docs/spec.md` "UI and UX", and PNG exports of the frames under `docs/ui/`.
+**Goal.** Decide the look of Kubelook once and build it: the screenshot machinery, the Mantine theme in the direction of D3, and every shared component, each approved by the owner as a screenshot (§3.4), so that later stages build screens
+from approved parts.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U2.0 | **The Figma file.** Needs D8a. Create or receive the file; one file for the whole product, so organise it by pages (Foundations, Components, Shell, Screens, Flows) or, if the Starter plan limits the pages of a file, by sections on fewer pages; put its link in `docs/ui-spec.md`; check that the agent can write to it (a test frame, then removed). `whoami` lists the account's seat as `View`: if writing fails, or the Figma MCP limits for that seat are too low for this stage, mark this step `blocked` with the reason and the owner decides (a different seat or plan, or designing by hand with the agent reading the file) | todo |
-| U2.1 | **Design direction.** Mantine (D1a) themed after Headlamp's look (D3), with Inter (D2): in Figma the variables (primary colour, grey scale, radius, spacing, font sizes) and text styles; the density (rows per screen on 1440×900); the icon set (Tabler icons, which Mantine uses in its own docs, bundled as React components; CSP forbids remote images; owner confirms the dependency here); the colour tokens for both themes (Figma variable modes) including status colours (ok, warning, error, unknown, pending) with their contrast ratios (WCAG AA). Also picks the community Mantine kit of D8b, and writes the Mantine theme object it implies into `docs/ui-spec.md` as a table of token to value, so U3.2 has one list to implement | todo |
-| U2.2 | **The shell.** Frames and sizes: the cluster rail (cluster name or initials with a status dot and a tooltip, grouped by source, favourites first, collapsible to icons), the resource sidebar (collapsible sections, current item marked, module and CRD groups), a top bar (cluster name and role, breadcrumbs, namespace filter, command palette hint, user menu with Settings and Sign out), the banners (where they sit, how they stack), the drawer (resizable width), the dock (collapsible, resizable height, tab bar). Built with auto layout so the resize and collapse behaviour is visible in the file | todo |
-| U2.3 | **Components.** Each shared component as a Figma component with variants for its states (default, hover, focus, disabled, loading, error, empty): button (primary, secondary, danger, icon), input, select, checkbox, tabs, table (sticky header, column alignment by type, truncation with tooltip, row selection, sort indicators, row hover, zebra or not), status badge, usage bar, dialog, confirm dialog, menu, toast or inline result, banner, empty state, skeleton loader. Every colour, size and radius uses a variable of U2.1, none a raw value | todo |
-| U2.4 | **Page inventory.** One frame per screen and per state (empty, loading, error): sign-in, add credentials (first run), home, cluster overview, resource list, details drawer (each tab), create from YAML, settings, jobs panel, dock (logs, shell, editor), pod files page, Helm releases and release details, Flux, resource map, Karpenter, each module, who-can, permissions, not found, no access. Each frame is 1440×900 (the screenshot viewport of §3.2) and built from the components of U2.3, with realistic data, not lorem ipsum, taken from the fixture names of the §6 walkthrough. Both themes | todo |
-| U2.5 | **Home and navigation.** What the home page shows (clusters by source with status and role, recent clusters, favourites; D4), how a user reaches Settings, jobs and help (keyboard shortcuts), what the browser title says, and the click path to every screen of U2.4, as prototype flows in Figma for the §6 walkthrough and as a table in `docs/ui-spec.md` | todo |
-| U2.6 | **The written companion.** `docs/ui-spec.md` as §3.4 describes: link table (frame, URL, node ID), the rules a picture does not show, the token table of U2.1, and a PNG export of every frame in `docs/ui/` named after the frame. Reference it from `docs/spec.md` "UI and UX" | todo |
-| U2.7 | **Final check.** Every design has been approved one at a time as §3.4 says; this step confirms that nothing is left unapproved, that open comments in the Figma file are resolved or answered, and that `docs/ui-spec.md` and the exported PNGs match the approved frames. Changes after approval go through the same one-at-a-time approval | todo |
+| U2.0 | **The Figma file.** The file exists and the agent can write to it (checked 2026-11-26) | dropped (D8, 2026-12-14): a View seat on the Starter plan allows 20 Figma MCP read calls a month, so the design moved into code. The file stays in the owner's account, unused |
+| U2.1 | **Screenshot machinery and the gallery.** `web/ui/screens.ui.ts`, with a helper `screen(page, name)` in `web/ui/screen.ts` that waits for fonts and network idle, disables animations, and calls `toHaveScreenshot` in both themes at 1440×900; `make test-ui-update` regenerates baselines inside the CI Playwright image (`mcr.microsoft.com/playwright:v<pinned>`), so baselines match CI; the `ui-tests` job uploads the diff images when a screenshot differs. The gallery (§3.4) is a second page of the Vite build that the UI tests open and the production bundle does not contain (a test checks the built `dist`) | done |
+| U2.2 | **Mantine and the theme.** Add `@mantine/core`, `@mantine/hooks`, `@fontsource-variable/inter` and `@tabler/icons-react` (D15). `MantineProvider` with a theme in `web/src/theme/` in the visual direction of D3, with Inter (D2). The theme sets the density (rows per screen at 1440×900) and the status colours (ok, warning, error, unknown, pending) for both themes; a unit test checks their contrast ratios against WCAG AA. The user's light/dark setting drives Mantine's colour scheme (replacing `data-theme` in `theme.css`); a UI test serves the app and the gallery with the server's own CSP header and fails on any violation (no inline scripts; inline styles are allowed). The gallery shows the token sheet, which the owner approves in both themes | done: the owner chose slate (D3) from its token sheet and pods screen mock |
+| U2.3 | **Components.** jsdom tests of Mantine components render inside a test provider (`web/src/test/render.tsx`). Re-implement the shared components on Mantine, keeping their props where callers depend on them so feature code changes little: button (primary, secondary, danger, icon), input, select, checkbox, tabs, `Field`, `Banner`, `StatusBadge`, usage bar, dialog and confirm dialog (`FocusTrap` users), menu, toast or inline result, and the new `EmptyState` and skeleton loader. `Table` keeps its virtualised core (1,000 pods under 2 s) with Mantine styling; its header, alignment by column type, truncation with tooltip, row selection, sort indicators and row hover are designed here and finished in Stage 4. Each appears in the gallery in its states (default, hover, focus, disabled, loading, error, empty) with a screenshot test, and the owner approves each one at a time. Existing unit tests keep passing or are rewritten for the same behaviour (keyboard, focus, ARIA). Remove the plain CSS the components replace | done. Approved 2026-12-24, in light and dark: the button, and every component on the pods screen mock (`src/gallery/PodsScreen.tsx`): text input, select, checkbox, icon button, badge, status icon, usage bar, the table's header, rows and selection, nav link, breadcrumbs, avatar, tooltip, keyboard hint and the app shell. Components are built to match it. The raw `<select>`s and checkboxes inside feature screens (34) move to `Select` and `Checkbox` in the stage that rebuilds each screen. The labelled field with hint and error was approved 2026-12-24 (gallery `form`). Approved 2026-12-24, on the pods screen in use (gallery `screen-pods-*`): tabs, banner, toast, menu, confirm dialog, empty state and skeleton. Every design of U2.3 is approved and built: button, field, select, checkbox, banner, status badge, error text, usage bar, empty state, loading, dialog (all seven dialogs), menu (all three menus), toast, tabs (four tab lists; the dock's in U7.1) and the table, each in the gallery with a screenshot test. Screenshots compare exactly (threshold 0) |
+| U2.4 | **The written companion.** `docs/ui-spec.md` as §3.4 describes: what each token is for, density, keyboard behaviour, empty, loading and error text, and the screen inventory: sign-in, add credentials (first run), home, cluster overview, resource list, details drawer (each tab), create from YAML, settings, jobs panel, dock (logs, shell, editor), pod files page, Helm releases and release details, Flux, resource map, Karpenter, each module, who-can, permissions, not found, no access; for each, the stage that builds it, what it reads from which API, and the click path from the home page. Also what the home page shows (clusters by source with status and role, recent clusters, favourites; D4), how a user reaches Settings, jobs and help, and what the browser title says. Reference it from `docs/spec.md` "UI and UX" | done |
 
-**Acceptance.** The owner has approved every design one at a time (§3.4); every screen of U2.4 and every component of U2.3 has a frame in both themes;
-`hack/docs-check.sh` → `DOCS OK`. No application code changes in this stage.
+**Acceptance.** The owner has approved the token sheet and every component, one at a time (§3.4); §3.2 holds;
+`make verify` and `make test-ui` green with the new screenshots.
 
 ---
 
-# Stage 3 — UI foundation
+# Stage 3 — The shell
 
-**Status:** todo · **Pull request:** – · **Depends on:** 2 · **Needs:** D1, D2
+**Status:** todo · **Pull request:** – · **Depends on:** 2
 
-**Goal.** The design tokens, base styles, shared components and the layout shell of the Figma file and `docs/ui-spec.md`, and the
-screenshot test machinery every later stage uses.
+**Goal.** The frame every screen sits in, designed and built in code and approved by the owner.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U3.1 | **Screenshot test machinery.** `web/ui/screens.ui.ts` with a helper `screen(page, name)` that waits for fonts and network idle, disables animations, and calls `toHaveScreenshot` in both themes; `make test-ui-update` regenerates baselines inside the CI Playwright image (`mcr.microsoft.com/playwright:v<pinned>`), so baselines match CI; the `ui-tests` job uploads the diff images when a screenshot differs. Font per D2 | todo |
-| U3.2 | **Mantine and the theme.** Add `@mantine/core`, `@mantine/hooks`, `@fontsource-variable/inter` and the icon package U2.1 confirms (the only new dependencies of this stage). `MantineProvider` with the theme of U2.1 in `web/src/theme/` (its values read from the Figma variables with `get_variable_defs` and matched to the token table of `docs/ui-spec.md`; a difference is a defect of one of the two); the light/dark setting of the user drives Mantine's colour scheme (replacing `data-theme` in `theme.css`); jsdom tests render inside a test provider (`web/src/test/render.tsx`). Check that the production build still passes the CSP of the server (no inline scripts; inline styles are allowed) with a UI test under `guardPage`. Red: screenshot of a test page `web/ui/fixtures/kitchen-sink` that renders every component in both themes | todo |
-| U3.3 | **Shared components on Mantine.** Re-implement `Button`, `Field`, `Banner`, `StatusBadge`, `FocusTrap` users, dialogs, menus and tabs with Mantine components, keeping their props where callers depend on them so feature code changes little; add `EmptyState` and skeleton loaders as U2.3 specifies. `Table` keeps its virtualised core (1,000 pods under 2 s) with Mantine styling (Stage 4 finishes it). Existing unit tests keep passing or are rewritten for the same behaviour (keyboard, focus, ARIA); screenshot tests for looks. Compare each component with its Figma frame side by side (§3.2.5). Remove the plain CSS the components replace | todo |
-| U3.4 | **The shell.** `Layout` on Mantine's `AppShell` with the rail, sidebar, top bar, banners, drawer and dock of U2.2: resizable drawer and dock (sizes saved per browser), collapsible rail and sidebar, the user menu (Settings, Sign out), breadcrumbs. Existing landmarks and accessible names stay, so the existing UI tests keep passing. Screenshot tests: empty shell, shell with a cluster open, with the drawer open, with the dock open | todo |
-| U3.5 | **Walkthrough.** §6 steps 1–3 and 12–13 as Playwright walkthrough tests (§3.2.2), with screenshots in the pull request | todo |
+| U3.1 | **The shell.** `Layout` on Mantine's `AppShell`: the cluster rail (cluster name or initials with a status dot and a tooltip, grouped by source, favourites first, collapsible to icons), the resource sidebar (collapsible sections, current item marked, module and CRD groups), a top bar (cluster name and role, breadcrumbs, namespace filter, command palette hint, user menu with Settings and Sign out), the banners (where they sit, how they stack), the drawer (resizable width) and the dock (collapsible, resizable height, tab bar), with sizes saved per browser. Existing landmarks and accessible names stay, so the existing UI tests keep passing. Screenshot tests, each approved by the owner one at a time: empty shell, a cluster open, drawer open, dock open, rail and sidebar collapsed | todo |
+| U3.2 | **Walkthrough.** §6 steps 1–3 and 12–13 as Playwright walkthrough tests (§3.2.2), with screenshots in the pull request | todo |
 
 **Acceptance.** §3.2 holds for every screen touched; `make test-ui` green with the new screenshots; `make verify` green.
 
@@ -268,11 +258,11 @@ screenshot test machinery every later stage uses.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U4.1 | **Table.** Real table layout from U2.3: fixed header, column widths by column type (name, namespace, status, number, age, usage), right-aligned numbers, truncation with a tooltip, sort indicator, row hover, selection column, keyboard row navigation. The virtualisation of the current `Table` stays (1,000 pods must still render in under 2 s, spec target) | todo |
+| U4.1 | **Table.** Real table layout as approved in U2.3: fixed header, column widths by column type (name, namespace, status, number, age, usage), right-aligned numbers, truncation with a tooltip, sort indicator, row hover, selection column, keyboard row navigation. The virtualisation of the current `Table` stays (1,000 pods must still render in under 2 s, spec target) | todo |
 | U4.2 | **List toolbar.** One row: title with count, namespace filter, quick search, field filter (collapsed into a button that opens the rows editor), saved filters, column presets, export and download in one menu, "Create from YAML". Bulk bar appears only with a selection | todo |
 | U4.3 | **Status in lists.** Status badges with colour and text for every kind's status column; restarts and readiness as numbers with a warning colour above a threshold; usage bars for CPU and memory | todo |
 | U4.4 | **States.** Loading skeleton, empty ("No pods in the selected namespaces" with the filter named), error (the API's message and a retry), paused watch (from the hidden-tab idle rule) | todo |
-| U4.5 | **Screens.** Screenshot tests: pods, deployments, nodes, events, secrets, a custom resource list; each with data, empty and error | todo |
+| U4.5 | **Screens.** Screenshot tests: pods, deployments, nodes, events, secrets, a custom resource list; each with data, empty and error. The static pods screen mock in the gallery (`src/gallery/PodsScreen.tsx`, the reference the owner chose the look from) is deleted here | todo |
 | U4.6 | **Walkthrough.** §6 steps 4 and 9 | todo |
 
 **Acceptance.** As Stage 3, plus the 1,000-pod render test of the first plan still passes.
@@ -285,7 +275,7 @@ screenshot test machinery every later stage uses.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U5.1 | **Drawer.** Header with kind, name, namespace, status badge and an actions menu (the current buttons and dialogs move into it; RBAC hiding and the missing-verb text stay); tabs from the Tabs component; resizable; closes with Escape and keeps focus rules | todo |
+| U5.1 | **Drawer.** Header with kind, name, namespace, status badge and an actions menu (the current buttons and dialogs move into it; RBAC hiding and the missing-verb text stay; each action reports its result with the toast of U2.3); tabs from the Tabs component; resizable; closes with Escape and keeps focus rules | todo |
 | U5.2 | **Overview tab.** Sections as cards: metadata (labels and annotations as chips, long values folded), conditions table, containers table (image, state, restarts, ports, usage), owner chain, kind-specific sections (node, workload, Karpenter, Trivy, Vault Secrets Operator) | todo |
 | U5.3 | **YAML and editor.** The editor fills the tab; the save bar (dry-run preview, save, discard, "copy as kubectl") is fixed at the bottom; the conflict banner sits above the editor; the diff preview opens as a dialog | todo |
 | U5.4 | **Dialogs and forms.** Scale, set image, rollback, taint, expand, confirm, bulk confirm, debug, Helm install and upgrade, create from YAML, credentials (Vault token, kubeconfig), settings: one dialog layout, labelled fields, inline validation, primary action on the right, danger actions in red | todo |
@@ -302,7 +292,7 @@ screenshot test machinery every later stage uses.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U6.1 | **Home page.** Replace the "Choose a cluster" placeholder with U2.5's home: clusters by source with status, role and a direct "Open" (role picker for Vault clusters), favourites, recently opened; D4 | todo |
+| U6.1 | **Home page.** Replace the "Choose a cluster" placeholder with the home of `docs/ui-spec.md` (U2.4): clusters by source with status, role and a direct "Open" (role picker for Vault clusters), favourites, recently opened; D4 | todo |
 | U6.2 | **First run.** Signed in with no credentials: a page that explains the two ways (Vault token, kubeconfig) with the forms side by side and what happens to the credential (sealed copy in this browser) | todo |
 | U6.3 | **Navigation.** Settings and Jobs in the user menu and the palette; the palette hint (Ctrl/Cmd+K) in the top bar; the keyboard help reachable from the menu; browser titles per page (`Pods · prod · Kubelook`) | todo |
 | U6.4 | **Sign-in page, not found, no access, cluster unavailable** in the new layout | todo |
@@ -338,7 +328,7 @@ UI test that clicks the path to each.
 | U8.1 | Cluster overview: cards for node health, failing, pending and not-ready pods, warning timeline, Helm and Flux failure counts, Karpenter summary | todo |
 | U8.2 | Helm: releases table, release details tabs, repositories panel, jobs | todo |
 | U8.3 | Flux dashboard, details and graph | todo |
-| U8.4 | Resource map: legend, colours and icons per kind (U2.1), zoom controls, hover card | todo |
+| U8.4 | Resource map: legend, colours and icons per kind (U2.2), zoom controls, hover card | todo |
 | U8.5 | Karpenter: overview cards, topology treemap, scaling decisions, lists and details | todo |
 | U8.6 | Modules: Gateway API, Vault Secrets Operator, KEDA, External Secrets, cert-manager, Trivy, Permissions and policy, who-can | todo |
 | U8.7 | Screenshot tests of each page with the stand-in data of `web/ui/fixtures.ts`; walkthrough step 11 | todo |

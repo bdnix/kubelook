@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createThemeStore, themeStore } from './theme';
+import { describe, expect, it, vi } from 'vitest';
+import { colorSchemeManager, createThemeStore } from './theme';
 
 function fakeStorage(initial: Record<string, string> = {}) {
   const data = { ...initial };
@@ -13,47 +13,31 @@ function fakeStorage(initial: Record<string, string> = {}) {
 }
 
 describe('theme store', () => {
-  it('defaults to system and sets no data-theme', () => {
-    const root = document.createElement('html');
-    const store = createThemeStore({ storage: fakeStorage(), root });
-    expect(store.getState().theme).toBe('system');
-    expect(root.dataset['theme']).toBeUndefined();
+  it('defaults to system', () => {
+    expect(createThemeStore({ storage: fakeStorage() }).getState().theme).toBe('system');
   });
 
-  it('setTheme(dark) sets data-theme and persists to kubelook.theme', () => {
-    const root = document.createElement('html');
+  it('setTheme persists the choice to kubelook.theme', () => {
     const storage = fakeStorage();
-    const store = createThemeStore({ storage, root });
+    const store = createThemeStore({ storage });
     store.getState().setTheme('dark');
     expect(store.getState().theme).toBe('dark');
-    expect(root.dataset['theme']).toBe('dark');
     expect(storage.data['kubelook.theme']).toBe('dark');
   });
 
-  it('setTheme(system) removes data-theme again', () => {
-    const root = document.createElement('html');
-    const store = createThemeStore({ storage: fakeStorage(), root });
-    store.getState().setTheme('light');
-    expect(root.dataset['theme']).toBe('light');
-    store.getState().setTheme('system');
-    expect(root.dataset['theme']).toBeUndefined();
-  });
-
-  it('applies a stored theme when created', () => {
-    const root = document.createElement('html');
-    const store = createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'dark' }), root });
-    expect(store.getState().theme).toBe('dark');
-    expect(root.dataset['theme']).toBe('dark');
+  it('starts from a stored theme', () => {
+    expect(createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'dark' }) }).getState().theme).toBe(
+      'dark',
+    );
   });
 
   it('ignores an invalid stored value', () => {
-    const root = document.createElement('html');
-    const store = createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'neon' }), root });
-    expect(store.getState().theme).toBe('system');
+    expect(createThemeStore({ storage: fakeStorage({ 'kubelook.theme': 'neon' }) }).getState().theme).toBe(
+      'system',
+    );
   });
 
   it('keeps working when storage throws', () => {
-    const root = document.createElement('html');
     const broken = {
       getItem: () => {
         throw new Error('blocked');
@@ -62,21 +46,33 @@ describe('theme store', () => {
         throw new Error('blocked');
       },
     };
-    const store = createThemeStore({ storage: broken, root });
+    const store = createThemeStore({ storage: broken });
     expect(store.getState().theme).toBe('system');
     store.getState().setTheme('dark');
     expect(store.getState().theme).toBe('dark');
-    expect(root.dataset['theme']).toBe('dark');
   });
 });
 
-describe('themeStore', () => {
-  it('is the shared store: setting the theme applies it to the page', () => {
-    expect(themeStore.getState().theme).toBe('system');
-    themeStore.getState().setTheme('dark');
-    expect(themeStore.getState().theme).toBe('dark');
-    expect(document.documentElement.dataset['theme']).toBe('dark');
-    themeStore.getState().setTheme('system');
-    expect(document.documentElement.dataset['theme']).toBeUndefined();
+describe('colorSchemeManager', () => {
+  it('reads and writes the store, with "system" as Mantine\'s "auto"', () => {
+    const store = createThemeStore({ storage: fakeStorage() });
+    const manager = colorSchemeManager(store);
+    expect(manager.get('light')).toBe('auto');
+    manager.set('dark');
+    expect(store.getState().theme).toBe('dark');
+    manager.set('auto');
+    expect(store.getState().theme).toBe('system');
+  });
+
+  it('tells Mantine about changes made elsewhere until it unsubscribes', () => {
+    const store = createThemeStore({ storage: fakeStorage() });
+    const manager = colorSchemeManager(store);
+    const onUpdate = vi.fn();
+    manager.subscribe(onUpdate);
+    store.getState().setTheme('light');
+    expect(onUpdate).toHaveBeenLastCalledWith('light');
+    manager.unsubscribe();
+    store.getState().setTheme('dark');
+    expect(onUpdate).toHaveBeenCalledTimes(1);
   });
 });

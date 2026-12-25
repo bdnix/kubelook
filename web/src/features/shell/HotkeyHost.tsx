@@ -1,8 +1,8 @@
+import { Dialog } from '../../components/Dialog';
 import { useEffect, useRef, useState } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { createHotkeys, isTypingTarget } from '../../lib/hotkeys';
 import { clusterPath } from '../../lib/paths';
-import { useFocusTrap } from '../../lib/useFocusTrap';
 import { Button } from '../../components/Button';
 
 /** The input that filters the list in view: the one labelled "Field filter". */
@@ -22,24 +22,8 @@ const SHORTCUTS: Array<[string, string]> = [
 ];
 
 function Help({ onClose }: { onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref);
-  useEffect(() => ref.current?.focus(), []);
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts"
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      <h2>Keyboard shortcuts</h2>
+    <Dialog title="Keyboard shortcuts" onClose={() => onClose()}>
       <dl>
         {SHORTCUTS.map(([keys, what]) => (
           <div key={keys}>
@@ -51,7 +35,7 @@ function Help({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
       <Button onClick={onClose}>Close</Button>
-    </div>
+    </Dialog>
   );
 }
 

@@ -363,16 +363,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          node: "true"
-      - name: Install dependencies
-        run: npm ci
-        working-directory: web
-      - name: Build application and run UI tests (in the runner's Google Chrome)
-        run: make test-ui
-        env:
-          PLAYWRIGHT_CHROMIUM_EXECUTABLE: /usr/bin/google-chrome
+      - name: Build application and run UI tests, comparing screenshots (in the pinned Playwright image)
+        run: make test-ui-screens
       - name: Upload test report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

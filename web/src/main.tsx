@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/theme.css';
-import './state/theme'; // applies the stored theme before the first paint
 import { App } from './App';
+import { Toasts } from './components/Toasts';
+import { ThemeProvider } from './theme/ThemeProvider';
 
 const root = document.getElementById('root');
 if (!root) {
@@ -10,6 +11,9 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ThemeProvider>
+      <App />
+      <Toasts />
+    </ThemeProvider>
   </StrictMode>,
 );

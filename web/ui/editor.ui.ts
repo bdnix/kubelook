@@ -18,10 +18,16 @@ async function openYamlTab(page: import('@playwright/test').Page, url = dep) {
   return drawer;
 }
 
-async function typeAtEnd(page: import('@playwright/test').Page, text: string) {
+/**
+ * Adds an empty comment line to the editor and waits until the editor holds it. The line has no
+ * letters, spaces or colons: Monaco opens its suggestion list on those, and the list covers the Save button the
+ * test clicks next.
+ */
+async function addEmptyComment(page: import('@playwright/test').Page) {
   await page.locator('.monaco-editor').first().click();
   await page.keyboard.press('Control+End');
-  await page.keyboard.type(text);
+  await page.keyboard.type('\n#');
+  await expect.poll(() => editorText(page)).toMatch(/^\s*#$/m);
 }
 
 test('the YAML tab shows the object in Monaco and a change enables Preview, which shows the dry-run diff', async ({
@@ -46,7 +52,7 @@ test('the YAML tab shows the object in Monaco and a change enables Preview, whic
   await expect.poll(() => editorText(page)).toContain('replicas: 2');
   await expect(drawer.getByRole('button', { name: 'Preview' })).toBeDisabled();
 
-  await typeAtEnd(page, '\n# edited');
+  await addEmptyComment(page);
   await expect(drawer.getByRole('button', { name: 'Preview' })).toBeEnabled();
   await drawer.getByRole('button', { name: 'Preview' }).click();
   await expect(drawer.getByLabel('Preview of the change')).toContainText('replicas: 3');
@@ -73,7 +79,7 @@ test('Save sends a PUT with the loaded resourceVersion and the CSRF token', asyn
 
   const drawer = await openYamlTab(page);
   await expect.poll(() => editorText(page)).toContain('replicas: 2');
-  await typeAtEnd(page, '\n# edited');
+  await addEmptyComment(page);
   await drawer.getByRole('button', { name: 'Save' }).click();
   await expect(drawer.getByText('Saved.')).toBeVisible();
   expect(csrf).toBe('csrf-1');
@@ -92,7 +98,7 @@ test('a 409 on Save shows the conflict banner', async ({ page }) => {
   );
   const drawer = await openYamlTab(page);
   await expect.poll(() => editorText(page)).toContain('replicas: 2');
-  await typeAtEnd(page, '\n# edited');
+  await addEmptyComment(page);
   await drawer.getByRole('button', { name: 'Save' }).click();
   await expect(drawer.getByText('The object changed since you loaded it')).toBeVisible();
 });

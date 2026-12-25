@@ -175,7 +175,7 @@ describe('ActionMenu', () => {
     await userEvent.click((await openMenu()).getByRole('menuitem', { name: 'Delete' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete Deployment web?' });
     expect(dialog).toHaveTextContent('Deployment web in ns');
-    expect(dialog).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     await userEvent.click((await openMenu()).getByRole('menuitem', { name: 'Rollout restart' }));

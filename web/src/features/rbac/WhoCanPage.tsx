@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useDiscovery } from '../../api/discovery';
@@ -90,7 +91,7 @@ export function WhoCanPage({ cluster }: { cluster: string }) {
       ))}
       <p>Other authorizers, if any, are not shown.</p>
       {!ready && <p>Choose a verb and a resource.</p>}
-      {ready && rbac.loading && <p role="status">Loading…</p>}
+      {ready && rbac.loading && <Loading />}
       {result && result.subjects.length === 0 && (
         <p>No subject has this permission through the bindings you can list.</p>
       )}

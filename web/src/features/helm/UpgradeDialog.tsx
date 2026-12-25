@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Dialog } from '../../components/Dialog';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
 import { diffLines } from '../../lib/diff';
-import { useFocusTrap } from '../../lib/useFocusTrap';
 import { stringify } from 'yaml';
 import { YamlEditor } from '../editor/lazyEditors';
 import { SavePreview } from '../editor/SavePreview';
@@ -28,8 +28,6 @@ export function UpgradeDialog({
   const reveal = useRevealValues(cluster, release.namespace, release.name);
   const preview = usePreview(cluster);
   const job = useHelmJob(cluster);
-  const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref);
   const [chart, setChart] = useState<ChartInput>({ source: '', chart: release.chart, version: '', oci: '' });
   const [original, setOriginal] = useState('');
   const [text, setText] = useState('');
@@ -63,15 +61,7 @@ export function UpgradeDialog({
     return v.ok && Object.keys(v.value).length > 0 ? stringify(v.value, { lineWidth: 0 }) : '';
   };
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Upgrade ${release.name}`}
-      tabIndex={-1}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <h2>{`Upgrade ${release.name}`}</h2>
+    <Dialog title={`Upgrade ${release.name}`} onClose={() => onClose()}>
       <ChartFields value={chart} onChange={setChart} repositories={repos.data ?? []} />
       <YamlEditor label="Values (YAML)" value={text} onChange={setText} />
       <ErrorText
@@ -106,6 +96,6 @@ export function UpgradeDialog({
       >
         Confirm upgrade
       </Button>
-    </div>
+    </Dialog>
   );
 }

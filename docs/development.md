@@ -33,7 +33,9 @@ cd web && npm ci
 | `make test-frontend FILE=src/x.test.tsx` | Vitest, one file or all | `Test Files  N passed` |
 | `make coverage` | all unit tests with coverage reports (`coverage.out`, `web/coverage/lcov.info`); Codecov gates them in CI | `COVERAGE OK` |
 | `make build` | web build, embed in the Go binary, `bin/kubelook` | `BUILD OK` |
-| `make test-ui` | browser tests of the built web app, with the API answered by the tests (`web/ui`) | `N passed` |
+| `make test-ui` | browser tests of the built web app, with the API answered by the tests (`web/ui`), screenshots not compared | `N passed` |
+| `make test-ui-screens` | the same inside the pinned Playwright image, as CI runs them, with screenshots compared (needs Docker) | `N passed` |
+| `make test-ui-update` | the same, rewriting the screenshot baselines that differ | `N passed` |
 | `make image` | the container image `kubelook:dev` | |
 | `make it-up` / `make it` / `make it-down` | the integration environment (two Kubelook replicas sharing a database server, one kind cluster, Vault, a sign-in stand-in); the store's tests against that database and the integration tests; remove it | `IT UP` / `INTEGRATION OK` / `IT DOWN` |
 | `make e2e` | the browser tests of the whole stack (`test/e2e`); needs `make it-up` | `E2E OK` |
@@ -45,6 +47,15 @@ The web build rewrites `internal/webui/dist`, which the Go build embeds, so neve
 
 `make test-ui` uses Playwright's Chromium: `cd web && npx playwright install --with-deps chromium`. Where a Chromium is already
 installed elsewhere, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to it.
+
+### Screenshots
+
+The UI tests screenshot the gallery (`web/gallery.html`, every shared component in its states) and the screens at
+1440×900 in both themes (`screen()` in `web/ui/screen.ts`). Baselines live in `web/ui/__screenshots__/`. Another
+machine draws fonts slightly differently, so screenshots are compared only inside the Playwright image of the version
+`web/package.json` pins (`hack/ui-image.sh`), on amd64 everywhere, as CI runs them. After changing how something looks,
+run `make test-ui-update`, look at every changed image, and commit them with the change. The gallery is built only for
+the UI tests (`vite build --mode ui`, into `web/dist-ui/`); the production build never contains it.
 
 ## Repository layout
 

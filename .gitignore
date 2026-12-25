@@ -14,3 +14,5 @@
 
 web/test-results/
 web/playwright-report/
+/web/dist-ui/
+.DS_Store

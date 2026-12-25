@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '../test/render';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Button } from './Button';
@@ -18,6 +19,13 @@ describe('Field', () => {
   it('renders a textarea when asked', () => {
     render(<Field label="Paste it" multiline />);
     expect(screen.getByLabelText('Paste it').tagName).toBe('TEXTAREA');
+  });
+
+  it('marks the input invalid and describes it with the error', () => {
+    render(<Field label="Replicas" hint="0 to 100" error="Must be a whole number" />);
+    const input = screen.getByLabelText('Replicas');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(/Must be a whole number/);
   });
 
   it('shows hint text associated with the input', () => {

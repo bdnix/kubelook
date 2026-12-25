@@ -1,3 +1,5 @@
+import { Tabs } from '../../components/Tabs';
+import { Loading } from '../../components/Loading';
 import { useEffect, useState } from 'react';
 import { useAccess } from '../../api/access';
 import { Banner } from '../../components/Banner';
@@ -221,23 +223,10 @@ export function DetailsDrawer({ cluster, group, kind, namespace, name, onClose }
       {state.state === 'deleted' && <Banner kind="warning">This object was deleted.</Banner>}
       {state.state === 'error' && <Banner kind="error">{state.message}</Banner>}
       {state.state === 'missing' && <p>{`${kind} ${name} was not found.`}</p>}
-      {state.state === 'loading' && <p role="status">Loading…</p>}
+      {state.state === 'loading' && <Loading />}
       {object && (
         <>
-          <div role="tablist" aria-label="Details">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-              >
-                {t.title}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel">
+          <Tabs label="Details" tabs={tabs} value={tab} onChange={setTab}>
             {tab === 'overview' && <MetricsPanel cluster={cluster} kind={kind} object={object} />}
             {tab === 'overview' && (
               <OverviewTab
@@ -274,7 +263,7 @@ export function DetailsDrawer({ cluster, group, kind, namespace, name, onClose }
                 pods={pods}
               />
             )}
-          </div>
+          </Tabs>
         </>
       )}
     </div>

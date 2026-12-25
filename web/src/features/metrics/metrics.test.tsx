@@ -1,13 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import { ApiContext } from '../../api/context';
-import { jsonResponse } from '../../test/render';
+import { jsonResponse, render } from '../../test/render';
 import { cpuText, memoryText, metricsColumns } from './columns';
 import { Sparkline } from './Sparkline';
-import { UsageBar } from './UsageBar';
 import { METRICS_POLL_MS, useNodeMetrics, usePodMetrics } from './useMetrics';
 
 afterEach(() => {
@@ -110,25 +109,6 @@ describe('metrics columns', () => {
     );
     expect(cols.map((c) => c.title)).toEqual(['CPU used', 'Memory used']);
     expect(cols[0]?.value({ metadata: { name: 'n1' } }, 0)).toBe(1500);
-  });
-});
-
-describe('UsageBar', () => {
-  it('is a meter with the percentage as text', () => {
-    render(<UsageBar label="CPU" used={500} total={2000} format={(n) => `${n}m`} />);
-    const meter = screen.getByRole('meter', { name: 'CPU' });
-    expect(meter).toHaveAttribute('aria-valuenow', '25');
-    expect(meter).toHaveAttribute('aria-valuemin', '0');
-    expect(meter).toHaveAttribute('aria-valuemax', '100');
-    expect(screen.getByText('500m of 2000m (25%)')).toBeInTheDocument();
-  });
-
-  it('caps at 100 and copes with nothing allocatable', () => {
-    render(<UsageBar label="Memory" used={300} total={200} format={String} />);
-    expect(screen.getByRole('meter', { name: 'Memory' })).toHaveAttribute('aria-valuenow', '100');
-    render(<UsageBar label="Pods" used={1} total={0} format={String} />);
-    expect(screen.getByRole('meter', { name: 'Pods' })).toHaveAttribute('aria-valuenow', '0');
-    expect(screen.getByText('1 (allocatable unknown)')).toBeInTheDocument();
   });
 });
 

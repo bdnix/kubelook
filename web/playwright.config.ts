@@ -17,10 +17,21 @@ export default defineConfig({
       executablePath: process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE'] || undefined,
     },
   },
-  expect: { timeout: 10_000 },
+  // Every pixel is compared, with a per-pixel tolerance of 0.01 (YIQ). Playwright's default, 0.2, let a change between two
+  // dark colours (0.15) pass unseen, and a change of one palette shade is about 0.10. Exactly 0 fails between CPUs:
+  // the pinned image smooths curved edges one or two levels differently on a CI runner than emulated on a Mac
+  // (at most 0.0052), and 0.01 still catches a change of four grey levels (0.015).
+  expect: { timeout: 10_000, toHaveScreenshot: { threshold: 0.01, maxDiffPixels: 0 } },
+  // Screenshots (ui/screen.ts) are compared only inside the pinned Playwright image (hack/ui-image.sh), where
+  // CI runs them and their baselines are made: another machine renders fonts differently. Elsewhere the
+  // tests still run and only skip the comparison.
+  ignoreSnapshots: process.env['KUBELOOK_SCREENSHOTS'] !== '1',
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
   webServer: {
-    command: 'npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
+    // The app with the gallery page (vite.config.ts, mode "ui").
+    command:
+      'npx vite build --mode ui && npx vite preview --mode ui --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env['CI'],
     timeout: 120_000,

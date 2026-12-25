@@ -1,0 +1,73 @@
+/* The look of Table (approved on the pods screen, U2.3): the header and every row share one grid template. */
+.kl-table-grid {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  outline: none;
+}
+.kl-table-grid:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+.kl-table-head,
+.kl-table-row {
+  display: grid;
+  grid-template-columns: var(--kl-cols);
+  align-items: center;
+  box-sizing: border-box;
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-table-head {
+  height: 37px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  font-weight: 600;
+}
+.kl-table-sort {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.kl-table-sort[data-end] {
+  justify-content: flex-end;
+}
+.kl-table-sort:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+.kl-table-row {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.kl-table-row:hover {
+  background: var(--mantine-color-default-hover);
+}
+.kl-table-row[aria-selected='true'] {
+  background: var(--mantine-primary-color-light);
+}
+/* The row the arrow keys are on, shown while the list has the focus. */
+.kl-table-grid:focus-visible .kl-table-row[data-active] {
+  box-shadow: inset 3px 0 0 var(--mantine-primary-color-filled);
+}
+.kl-table-cell {
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kl-table-cell[data-badge] {
+  display: flex;
+  align-items: center;
+}
+.kl-table-cell[data-end] {
+  text-align: right;
+}
+.kl-table-check {
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Banner } from './Banner';
 
 const QUERY = '(min-width: 1024px)';
 
@@ -17,9 +18,5 @@ export function SmallScreenBanner({
     return () => mql.removeEventListener('change', update);
   }, [matchMedia]);
   if (!narrow) return null;
-  return (
-    <p role="status" className="small-screen">
-      Kubelook is designed for desktop browsers.
-    </p>
-  );
+  return <Banner kind="info">Kubelook is designed for desktop browsers.</Banner>;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAccess, type AccessCheck } from '../../api/access';
-import { Button } from '../../components/Button';
+import { Menu } from '../../components/Menu';
 import { ACTIONS, missingPermission } from '../../kinds/actions';
 import { getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
@@ -53,7 +53,6 @@ export function ActionMenu({
   revisions = [],
   clipboard,
 }: ActionMenuProps) {
-  const [open, setOpen] = useState(false);
   const [active, setActive] = useState<string>();
   const { run, busy, error, reset } = useAction(cluster);
   const refreshJobs = useRefreshJobs();
@@ -87,7 +86,6 @@ export function ActionMenu({
   };
 
   const choose = (id: string) => {
-    setOpen(false);
     const def = ACTIONS[id];
     const direct = !def?.destructive && !['scale', 'setImage', 'expandPVC', 'rollback', 'taint'].includes(id);
     if (direct) void exec(id);
@@ -95,30 +93,21 @@ export function ActionMenu({
   };
 
   return (
-    <div className="action-menu">
-      <Button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} disabled={disabled}>
-        Actions
-      </Button>
-      {open && (
-        <div role="menu" aria-label="Actions">
-          {known.map((id, i) => {
-            const allowed = access.data?.[i]?.allowed;
-            const denied = allowed === false;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="menuitem"
-                disabled={denied}
-                title={denied ? missingPermission(checks[i] as AccessCheck) : undefined}
-                onClick={() => choose(id)}
-              >
-                {(ACTIONS[id] as (typeof ACTIONS)[string]).label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+    <>
+      <Menu
+        label="Actions"
+        disabled={disabled}
+        items={known.map((id, i) => {
+          const denied = access.data?.[i]?.allowed === false;
+          return {
+            label: (ACTIONS[id] as (typeof ACTIONS)[string]).label,
+            onClick: () => choose(id),
+            disabled: denied,
+            title: denied ? missingPermission(checks[i] as AccessCheck) : undefined,
+            danger: id === 'delete',
+          };
+        })}
+      />
       {active === 'scale' && (
         <ScaleDialog
           kind={kind}
@@ -221,6 +210,6 @@ export function ActionMenu({
           <p>{`This acts on ${kind} ${name}${namespace ? ` in ${namespace}` : ''}.`}</p>
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 }

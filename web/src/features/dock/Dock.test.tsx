@@ -1,4 +1,5 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { render } from '../../test/render';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dockStore, logTab } from '../../state/dock';

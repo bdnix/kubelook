@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { findResource, useDiscovery } from '../../api/discovery';
@@ -110,7 +111,7 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
   }
   if (opened.status === 'opening') return <p role="status">Opening the cluster…</p>;
   if (discovery.isError) return <Banner kind="error">{discovery.error.message}</Banner>;
-  if (!discovery.data) return <p role="status">Loading…</p>;
+  if (!discovery.data) return <Loading />;
   if (!resource) return <p>{`This cluster does not serve ${kind}.`}</p>;
 
   if (live.status === 'error') {
@@ -176,7 +177,7 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
         filter={filtered.filter}
       />
       {live.status === 'loading' ? (
-        <p role="status">Loading…</p>
+        <Loading />
       ) : (
         <Table
           label={descriptor.title}

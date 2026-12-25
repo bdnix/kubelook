@@ -1,3 +1,4 @@
+import { Loading } from '../../components/Loading';
 import { useNavigate } from 'react-router';
 import { Banner } from '../../components/Banner';
 import { Graph } from '../../components/Graph';
@@ -29,7 +30,7 @@ export function RelatedMap({
   return (
     <section aria-label="Related resources">
       {map.status === 'error' && <Banner kind="error">{map.error}</Banner>}
-      {map.status === 'loading' && <p role="status">Loading…</p>}
+      {map.status === 'loading' && <Loading />}
       {map.graph && (
         <Graph
           label="Related resources"

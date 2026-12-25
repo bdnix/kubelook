@@ -1,3 +1,4 @@
+import { Tabs } from '../../components/Tabs';
 import { useState } from 'react';
 import { formatAge } from '../../lib/age';
 import { getString } from '../../lib/path';
@@ -32,21 +33,21 @@ export function ScalingDecisions({ events, now }: { events: K8sObject[]; now: nu
       <p>
         Kubernetes keeps events for a short time only, so this lists only the events the cluster still holds.
       </p>
-      <div role="tablist" aria-label="Decisions">
-        {TABS.map(([d, l]) => (
-          <button key={d} type="button" role="tab" aria-selected={tab === d} onClick={() => setTab(d)}>
-            {`${l} (${groups.get(d)?.length ?? 0})`}
-          </button>
-        ))}
-      </div>
-      <ul aria-label={label}>
-        {shown.map((e, i) => (
-          <li key={i}>
-            <strong>{getString(e, 'reason')}</strong> {getString(e, 'message') || getString(e, 'note')}{' '}
-            <em>{objectOf(e)}</em> {formatAge(when(e), now)}
-          </li>
-        ))}
-      </ul>
+      <Tabs
+        label="Decisions"
+        tabs={TABS.map(([d, l]) => ({ id: d, title: `${l} (${groups.get(d)?.length ?? 0})` }))}
+        value={tab}
+        onChange={setTab}
+      >
+        <ul aria-label={label}>
+          {shown.map((e, i) => (
+            <li key={i}>
+              <strong>{getString(e, 'reason')}</strong> {getString(e, 'message') || getString(e, 'note')}{' '}
+              <em>{objectOf(e)}</em> {formatAge(when(e), now)}
+            </li>
+          ))}
+        </ul>
+      </Tabs>
     </>
   );
 }

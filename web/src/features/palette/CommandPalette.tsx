@@ -1,17 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Dialog } from '../../components/Dialog';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useFocusTrap } from '../../lib/useFocusTrap';
 import { fuzzyScore, usePaletteItems, type PaletteItem } from './usePaletteItems';
 
 function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void }) {
   const navigate = useNavigate();
   const listId = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  useFocusTrap(ref);
-  useEffect(() => input.current?.focus(), []);
 
   const shown = useMemo(
     () =>
@@ -30,20 +26,9 @@ function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void
   };
 
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command palette"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
+    <Dialog title="Command palette" onClose={() => onClose()}>
       <input
-        ref={input}
+        data-autofocus
         role="combobox"
         aria-expanded="true"
         aria-controls={listId}
@@ -84,7 +69,7 @@ function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () => void
         ))}
       </ul>
       {shown.length === 0 && <p>Nothing matches.</p>}
-    </div>
+    </Dialog>
   );
 }
 
