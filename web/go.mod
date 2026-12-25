@@ -2,4 +2,4 @@
 // skip Go files that npm packages ship inside web/node_modules. It has no code.
 module example.invalid/kubelook-web-ignore
 
-go 1.27.4
+go 1.27.5
