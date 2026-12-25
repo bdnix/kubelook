@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Checkbox, TextInput } from '@mantine/core';
+import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { Column, Status } from '../kinds/types';
 import { getString } from '../lib/path';
 import { visibleRange } from '../lib/window';
 import type { K8sObject } from '../state/live';
 import { StatusBadge } from './StatusBadge';
+import './Table.css';
 
 export interface TableProps {
   label: string;
@@ -28,6 +31,16 @@ const OVERSCAN = 5;
 const DEFAULT_VIEWPORT = 480;
 
 type Sort = { id: string; dir: 'asc' | 'desc' } | null;
+
+/** Numbers and ages line up on the right, so their digits align. */
+const atEnd = (c: Column) => c.sort === 'number' || c.sort === 'age';
+
+/** The grid template: the select box, then a width per column type; the name gets the most room. */
+function template(columns: Column[]): string {
+  const width = (c: Column) =>
+    c.id === 'name' ? 'minmax(200px, 2.5fr)' : atEnd(c) ? 'minmax(64px, 0.6fr)' : 'minmax(96px, 1fr)';
+  return ['36px', ...columns.map(width)].join(' ');
+}
 
 function compare(col: Column, a: K8sObject, b: K8sObject, now: number): number {
   switch (col.sort) {
@@ -178,21 +191,25 @@ export function Table({
   };
 
   const rowId = (i: number) => `${label}-row-${i}`.replace(/\s+/g, '-');
-  const cell = (c: Column, row: K8sObject) =>
-    c.id === 'status' && statusOf ? (
-      <StatusBadge status={statusOf(row)} />
-    ) : c.text ? (
-      c.text(row, now)
-    ) : (
-      String(c.value(row, now))
-    );
+  const text = (c: Column, row: K8sObject) => (c.text ? c.text(row, now) : String(c.value(row, now)));
+  const cell = (c: Column, row: K8sObject) => {
+    if (c.id === 'status' && statusOf) return <StatusBadge status={statusOf(row)} />;
+    return c.id === 'name' ? <strong style={{ fontWeight: 500 }}>{text(c, row)}</strong> : text(c, row);
+  };
 
   return (
     <div className="table">
-      <label>
-        Filter {label}
-        <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      </label>
+      <TextInput
+        type="search"
+        size="sm"
+        w={240}
+        mb="sm"
+        aria-label={`Filter ${label}`}
+        placeholder="Filter"
+        leftSection={<IconSearch size={14} />}
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
       <div
         role="grid"
         aria-label={label}
@@ -200,25 +217,33 @@ export function Table({
         aria-activedescendant={shown.length > 0 ? rowId(activeIndex) : undefined}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        className="grid"
+        className="kl-table-grid"
+        style={{ '--kl-cols': template(columns) } as CSSProperties}
       >
-        <div role="row" className="grid-head">
-          <span role="columnheader" className="grid-check" />
-          {columns.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              role="columnheader"
-              aria-sort={sort?.id === c.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              onClick={() => sortBy(c.id)}
-            >
-              {c.title}
-            </button>
-          ))}
+        <div role="row" className="kl-table-head">
+          <span role="columnheader" className="kl-table-check" />
+          {columns.map((c) => {
+            const dir = sort?.id === c.id ? sort.dir : undefined;
+            const Arrow = dir === 'asc' ? IconArrowUp : IconArrowDown;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="columnheader"
+                className="kl-table-sort"
+                data-end={atEnd(c) || undefined}
+                aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}
+                onClick={() => sortBy(c.id)}
+              >
+                {c.title}
+                {dir && <Arrow size={12} aria-hidden />}
+              </button>
+            );
+          })}
         </div>
         <div
           ref={scroller}
-          className="grid-body"
+          role="rowgroup"
           style={{ height, overflowY: 'auto' }}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
@@ -233,7 +258,8 @@ export function Table({
                   role="row"
                   aria-rowindex={index + 1}
                   aria-selected={selected.has(key)}
-                  className={index === activeIndex ? 'grid-row active' : 'grid-row'}
+                  className="kl-table-row"
+                  data-active={index === activeIndex || undefined}
                   style={{
                     position: 'absolute',
                     top: index * rowHeight,
@@ -244,9 +270,9 @@ export function Table({
                   onClick={() => setActive(index)}
                   onDoubleClick={() => onOpen?.(row)}
                 >
-                  <span role="gridcell" className="grid-check">
-                    <input
-                      type="checkbox"
+                  <span role="gridcell" className="kl-table-check">
+                    <Checkbox
+                      size="xs"
                       aria-label={`Select ${getString(row, 'metadata.name')}`}
                       checked={selected.has(key)}
                       onChange={() => undefined}
@@ -254,7 +280,14 @@ export function Table({
                     />
                   </span>
                   {columns.map((c) => (
-                    <span key={c.id} role="gridcell">
+                    <span
+                      key={c.id}
+                      role="gridcell"
+                      className="kl-table-cell"
+                      data-end={atEnd(c) || undefined}
+                      data-badge={(c.id === 'status' && statusOf !== undefined) || undefined}
+                      title={c.id === 'status' ? undefined : text(c, row)}
+                    >
                       {cell(c, row)}
                     </span>
                   ))}

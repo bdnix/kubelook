@@ -9,6 +9,7 @@ for (const [id, title] of [
   ['button', 'Button'],
   ['form', 'Form fields'],
   ['states', 'Empty, loading and usage'],
+  ['table', 'Table'],
   ['tabs', 'Tabs'],
   ['confirm', 'Confirm dialog'],
   ['banner', 'Banner'],

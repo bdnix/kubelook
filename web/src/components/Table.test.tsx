@@ -72,8 +72,8 @@ describe('Table', () => {
 
   it('shows the rows that scroll into view', () => {
     const rows = Array.from({ length: 1000 }, (_, i) => obj(i));
-    const { container } = renderTable(rows);
-    const body = container.querySelector('.grid-body') as HTMLElement;
+    renderTable(rows);
+    const body = within(screen.getByRole('grid')).getByRole('rowgroup');
     fireEvent.scroll(body, { target: { scrollTop: 32 * 500 } });
     expect(names()).toContain('pod-500');
     expect(names()).not.toContain('pod-000');
@@ -163,7 +163,7 @@ describe('Table', () => {
       expect.objectContaining({ metadata: expect.objectContaining({ name: 'pod-002' }) }),
     );
     await userEvent.click(bodyRows()[1] as HTMLElement);
-    expect(bodyRows()[1]).toHaveClass('active');
+    expect(screen.getByRole('grid')).toHaveAttribute('aria-activedescendant', bodyRows()[1]?.id);
   });
 
   it('shows the status column as a badge when a status function is given', () => {
