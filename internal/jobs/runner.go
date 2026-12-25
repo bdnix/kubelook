@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/clock"
@@ -23,7 +24,7 @@ type Limits struct{ Helm, Other int }
 const (
 	defaultHelmLimit  = 5
 	defaultOtherLimit = 2
-	maxMessage        = 1000
+	maxMessage        = 1000 // bytes
 )
 
 // Deps are the Runner's dependencies.
@@ -287,15 +288,26 @@ func (r *Runner) finish(ctx context.Context, h *held, status Status, message str
 		offers = []string{}
 	}
 	ob, _ := json.Marshal(offers)
-	if len(message) > maxMessage {
-		message = message[:maxMessage]
-	}
-	ok, err := r.d.Store.Finish(context.WithoutCancel(ctx), h.id, r.d.ReplicaID, string(status), message, string(ob), r.d.Clock.Now())
+	ok, err := r.d.Store.Finish(context.WithoutCancel(ctx), h.id, r.d.ReplicaID, string(status), storable(message), string(ob), r.d.Clock.Now())
 	if err != nil {
 		r.d.Log.Error("recording job outcome", "job", h.id, "error", err.Error())
 	} else if !ok {
 		r.d.Log.Warn("job outcome not recorded: the job no longer belongs to this replica", "job", h.id)
 	}
+}
+
+// storable makes a message text that every database accepts, of at most maxMessage bytes: a database server refuses
+// invalid UTF-8 and NUL, and the outcome of the job would be lost with the message.
+func storable(message string) string {
+	message = strings.ReplaceAll(strings.ToValidUTF8(message, "\uFFFD"), "\x00", "\uFFFD")
+	if len(message) <= maxMessage {
+		return message
+	}
+	end := maxMessage
+	for !utf8.RuneStart(message[end]) {
+		end--
+	}
+	return message[:end]
 }
 
 // open turns a stored row into a Job with its parameters opened.
