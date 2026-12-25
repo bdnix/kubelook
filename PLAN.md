@@ -292,7 +292,7 @@ from approved parts.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U6.1 | **Home page.** Replace the "Choose a cluster" placeholder with the home of `docs/ui-spec.md` (U2.4): clusters by source with status, role and a direct "Open" (role picker for Vault clusters), favourites, recently opened; D4 | todo |
+| U6.1 | **Home page.** Extend the plain cluster list that U3.1 put there (the owner rejected a blank page) to the home of `docs/ui-spec.md` (U2.4): clusters by source with status, role and a direct "Open" (role picker for Vault clusters), favourites, recently opened; D4 | todo |
 | U6.2 | **First run.** Signed in with no credentials: a page that explains the two ways (Vault token, kubeconfig) with the forms side by side and what happens to the credential (sealed copy in this browser) | todo |
 | U6.3 | **Navigation.** Settings and Jobs in the user menu and the palette; the palette hint (Ctrl/Cmd+K) in the top bar; the keyboard help reachable from the menu; browser titles per page (`Pods · prod · Kubelook`) | todo |
 | U6.4 | **Sign-in page, not found, no access, cluster unavailable** in the new layout | todo |

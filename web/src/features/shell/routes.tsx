@@ -9,7 +9,8 @@ import { Banner } from '../../components/Banner';
 import { SignInPage } from '../auth/SignInPage';
 import { ClusterPage } from '../clusters/ClusterPage';
 import { ClusterRail } from '../clusters/ClusterRail';
-import { useClusters } from '../clusters/useClusters';
+import { ClusterList } from '../clusters/ClusterList';
+import { useClusters, type Source } from '../clusters/useClusters';
 import { SmallScreenBanner } from '../../components/SmallScreenBanner';
 import { DockPage } from '../dock/DockPage';
 import { HotkeyHost } from './HotkeyHost';
@@ -33,10 +34,14 @@ function Home({
   me,
   restore,
   hasClusters,
+  sources,
+  vaultDown,
 }: {
   me: Me;
   restore: RestoreState;
   hasClusters: boolean | undefined;
+  sources: Source[];
+  vaultDown: boolean;
 }) {
   if (restore.state === 'restoring' || hasClusters === undefined) return <Loading />;
   if (!hasClusters) {
@@ -48,7 +53,16 @@ function Home({
       </>
     );
   }
-  return <h1>Choose a cluster</h1>;
+  return (
+    <>
+      <h1>Choose a cluster</h1>
+      <ClusterList
+        sources={sources}
+        favourites={me.settings.favouriteClusters ?? []}
+        vaultUnreachable={vaultDown}
+      />
+    </>
+  );
 }
 
 function NotFound() {
@@ -122,7 +136,18 @@ function SignedIn({ me }: { me: Me }) {
     >
       <HotkeyHost />
       <Routes>
-        <Route path="/" element={<Home me={me} restore={restore} hasClusters={hasClusters} />} />
+        <Route
+          path="/"
+          element={
+            <Home
+              me={me}
+              restore={restore}
+              hasClusters={hasClusters}
+              sources={sources ?? []}
+              vaultDown={vaultDown}
+            />
+          }
+        />
         <Route path="/settings" element={<SettingsPage me={me} />} />
         <Route path="/c/:cluster/*" element={<ClusterPage />} />
         <Route path="*" element={<NotFound />} />
