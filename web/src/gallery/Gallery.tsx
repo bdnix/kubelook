@@ -10,6 +10,7 @@ import { ButtonSheet } from './ButtonSheet';
 import { FormSheet } from './FormSheet';
 import { PodsScreen } from './PodsScreen';
 import { StatesSheet } from './StatesSheet';
+import { TabsSheet } from './TabsSheet';
 import { ToastSheet } from './ToastSheet';
 import { TokenSheet } from './TokenSheet';
 
@@ -71,6 +72,7 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
       </Group>
     ),
   },
+  { id: 'tabs', title: 'Tabs', content: <TabsSheet /> },
   { id: 'toast', title: 'Toast', content: <ToastSheet /> },
   {
     id: 'confirm',

@@ -1,3 +1,4 @@
+import { Tabs } from '../../components/Tabs';
 import { useState } from 'react';
 import { findResource, useDiscovery } from '../../api/discovery';
 import { useNow } from '../../lib/clock';
@@ -49,26 +50,21 @@ export function KarpenterPage({ cluster }: { cluster: string }) {
   });
   return (
     <>
-      <div role="tablist" aria-label="Karpenter">
-        {TABS.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
-      {tab === 'Overview' && (
-        <KarpenterOverview
-          cluster={cluster}
-          nodes={nodes.items}
-          pools={pools.items}
-          claims={claims.items}
-          overlays={overlays.items}
-          events={[]}
-          now={now}
-        />
-      )}
-      {tab === 'Topology' && <Topology nodes={nodes.items} />}
-      {tab === 'Scaling decisions' && <ScalingDecisions events={karpenterEvents} now={now} />}
+      <Tabs label="Karpenter" tabs={TABS.map((t) => ({ id: t, title: t }))} value={tab} onChange={setTab}>
+        {tab === 'Overview' && (
+          <KarpenterOverview
+            cluster={cluster}
+            nodes={nodes.items}
+            pools={pools.items}
+            claims={claims.items}
+            overlays={overlays.items}
+            events={[]}
+            now={now}
+          />
+        )}
+        {tab === 'Topology' && <Topology nodes={nodes.items} />}
+        {tab === 'Scaling decisions' && <ScalingDecisions events={karpenterEvents} now={now} />}
+      </Tabs>
     </>
   );
 }
