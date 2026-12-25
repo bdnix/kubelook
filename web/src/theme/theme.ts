@@ -62,6 +62,20 @@ const red: MantineColorsTuple = [
   '#7f1d1d',
 ];
 
+/** Warning banners: amber, whose darkest shade gives a dark-scheme banner as quiet as the red and cobalt ones. */
+const yellow: MantineColorsTuple = [
+  '#fffbeb',
+  '#fef3c7',
+  '#fde68a',
+  '#fcd34d',
+  '#fbbf24',
+  '#f59e0b',
+  '#d97706',
+  '#b45309',
+  '#92400e',
+  '#78350f',
+];
+
 /** Status colours, used as text and icons, so each reads at WCAG AA on every surface of its scheme (a test holds it). */
 export const STATUS_COLOURS: Record<Scheme, Record<StatusKind, string>> = {
   light: { ok: '#15803d', warning: '#b45309', error: '#b91c1c', unknown: '#475569', pending: '#2556eb' },
@@ -85,6 +99,7 @@ export const theme = createTheme({
     dark,
     cobalt,
     red,
+    yellow,
     primary: virtualColor({ name: 'primary', light: 'cobalt', dark: 'cobalt' }),
   },
   primaryColor: 'primary',
