@@ -102,7 +102,6 @@ home page. REST paths start with `/api/v1`. "watch" means a `watch.open` subscri
 | Jobs panel | 6 (U6.3) | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/retry` | User menu, then Jobs. Or the palette. |
 | Dock: logs | 7 (U7.1, U7.2) | `logs.open`, `logs.history`, `POST …/logs/downloads` | The drawer's Logs button, or "View logs" in a row's menu (as on the approved pods screen). Today: the drawer's Logs tab, then "Open logs for" a pod. |
 | Dock: shell | 7 (U7.1, U7.3) | `exec.open`, `exec.stdin`, `exec.resize`, `exec.close`; `POST …/debug/pod` or `…/debug/node` for a debug shell | The drawer's Shell button, or "Open shell" in a row's menu. Today: "Open shell" in a pod's drawer. |
-| Dock: editor | 7 (U7.1) | The object, `POST …/apply` | Not built. The dock holds log and shell tabs only, and YAML is edited in the drawer's YAML tab. `docs/spec.md` promises editor tabs in the dock; U7.1 builds them or the spec drops them. |
 | Pod files page | 7 (U7.4) | Watch of namespaces and pods, then the `file.*` messages | A cluster, then Pod Files in the sidebar. |
 | Helm releases | 8 (U8.2) | `GET …/helm` (releases, repositories, jobs), `POST …/helm/jobs` | A cluster, then Helm in the sidebar. |
 | Helm release details | 8 (U8.2) | `GET …/helm` (the release, its values, manifest, notes, hooks and history), `POST …/helm/jobs` (upgrade, rollback, test, uninstall) | Helm releases, then a release. |
