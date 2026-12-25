@@ -1,3 +1,4 @@
+import { textWidth } from '../lib/textWidth';
 import { useViewportHeight } from '../lib/useViewportHeight';
 import { Checkbox, Skeleton, TextInput, VisuallyHidden } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
@@ -54,25 +55,39 @@ const atEnd = (c: Column) => c.sort === 'number' || c.sort === 'age';
 
 /** How much of a list is read to size its columns. */
 const SAMPLE = 200;
-const CHARACTER = 7;
+/** The space around the text of a cell, and the icon before a status, in pixels. */
+const PADDING = 16;
+const ICON = 20;
+/** The titles and the names are semibold, a little wider than the other text. */
+const SEMIBOLD = 1.06;
+/** No column is narrower or wider than this; longer text ends in an ellipsis. */
+const NARROWEST = 44;
+const WIDEST = 220;
+/** What a long column gives up first when the table is short of room, and what the name keeps to tell pods apart. */
+const SHORTENED = 96;
+const NAME = 184;
 
-/** The width of a column in characters: its longest text, in steps so that a live list does not twitch. */
-function characters(c: Column, rows: K8sObject[], now: number): number {
-  let longest = c.title.length;
-  for (const row of rows) longest = Math.max(longest, String(c.text?.(row, now) ?? c.value(row, now)).length);
-  // The badge of a status has an icon.
-  return Math.min(28, Math.max(6, Math.ceil((longest + (c.id === 'status' ? 3 : 0)) / 2) * 2));
+/** The room a column's longest text needs, in steps so that a live list does not twitch. */
+function needed(c: Column, rows: K8sObject[], now: number): number {
+  let longest = textWidth(c.title) * SEMIBOLD;
+  const icon = c.id === 'status' ? ICON : 0;
+  const weight = c.id === 'name' ? SEMIBOLD : 1;
+  for (const row of rows)
+    longest = Math.max(longest, textWidth(String(c.text?.(row, now) ?? c.value(row, now))) * weight + icon);
+  return Math.min(WIDEST, Math.max(NARROWEST, Math.ceil((longest + PADDING) / 4) * 4));
 }
 
-/** The grid template and the least width of a row: every column as wide as its text needs, the name with the most room. */
+/** The grid template and the least width of a row. A status and a number are never shortened. */
 function template(columns: Column[], rows: K8sObject[], now: number, actions: boolean) {
   const sample = rows.slice(0, SAMPLE);
   let least = 36 + (actions ? 44 : 0);
   const widths = columns.map((c) => {
-    const length = characters(c, sample, now);
-    const min = Math.round(c.id === 'name' ? 160 : length * CHARACTER + 20);
+    const full = needed(c, sample, now);
+    const whole = c.id === 'status' || atEnd(c);
+    const min =
+      c.id === 'name' ? Math.min(NAME, Math.max(120, full)) : whole ? full : Math.min(SHORTENED, full);
     least += min;
-    return `minmax(${min}px, ${c.id === 'name' ? 60 : length}fr)`;
+    return `minmax(${min}px, ${c.id === 'name' ? '1fr' : `${full}px`})`;
   });
   return { columns: ['36px', ...widths, ...(actions ? ['44px'] : [])].join(' '), least };
 }
@@ -311,7 +326,7 @@ export function Table({
                 </button>
               );
             })}
-            {rowActions && <span role="columnheader" aria-label="Actions" />}
+            {rowActions && <span role="columnheader" aria-label="Actions" className="kl-table-actions" />}
           </div>
         </div>
         <div
