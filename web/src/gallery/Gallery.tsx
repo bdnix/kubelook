@@ -10,6 +10,7 @@ import { ButtonSheet } from './ButtonSheet';
 import { FormSheet } from './FormSheet';
 import { PodsScreen } from './PodsScreen';
 import { StatesSheet } from './StatesSheet';
+import { ToastSheet } from './ToastSheet';
 import { TokenSheet } from './TokenSheet';
 
 const severities: Severity[] = ['ok', 'warning', 'error', 'unknown'];
@@ -70,6 +71,7 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
       </Group>
     ),
   },
+  { id: 'toast', title: 'Toast', content: <ToastSheet /> },
   {
     id: 'confirm',
     title: 'Confirm dialog',

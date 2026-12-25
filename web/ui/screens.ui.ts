@@ -28,6 +28,14 @@ test('the gallery shows Menu, open', async ({ page }) => {
   await screen(page, 'gallery-menu');
 });
 
+// The clock is frozen, so the success toast does not leave before both screenshots are taken.
+test('the gallery shows Toast', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/gallery.html?section=toast');
+  await expect(page.getByRole('status')).toContainText('Restarted deployment web');
+  await screen(page, 'gallery-toast');
+});
+
 test('the token sheet', async ({ page }) => {
   await page.goto('/gallery.html?section=tokens');
   await expect(page.getByRole('region', { name: 'Tokens' })).toBeVisible();
