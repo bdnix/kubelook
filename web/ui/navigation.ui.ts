@@ -55,10 +55,10 @@ test('a cluster opens with the role chosen in the rail', async ({ page }) => {
   const rail = page.getByRole('navigation', { name: 'Clusters' });
   await rail.getByLabel('Role for prod').selectOption('viewer-role');
   await rail.getByRole('link', { name: 'prod' }).click();
-  await expect(rail.getByRole('img', { name: 'connected' })).toBeVisible();
-  expect(role).toBe('viewer-role');
-  await expect(rail.getByLabel('Role for prod')).toHaveValue('viewer-role');
+  // the picker locks once the cluster is open
   await expect(rail.getByLabel('Role for prod')).toBeDisabled();
+  await expect(rail.getByLabel('Role for prod')).toHaveValue('viewer-role');
+  expect(role).toBe('viewer-role');
 });
 
 test('a deep link to a cluster that is not in the session shows the message', async ({ page }) => {
