@@ -17,9 +17,11 @@ export default defineConfig({
       executablePath: process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE'] || undefined,
     },
   },
-  // Screenshots are compared exactly: the pinned image renders the same pixels every run, and Playwright's default
-  // per-pixel tolerance (0.2) lets a change between two dark colours pass unseen.
-  expect: { timeout: 10_000, toHaveScreenshot: { threshold: 0, maxDiffPixels: 0 } },
+  // Every pixel is compared, with a per-pixel tolerance of 0.01 (YIQ). Playwright's default, 0.2, let a change between two
+  // dark colours (0.15) pass unseen, and a change of one palette shade is about 0.10. Exactly 0 fails between CPUs:
+  // the pinned image smooths curved edges one or two levels differently on a CI runner than emulated on a Mac
+  // (at most 0.0052), and 0.01 still catches a change of four grey levels (0.015).
+  expect: { timeout: 10_000, toHaveScreenshot: { threshold: 0.01, maxDiffPixels: 0 } },
   // Screenshots (ui/screen.ts) are compared only inside the pinned Playwright image (hack/ui-image.sh), where
   // CI runs them and their baselines are made: another machine renders fonts differently. Elsewhere the
   // tests still run and only skip the comparison.
