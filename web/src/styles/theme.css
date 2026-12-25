@@ -40,10 +40,10 @@ progress {
   height: 6px;
   border: 0;
   border-radius: 3px;
-  background: var(--mantine-color-default-border);
+  background: color-mix(in srgb, var(--mantine-color-default-border) 45%, transparent);
 }
 progress::-webkit-progress-bar {
-  background: var(--mantine-color-default-border);
+  background: color-mix(in srgb, var(--mantine-color-default-border) 45%, transparent);
 }
 progress::-webkit-progress-value {
   background: var(--mantine-primary-color-filled);

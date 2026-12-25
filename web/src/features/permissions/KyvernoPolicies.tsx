@@ -26,8 +26,8 @@ export function KyvernoPolicies({ policies, reports }: { policies: PolicyRef[]; 
   return (
     <Section title="Kyverno">
       <p>
-        The violations come from the policy reports (wgpolicyk8s.io); this source is unconfirmed until the
-        spike finding is recorded.
+        The violations come from the policy reports in wgpolicyk8s.io. Reports that Kyverno keeps elsewhere
+        are not counted here.
       </p>
       <DataTable label="Kyverno policies">
         <thead>

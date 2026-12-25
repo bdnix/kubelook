@@ -134,7 +134,7 @@ describe('Kyverno', () => {
     expect(rows[0]).toHaveTextContent('2');
     expect(rows[1]).toHaveTextContent('labels');
     expect(rows[1]).toHaveTextContent('False');
-    expect(screen.getByText(/unconfirmed until the spike finding is recorded/)).toBeInTheDocument();
+    expect(screen.getByText(/come from the policy reports in wgpolicyk8s.io/)).toBeInTheDocument();
   });
 });
 

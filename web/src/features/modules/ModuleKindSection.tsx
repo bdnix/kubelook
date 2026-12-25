@@ -14,6 +14,8 @@ import type { ModuleKind } from './registry';
 
 /** The rows shown on the module's page; the list has them all. */
 const SHOWN = 10;
+/** The columns after the name and the status that fit beside them. */
+const COLUMNS = 6;
 /** What the badge says already. */
 const SAID = ['name', 'ready', 'status', 'condition', 'reason', 'accepted', 'programmed'];
 const MINUTE = 60_000;
@@ -44,9 +46,9 @@ export function ModuleKindSection({ cluster, kind }: { cluster: string; kind: Mo
     .map((o) => ({ o, status: statusOf(descriptor.status, o) }))
     .sort((a, b) => ORDER.indexOf(a.status.severity) - ORDER.indexOf(b.status.severity));
   // The badge says what the columns of the conditions say, and a column nobody fills is left out.
-  const columns = descriptor.columns.filter(
-    (c) => !SAID.includes(c.id) && rows.some(({ o }) => String(c.value(o, now)) !== ''),
-  );
+  const columns = descriptor.columns
+    .filter((c) => !SAID.includes(c.id) && rows.some(({ o }) => String(c.value(o, now)) !== ''))
+    .slice(0, COLUMNS);
   return (
     <Section
       title={descriptor.title}
