@@ -104,7 +104,7 @@ jobs:
           go-cache: backend
           go: "true"
       - name: Lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
           # Its cache is saved only when its key changes (weekly), so it went stale; the job's Go cache keeps
@@ -443,7 +443,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           # A token other than GITHUB_TOKEN, so that the release pull request triggers the checks (docs/releasing.md).
           token: ${{ secrets.GH_PAT || github.token }}
