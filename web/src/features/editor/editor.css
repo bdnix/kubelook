@@ -6,6 +6,10 @@
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
 }
+/* With a preview under it, both fit in view. */
+.kl-editor:has(~ .diff) {
+  height: 30vh;
+}
 [role='dialog'] .kl-editor {
   height: 260px;
 }

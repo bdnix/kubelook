@@ -1,3 +1,4 @@
+import { LOOK } from './look';
 import { useEditorTheme } from './useEditorTheme';
 import Editor from '@monaco-editor/react';
 import { useEditorValue } from '../../lib/useEditorValue';
@@ -19,7 +20,7 @@ export function CodeEditor({ value, onChange, language, readOnly = false, label 
       theme={useEditorTheme()}
       language={language}
       {...useEditorValue(value, onChange)}
-      options={{ readOnly, ariaLabel: label, minimap: { enabled: false }, scrollBeyondLastLine: false }}
+      options={{ readOnly, ariaLabel: label, ...LOOK }}
     />
   );
 }

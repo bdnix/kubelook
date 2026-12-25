@@ -1,3 +1,4 @@
+import { LOOK } from './look';
 import { useEditorTheme } from './useEditorTheme';
 import Editor from '@monaco-editor/react';
 import { useEffect } from 'react';
@@ -23,7 +24,7 @@ export function YamlEditor({ value, onChange, readOnly = false, schema, schemaRe
       theme={useEditorTheme()}
       language="yaml"
       {...useEditorValue(value, onChange)}
-      options={{ readOnly, ariaLabel: label, minimap: { enabled: false }, scrollBeyondLastLine: false }}
+      options={{ readOnly, ariaLabel: label, ...LOOK }}
     />
   );
 }

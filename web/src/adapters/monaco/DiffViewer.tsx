@@ -1,3 +1,4 @@
+import { LOOK } from './look';
 import { useEditorTheme } from './useEditorTheme';
 import { DiffEditor } from '@monaco-editor/react';
 import './setup';
@@ -17,7 +18,7 @@ export function DiffViewer({ original, modified, label }: DiffViewerProps) {
       language="yaml"
       original={original}
       modified={modified}
-      options={{ readOnly: true, ariaLabel: label, renderSideBySide: true, minimap: { enabled: false } }}
+      options={{ readOnly: true, ariaLabel: label, renderSideBySide: true, ...LOOK }}
     />
   );
 }
