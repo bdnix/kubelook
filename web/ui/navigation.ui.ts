@@ -41,6 +41,8 @@ test('a cluster opens with the role chosen in the rail', async ({ page }) => {
                   roles: ['devops-role', 'viewer-role'],
                   selectedRole: role,
                 },
+                // Home opens an only cluster by itself (D4), before a role can be chosen.
+                { id: 'v:dev', name: 'dev', state: 'closed' },
               ],
             },
           ],
