@@ -13,6 +13,12 @@ export function appLiveStore(): LiveStore {
 
 export const LiveContext = createContext<LiveStore | null>(null);
 
+/** Opens the lists of a cluster again that ended with an error. */
+export function useRetryLive(): (cluster: string) => void {
+  const store = useContext(LiveContext) ?? appLiveStore();
+  return store.getState().retry;
+}
+
 /** Subscribes the component to the live list of `key` for as long as it is mounted. */
 export function useLive(key: LiveKey | undefined): LiveEntry {
   const store = useContext(LiveContext) ?? appLiveStore();

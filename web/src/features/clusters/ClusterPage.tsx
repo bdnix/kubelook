@@ -5,6 +5,7 @@ import { Route, Routes, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { useOpenCluster } from '../../api/open';
 import { Banner } from '../../components/Banner';
+import { ChooseRole, useUndecided } from './Roles';
 import { useClusters } from './useClusters';
 import { NoAccessPage } from '../shell/NoAccessPage';
 import { PodFilesPage } from '../files/PodFilesPage';
@@ -27,11 +28,13 @@ export function ClusterPage() {
   const clusters = useClusters();
   const known = !clusters.data || clusters.data.some((s) => s.clusters.some((c) => c.id === cluster));
   // Every page of the cluster needs it open: this is the one place that opens it.
-  const opened = useOpenCluster(cluster, known);
+  const undecided = useUndecided(cluster);
+  const opened = useOpenCluster(cluster, known && !undecided);
   // A link to a cluster that is not in the session (a kubeconfig that was never uploaded, or one that is gone).
   if (clusters.data && !clusters.data.some((s) => s.clusters.some((c) => c.id === cluster))) {
     return <NoAccessPage reason="unknown" />;
   }
+  if (undecided) return <ChooseRole cluster={undecided} />;
   if (opened.status === 'error') {
     if (opened.error instanceof ApiError && opened.error.code === 'forbidden')
       return <NoAccessPage reason="forbidden" />;

@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { useApi } from '../../api/context';
 import { ErrorText } from '../../components/ErrorText';
+import { Mark, Word } from '../../components/Brand';
 import { signinErrorMessage } from './signinErrors';
 
 const PROVIDER_NAMES: ReadonlyMap<string, string> = new Map([
@@ -31,8 +32,11 @@ export function SignInPage() {
   return (
     <main className="signin">
       <div className="signin-card">
-        <h1>Kubelook</h1>
-        <p className="kl-dim">Sign in to continue.</p>
+        <h1 aria-label="Kubelook">
+          <Mark size={104} />
+          <Word height={40} />
+        </h1>
+        <p className="signin-tag">Kubernetes cluster explorer</p>
         <ErrorText message={error} />
         {providers.isError && <p>The sign-in options could not be loaded.</p>}
         {providers.data?.providers.length === 0 && <p>No sign-in provider is configured.</p>}

@@ -2,7 +2,10 @@
   position: relative;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
-  background: var(--mantine-color-default-hover);
+  --graph-dot: color-mix(in srgb, var(--mantine-color-default-border) 45%, transparent);
+  background-color: var(--mantine-color-default-hover);
+  background-image: radial-gradient(var(--graph-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
   overflow: hidden;
 }
 .graph svg[role='img'] {
@@ -15,25 +18,13 @@
   display: flex;
   gap: 4px;
 }
-/* A node is a card with its colour as a stripe of border, so its text reads the same in both schemes. */
+/* A node is a card with the icon of its kind and a dot in the colour of its status. */
 .graph-node {
   cursor: pointer;
   outline: none;
 }
-.graph-node rect {
-  fill: var(--mantine-color-body);
-  stroke: var(--graph-node, var(--mantine-color-default-border));
-  stroke-width: 2;
-}
 .graph-node text {
   fill: var(--mantine-color-text);
-}
-.graph-node text:first-of-type {
-  fill: var(--mantine-color-dimmed);
-}
-.graph-node:hover rect,
-.graph-node:focus-visible rect {
-  stroke-width: 3.5;
 }
 .graph-ok {
   --graph-node: var(--kl-status-ok);
@@ -64,4 +55,47 @@
   fill: none;
   stroke: var(--mantine-color-dimmed);
   stroke-opacity: 0.55;
+  stroke-width: 1.5;
+  transition: stroke-opacity 0.12s;
+}
+.graph-node > rect {
+  fill: var(--mantine-color-default);
+  stroke: var(--mantine-color-default-border);
+  stroke-width: 1;
+  filter: drop-shadow(0 1px 2px rgb(15 23 42 / 0.12));
+}
+.graph-node.graph-error > rect {
+  fill: color-mix(in srgb, var(--kl-status-error) 7%, var(--mantine-color-default));
+  stroke: var(--kl-status-error);
+}
+.graph-node:is(:hover, :focus-visible) > rect {
+  stroke: var(--mantine-primary-color-filled);
+  stroke-width: 2;
+}
+.graph-node rect.graph-mark {
+  fill: currentColor;
+  fill-opacity: 0.14;
+  stroke: none;
+  filter: none;
+}
+.graph-node text:first-of-type {
+  fill: var(--mantine-color-dimmed);
+}
+.graph-alert {
+  color: var(--graph-node);
+}
+.graph-state {
+  fill: var(--graph-node, var(--kl-status-unknown));
+}
+.graph-edge[data-on] {
+  stroke: var(--mantine-primary-color-filled);
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+.graph-edge[data-off] {
+  stroke-opacity: 0.18;
+}
+
+[data-mantine-color-scheme='dark'] .graph {
+  background-color: #0d1830;
 }

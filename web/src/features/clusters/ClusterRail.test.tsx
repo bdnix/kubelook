@@ -2,7 +2,6 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clusterRoleStore } from '../../state/clusterRole';
 import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
 import { renderApp } from '../../test/render';
 import { ClusterRail } from './ClusterRail';
@@ -35,7 +34,6 @@ function Location() {
 
 describe('ClusterRail', () => {
   beforeEach(() => {
-    clusterRoleStore.setState({ chosen: {} });
     layoutStore.setState(LAYOUT_DEFAULTS);
   });
 
@@ -90,45 +88,10 @@ describe('ClusterRail', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/c/k%3Aprod%2Fctx1');
   });
 
-  it('shows a role picker only for a Vault cluster with more than one role', async () => {
-    const user = userEvent.setup();
+  it('says nothing about roles: they are chosen when a cluster is opened', () => {
     renderApp(<ClusterRail sources={sources} favourites={[]} />);
-    expect(screen.queryByLabelText('Role for a')).toBeNull();
-    const picker = screen.getByLabelText('Role for b');
-    expect(picker).toHaveValue('devops-role');
-    await user.selectOptions(picker, 'platform-hub-role');
-    expect(picker).toHaveValue('platform-hub-role');
-    expect(clusterRoleStore.getState().chosen).toEqual({ 'v:b': 'platform-hub-role' });
-  });
-
-  it('honours a selected role the server reports', () => {
-    const withRole: Source[] = [
-      {
-        type: 'vault',
-        label: 'Vault',
-        status: 'ok',
-        clusters: [{ id: 'v:b', name: 'b', roles: ['x', 'y'], selectedRole: 'y', state: 'closed' }],
-      },
-    ];
-    renderApp(<ClusterRail sources={withRole} favourites={[]} />);
-    expect(screen.getByLabelText('Role for b')).toHaveValue('y');
-  });
-
-  it('shows the role an open cluster was opened with, and does not offer to change it', () => {
-    clusterRoleStore.getState().choose('v:b', 'x');
-    const open: Source[] = [
-      {
-        type: 'vault',
-        label: 'Vault',
-        status: 'ok',
-        clusters: [{ id: 'v:b', name: 'b', roles: ['x', 'y'], selectedRole: 'y', state: 'open' }],
-      },
-    ];
-    renderApp(<ClusterRail sources={open} favourites={[]} />);
-    const picker = screen.getByLabelText('Role for b');
-    expect(picker).toHaveValue('y');
-    expect(picker).toBeDisabled();
-    expect(picker).toHaveAttribute('title', 'The role is chosen when the cluster is opened.');
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByText(/role/)).toBeNull();
   });
 
   it('disables opening closed Vault clusters while Vault is unreachable, with the reason', () => {
@@ -165,10 +128,9 @@ describe('ClusterRail', () => {
     expect(screen.getByRole('link', { name: 'prod' })).toHaveTextContent('PR');
     expect(screen.getByRole('link', { name: 'edge-eu' })).toHaveTextContent('EE');
     expect(screen.getByRole('img', { name: 'connected' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Role for prod')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add prod to favourites' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Expand the cluster list' }));
-    expect(screen.getByLabelText('Role for prod')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add prod to favourites' })).toBeInTheDocument();
   });
 
   it('says so when there are no clusters', () => {

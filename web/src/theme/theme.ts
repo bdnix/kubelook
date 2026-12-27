@@ -1,51 +1,51 @@
 import { createTheme, virtualColor, type CSSVariablesResolver, type MantineColorsTuple } from '@mantine/core';
 
-// The design tokens of Kubelook (PLAN.md §3.4): the only place their values are written. The look is "slate"
-// (D3): a quiet developer tool with cool slate greys, white or near-black pages and one cobalt accent.
+// The design tokens of Kubelook in the colours of the brand (branding/): navy greys, the blues of the hexagon as the
+// accent and, in the dark scheme, the navy of the dark launch banner in place of black.
 
 export type Scheme = 'light' | 'dark';
 export type StatusKind = 'ok' | 'warning' | 'error' | 'unknown' | 'pending';
 
 /** Cool greys, light to dark: borders, dimmed text and light-scheme surfaces. */
 const gray: MantineColorsTuple = [
-  '#f8fafc',
-  '#f1f5f9',
-  '#e2e8f0',
-  '#cbd5e1',
-  '#94a3b8',
-  '#64748b',
-  '#475569',
-  '#334155',
-  '#1e293b',
-  '#0f172a',
+  '#f6f9fd',
+  '#f0f5fb',
+  '#dfe8f3',
+  '#c7d4e5',
+  '#92a5c1',
+  '#62758f',
+  '#475a7a',
+  '#33456a',
+  '#1b2d52',
+  '#0b1c3f',
 ];
 
 /** Mantine's dark palette: text (0) down to the page (7) and the bars (8). */
 const dark: MantineColorsTuple = [
-  '#e6e9ef',
-  '#c1c7d0',
-  '#8b93a1',
-  '#5c6573',
-  '#3a414c',
-  '#2a3039',
-  '#1f242c',
-  '#15191f',
-  '#101318',
-  '#0a0c10',
+  '#e8eef8',
+  '#c4d0e2',
+  '#93a4c0',
+  '#56698c',
+  '#2c3d60',
+  '#1c2c4c',
+  '#111e38',
+  '#0b1428',
+  '#081022',
+  '#050b18',
 ];
 
-/** The accent: primary buttons, links and the selected item. */
+/** The blues of the logo, from the bright facets to the outline. The accent: primary buttons, links and the selected item. */
 const cobalt: MantineColorsTuple = [
-  '#eef4ff',
-  '#dbe6fe',
-  '#bfd3fe',
-  '#93b4fd',
-  '#6090fa',
-  '#3b6ef6',
-  '#2556eb',
-  '#1d45d8',
-  '#1e3aaf',
-  '#1e3a8a',
+  '#eef6ff',
+  '#d9eafe',
+  '#b5d6fd',
+  '#80bafb',
+  '#4a9dfc',
+  '#258ffc',
+  '#0a5fd0',
+  '#0249b1',
+  '#063a8c',
+  '#082255',
 ];
 
 /** Danger buttons (delete, drain); shade 6 carries white text at 4.8:1. */
@@ -78,8 +78,18 @@ const yellow: MantineColorsTuple = [
 
 /** Status colours, used as text and icons, so each reads at WCAG AA on every surface of its scheme (a test holds it). */
 export const STATUS_COLOURS: Record<Scheme, Record<StatusKind, string>> = {
-  light: { ok: '#15803d', warning: '#b45309', error: '#b91c1c', unknown: '#475569', pending: '#2556eb' },
-  dark: { ok: '#4ade80', warning: '#fbbf24', error: '#f87171', unknown: '#94a3b8', pending: '#6090fa' },
+  light: { ok: '#15803d', warning: '#b45309', error: '#b91c1c', unknown: '#475569', pending: '#0a5fd0' },
+  dark: { ok: '#4ade80', warning: '#fbbf24', error: '#f87171', unknown: '#94a3b8', pending: '#4a9dfc' },
+};
+
+/**
+ * The colours of the lines, bars and icons of charts, in the order they are given out: neighbours stay apart for
+ * colour-blind readers (checked with a palette validator on both surfaces). The last is for "others". They are never
+ * text and never mean a status.
+ */
+export const SERIES_COLOURS: Record<Scheme, string[]> = {
+  light: ['#1178e0', '#f47230', '#00b0c2', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647', '#94a3b8'],
+  dark: ['#258ffc', '#e76624', '#00a3b5', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263', '#64748b'],
 };
 
 /** The backgrounds text sits on: the page, then surfaces (cards, the drawer, inputs) and the bars. */
@@ -120,6 +130,10 @@ export const theme = createTheme({
 export const cssVariablesResolver: CSSVariablesResolver = () => {
   const vars = (scheme: Scheme, anchor: string) => ({
     ...Object.fromEntries(Object.entries(STATUS_COLOURS[scheme]).map(([k, c]) => [`--kl-status-${k}`, c])),
+    ...Object.fromEntries(
+      SERIES_COLOURS[scheme].map((c, i, all) => [`--series-${i === all.length - 1 ? 'other' : i + 1}`, c]),
+    ),
+    '--chart-grid': scheme === 'light' ? '#e6edf6' : '#223252',
     '--mantine-color-anchor': anchor,
     // Field errors in the status error colour, which reads at AA on every surface (Mantine's dark default does not).
     '--mantine-color-error': STATUS_COLOURS[scheme].error,
@@ -127,7 +141,13 @@ export const cssVariablesResolver: CSSVariablesResolver = () => {
   return {
     variables: { '--kl-row-height': `${ROW_HEIGHT}px` },
     light: vars('light', cobalt[6]),
-    dark: vars('dark', cobalt[4]),
+    dark: {
+      ...vars('dark', cobalt[4]),
+      // Mantine's own tint is as dark as the navy pages: the selected item would not show.
+      '--mantine-primary-color-light': 'rgb(37 143 252 / 0.18)',
+      '--mantine-primary-color-light-hover': 'rgb(37 143 252 / 0.26)',
+      '--mantine-primary-color-light-color': cobalt[3],
+    },
   };
 };
 

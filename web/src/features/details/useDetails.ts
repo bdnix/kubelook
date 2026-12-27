@@ -5,19 +5,25 @@ import { useApi } from '../../api/context';
 import type { ApiClient } from '../../api/client';
 import { ownerChain, groupOf, type ChainLink, type OwnerRef } from '../../lib/owners';
 import { getString } from '../../lib/path';
-import type { K8sObject } from '../../state/live';
+import { loadingEntry, type K8sObject, type LiveEntry } from '../../state/live';
 import { useLive } from '../../state/useLive';
 
 const core = (group: string) => (group === '' ? 'core' : group);
 
-/** The live items of a kind in a namespace, empty until the list arrives or while `enabled` is false. */
-export function useKindItems(
+const none: LiveEntry = { status: 'live', items: [] };
+
+/**
+ * The live list of a kind in a namespace. A kind the cluster does not serve is an empty list; one the user may not list
+ * has the status `error`, which is not the same as empty.
+ */
+export function useKindList(
   cluster: string,
   group: string,
   kind: string,
   namespace: string,
-  enabled: boolean,
-): K8sObject[] {
+  enabled = true,
+  fieldSelector?: string,
+): LiveEntry {
   const discovery = useDiscovery(cluster, enabled);
   const resource = discovery.data ? findResource(discovery.data, group, kind) : undefined;
   const live = useLive(
@@ -28,10 +34,24 @@ export function useKindItems(
           version: resource.version,
           resource: resource.resource,
           namespace,
+          ...(fieldSelector && { fieldSelector }),
         }
       : undefined,
   );
-  return enabled && resource ? live.items : [];
+  if (enabled && resource) return live;
+  return enabled && discovery.isPending ? loadingEntry : none;
+}
+
+/** The live items of a kind in a namespace, empty until the list arrives or while `enabled` is false. */
+export function useKindItems(
+  cluster: string,
+  group: string,
+  kind: string,
+  namespace: string,
+  enabled: boolean,
+  fieldSelector?: string,
+): K8sObject[] {
+  return useKindList(cluster, group, kind, namespace, enabled, fieldSelector).items;
 }
 
 /** The discovery entry (version, resource name) of a kind, once discovery has loaded. */

@@ -7,6 +7,7 @@ import {
   podsMountingClaim,
   podsOfWorkload,
   servicesOfIngress,
+  podsUsingConfigMap,
 } from './related';
 
 const pod = (name: string, ns: string, labels: Record<string, string> = {}, spec: object = {}) => ({
@@ -100,5 +101,31 @@ describe('related objects', () => {
       'timeless',
     ]);
     expect(eventsFor('', events)).toEqual([]);
+  });
+});
+
+describe('podsUsingConfigMap', () => {
+  const map = { metadata: { name: 'settings', namespace: 'ns' } };
+  const pod = (name: string, spec: object, namespace = 'ns') => ({ metadata: { name, namespace }, spec });
+  it('finds it in volumes and in the environment of any container', () => {
+    const pods = [
+      pod('volume', { volumes: [{ configMap: { name: 'settings' } }] }),
+      pod('projected', { volumes: [{ projected: { sources: [{ configMap: { name: 'settings' } }] } }] }),
+      pod('all keys', { containers: [{ envFrom: [{ configMapRef: { name: 'settings' } }] }] }),
+      pod('one key', {
+        initContainers: [{ env: [{ valueFrom: { configMapKeyRef: { name: 'settings' } } }] }],
+      }),
+      pod('another map', {
+        volumes: [{ configMap: { name: 'other' } }],
+        containers: [{ env: [{ value: '1' }] }],
+      }),
+      pod('another namespace', { volumes: [{ configMap: { name: 'settings' } }] }, 'else'),
+    ];
+    expect(podsUsingConfigMap(map, pods).map((p) => (p.metadata as { name: string }).name)).toEqual([
+      'volume',
+      'projected',
+      'all keys',
+      'one key',
+    ]);
   });
 });

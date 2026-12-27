@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { whoCan, type RbacData } from './rbac';
+import { whoCan, type RbacData, reachOf } from './rbac';
 
 const meta = (name: string, namespace?: string) => ({ name, ...(namespace ? { namespace } : {}) });
 const rule = (r: {
@@ -280,5 +280,20 @@ describe('whoCan: subjects and dangling bindings', () => {
       clusterRoleBindings: [{ metadata: meta('b'), roleRef: { kind: 'ClusterRole', name: 'empty' } }],
     };
     expect(whoCan(q, data)).toEqual({ subjects: [], dangling: [] });
+  });
+});
+
+describe('reachOf', () => {
+  const rule = (verbs: string[], resources = ['pods'], apiGroups = ['']) => ({ verbs, resources, apiGroups });
+  it.each([
+    ['everything', [rule(['*'], ['*'], ['*'])], 'everything', true],
+    ['every verb on one kind', [rule(['*'])], 'change', false],
+    ['reading', [rule(['get', 'list'])], 'read', false],
+    ['reading Secrets', [rule(['get'], ['secrets'])], 'read', true],
+    ['writing Secrets', [rule(['create'], ['secrets'])], 'change', false],
+    ['a kind of the same name elsewhere', [rule(['get'], ['secrets'], ['example.com'])], 'read', false],
+    ['no rules', [], 'nothing', false],
+  ])('%s', (_, rules, power, secrets) => {
+    expect(reachOf(rules)).toEqual({ power, secrets });
   });
 });

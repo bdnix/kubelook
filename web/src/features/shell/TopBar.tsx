@@ -1,5 +1,7 @@
+import { Mark, Word } from '../../components/Brand';
+import { RoleMenu, useNotYet } from '../clusters/Roles';
 import { useShortcutHelp } from '../../state/shortcutHelp';
-import { Avatar, Badge, Menu, Text, UnstyledButton } from '@mantine/core';
+import { Avatar, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
   IconKeyboard,
   IconLayoutSidebarLeftCollapse,
@@ -109,9 +111,10 @@ export function TopBar({ user }: { user: User }) {
   const cluster = clusters.data?.flatMap((s) => s.clusters).find((c) => c.id === page.cluster);
   const { sidebarHidden, change } = useLayout();
   const role = roleOf(cluster);
+  const waiting = useNotYet(page.cluster);
   return (
     <div className="topbar">
-      {page.cluster !== undefined && (
+      {page.cluster !== undefined && !waiting && (
         <IconButton
           label={sidebarHidden ? 'Show the resource list' : 'Hide the resource list'}
           icon={
@@ -124,18 +127,15 @@ export function TopBar({ user }: { user: User }) {
           onClick={() => change({ sidebarHidden: !sidebarHidden })}
         />
       )}
-      <Link to="/" className="shell-logo">
-        Kubelook
+      <Link to="/" className="shell-logo" aria-label="Kubelook">
+        <Mark size={30} />
+        <Word height={19} />
       </Link>
-      <Breadcrumbs page={page} cluster={cluster} />
+      <Breadcrumbs page={waiting ? { cluster: page.cluster } : page} cluster={cluster} />
       <div className="topbar-end">
         <PageNamespaces page={page} open={cluster?.state === 'open'} />
         <CommandPalette />
-        {cluster && role && (
-          <Badge variant="light" radius="sm" tt="none" fw={500} size="lg" fz="xs">
-            {`${cluster.name} · ${role}`}
-          </Badge>
-        )}
+        {cluster && role && <RoleMenu cluster={cluster} role={role} />}
         <UserMenu user={user} />
       </div>
     </div>

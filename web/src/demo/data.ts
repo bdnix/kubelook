@@ -830,7 +830,8 @@ const event = (
       involvedObject: {
         kind,
         name,
-        namespace: ns,
+        namespace: served.find((x) => x.kind === kind)?.namespaced ? ns : '',
+        apiVersion: String(uid?.apiVersion ?? 'v1'),
         uid: (uid?.metadata as { uid?: string } | undefined)?.uid ?? '',
       },
       lastTimestamp: ago(minutes),

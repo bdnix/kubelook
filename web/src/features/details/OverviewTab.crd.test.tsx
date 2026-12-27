@@ -11,7 +11,7 @@ const widget = {
 };
 
 describe('OverviewTab for custom resources', () => {
-  it('shows spec and the conditions table', () => {
+  it('shows its age, its spec and its conditions', () => {
     const fetch = vi.fn(() => Promise.resolve(jsonResponse({}, 404)));
     renderApp(
       <OverviewTab
@@ -26,7 +26,7 @@ describe('OverviewTab for custom resources', () => {
       { client: createClient({ fetch }) },
     );
     expect(screen.getByRole('region', { name: 'Spec' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Conditions' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Conditions' })).toBeInTheDocument();
   });
 
   it('does not add a spec tree to built-in kinds', () => {

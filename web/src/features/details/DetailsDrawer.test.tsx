@@ -155,8 +155,8 @@ describe('DetailsDrawer', () => {
       'Related',
       'Resources',
     ]);
-    expect(screen.getByRole('img', { name: 'healthy' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Containers' })).toBeInTheDocument();
+    expect(screen.getAllByText('Running')[0]).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Containers' })).toHaveTextContent('nginx');
   });
 
   it('follows the owner chain with plain reads', async () => {

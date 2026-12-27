@@ -1,15 +1,8 @@
-import { IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react';
 import { IconButton } from './Button';
 import './graph.css';
-import {
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type CSSProperties,
-  type PointerEvent,
-  type WheelEvent,
-} from 'react';
+import { kindLook } from '../kinds/icons';
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
 import { layeredLayout, type Point } from '../lib/layeredLayout';
 
 export type GraphStatus = 'ok' | 'warning' | 'error' | 'unknown';
@@ -23,9 +16,6 @@ export interface GraphNode {
   facts?: string[];
   /** Replaces the status in the accessible name; empty leaves the status out. */
   statusText?: string;
-  /** The fill of the node and an icon in front of its kind. */
-  color?: string;
-  icon?: string;
 }
 
 export interface GraphEdge {
@@ -44,6 +34,16 @@ function nodeLabel(n: GraphNode): string {
   return status === '' ? `${n.kind} ${n.name}` : `${n.kind} ${n.name}, ${status}`;
 }
 
+function Mark({ kind }: { kind: string }) {
+  const { Icon, colour } = kindLook(kind);
+  return (
+    <g transform={`translate(${-NODE_W / 2 + 8} -13)`} style={{ color: colour }}>
+      <rect className="graph-mark" width={26} height={26} rx={6} />
+      <Icon x={5} y={5} size={16} stroke={1.75} aria-hidden />
+    </g>
+  );
+}
+
 /** A curve from the side of one box to the facing side of the other. */
 function edgePath(a: Point, b: Point): string {
   const side = b.x >= a.x ? NODE_W / 2 : -NODE_W / 2;
@@ -60,10 +60,10 @@ const DRAG_THRESHOLD = 4;
 const MARGIN = 24;
 const WIDTH = 900;
 const HEIGHT = 500;
-const NODE_W = 150;
-const NODE_H = 36;
-/** Longer names are cut inside the box; the accessible name and the facts keep them whole. */
-const MAX_NAME = 22;
+const NODE_W = 172;
+const NODE_H = 42;
+/** Longer names lose their middle, as pods differ at the end; the accessible name and the facts keep them whole. */
+const MAX_NAME = 19;
 
 export interface GraphProps {
   label: string;
@@ -201,7 +201,15 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
           {edges.map((e) => {
             const a = at(e.from);
             const b = at(e.to);
-            return <path key={`${e.from}>${e.to}`} className="graph-edge" d={edgePath(a, b)} />;
+            return (
+              <path
+                key={`${e.from}>${e.to}`}
+                className="graph-edge"
+                data-on={(hover !== undefined && (e.from === hover || e.to === hover)) || undefined}
+                data-off={(hover !== undefined && e.from !== hover && e.to !== hover) || undefined}
+                d={edgePath(a, b)}
+              />
+            );
           })}
           {nodes.map((n) => {
             const p = at(n.id);
@@ -221,20 +229,27 @@ export function Graph({ label, nodes, edges, onOpen }: GraphProps) {
                 onFocus={() => setHover(n.id)}
                 onBlur={() => setHover(undefined)}
               >
-                <rect
-                  x={-NODE_W / 2}
-                  y={-NODE_H / 2}
-                  width={NODE_W}
-                  height={NODE_H}
-                  rx={6}
-                  {...(n.color && { style: { '--graph-node': n.color } as CSSProperties })}
-                />
-                <text textAnchor="middle" y={-3} fontSize={10}>
-                  {n.icon === '⚠' ? `⚠ ${n.kind}` : n.kind}
+                <rect x={-NODE_W / 2} y={-NODE_H / 2} width={NODE_W} height={NODE_H} rx={8} />
+                <Mark kind={n.kind} />
+                <text x={-NODE_W / 2 + 42} y={-4} fontSize={10}>
+                  {n.kind}
                 </text>
-                <text textAnchor="middle" y={11} fontSize={11}>
-                  {n.name.length > MAX_NAME ? `${n.name.slice(0, MAX_NAME - 1)}…` : n.name}
+                <text x={-NODE_W / 2 + 42} y={11} fontSize={11} fontWeight={500}>
+                  {n.name.length > MAX_NAME ? `${n.name.slice(0, MAX_NAME - 8)}…${n.name.slice(-7)}` : n.name}
                 </text>
+                {n.status === 'error' ? (
+                  <IconAlertTriangleFilled
+                    className="graph-alert"
+                    x={NODE_W / 2 - 20}
+                    y={-17}
+                    size={14}
+                    aria-hidden
+                  />
+                ) : (
+                  n.statusText !== '' && (
+                    <circle className="graph-state" cx={NODE_W / 2 - 12} cy={-9} r={4.5} />
+                  )
+                )}
               </g>
             );
           })}

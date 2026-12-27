@@ -1,0 +1,159 @@
+.chart-plot {
+  position: relative;
+}
+.chart-plot svg {
+  display: block;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+.chart-plot svg:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-sm);
+}
+.chart-grid {
+  stroke: var(--chart-grid);
+}
+.chart-tick {
+  fill: var(--mantine-color-dimmed);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-line {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-limit {
+  stroke: var(--mantine-color-dimmed);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.chart-limit-name {
+  fill: var(--mantine-color-text);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--mantine-color-default);
+  stroke-width: 3px;
+}
+.chart-cross {
+  stroke: var(--mantine-color-dimmed);
+}
+.chart-dot {
+  stroke: var(--mantine-color-default);
+  stroke-width: 2;
+}
+.chart-drag {
+  fill: var(--mantine-primary-color-filled);
+  fill-opacity: 0.14;
+}
+.chart-tip {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  min-width: 170px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-md);
+  font-size: 12px;
+  pointer-events: none;
+}
+.chart-tip ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chart-tip li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.6;
+}
+.chart-tip span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chart-tip b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chart-total {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.chart :is(.chart-tip, .chart-legend) i {
+  flex: none;
+  width: 10px;
+  height: 4px;
+  border-radius: 2px;
+}
+.chart-reset {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  padding: 2px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chart-legend {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-legend :is(th, td) {
+  padding: 1px 0 1px 12px;
+  text-align: end;
+  font-weight: 400;
+}
+.chart-legend thead th {
+  color: var(--mantine-color-dimmed);
+  font-size: 11px;
+}
+.chart-legend td {
+  width: 1%;
+  min-width: 52px;
+  white-space: nowrap;
+}
+.chart-legend tbody th {
+  max-width: 0;
+  padding-inline-start: 0;
+  text-align: start;
+}
+.chart-legend button {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.chart-legend button:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+}
+.chart-legend button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chart-legend tr[data-off] {
+  opacity: 0.4;
+}
+.chart-legend tbody tr:hover {
+  background: var(--mantine-color-default-hover);
+}

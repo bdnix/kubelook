@@ -1,14 +1,21 @@
 // Answers the app's API calls from the demo data, in the browser. The demo page has no server.
 import type { K8sObject } from '../state/live';
 import { ago, inventory, jobs, modules, nodeNames, objects, releases, served, usage } from './data';
+import './more';
 import { changed } from './socket';
 
 // demo.html?as=signed-out, ?as=new-user, or both for somebody's first visit.
 const as = new URLSearchParams(window.location.search).getAll('as');
+/** The read-only role looks at everything but Secrets, and changes nothing. */
+const READ_ONLY = 'read-only';
+const READS = ['get', 'list', 'watch'];
+
 const state = {
   signedIn: !as.includes('signed-out'),
   empty: as.includes('new-user'),
   open: new Set(as.includes('new-user') ? [] : ['v:prod']),
+  /** The role each cluster was opened with. */
+  roles: new Map(as.includes('new-user') ? [] : [['v:prod', 'platform-admin']]),
   settings: {
     favouriteClusters: ['v:prod'],
     namespaceFilters: {} as Record<string, string[]>,
@@ -28,8 +35,10 @@ const VAULT = ['prod', 'staging', 'dev'].map((name) => ({
   get state() {
     return state.open.has(`v:${name}`) ? 'open' : 'closed';
   },
-  roles: ['platform-admin', 'read-only'],
-  defaultRole: 'platform-admin',
+  roles: ['platform-admin', READ_ONLY],
+  get selectedRole() {
+    return state.roles.get(`v:${name}`);
+  },
   server: `https://${name}.k8s.example.com`,
 }));
 
@@ -134,11 +143,91 @@ function act(body: {
   return {};
 }
 
-const wave = (base: number, spread: number) =>
-  Array.from({ length: 61 }, (_, i) => [
-    Math.round(Date.parse(ago(60 - i)) / 1000),
-    base + spread * Math.sin(i / 7) + (spread / 3) * Math.sin(i * 1.7),
-  ]);
+const POINTS = 90;
+
+/** The same numbers for the same name, so that a page opened twice shows the same lines. */
+function random(seed: string) {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+
+/** A line that wanders like a real workload and ends at `now`: a slow swing, noise and a few bursts. */
+function line(name: string, now: number, calm: number): number[] {
+  const r = random(name);
+  const [phase, speed] = [r() * 6, 0.05 + r() * 0.05];
+  const bursts = Array.from({ length: 3 }, () => ({ at: r() * POINTS, high: (0.25 + r() * 0.5) * calm }));
+  let drift = 0;
+  const shape = Array.from({ length: POINTS }, (_, i) => {
+    drift = drift * 0.86 + (r() - 0.5) * 0.22 * calm;
+    const burst = bursts.reduce((sum, b) => sum + b.high * Math.exp(-(((i - b.at) / 3) ** 2)), 0);
+    return Math.max(0.05, 1 + Math.sin(phase + i * speed) * 0.22 * calm + drift + burst);
+  });
+  const last = shape[POINTS - 1] ?? 1;
+  return shape.map((v) => (v / last) * now);
+}
+
+const MOST_LINES = 7;
+
+/** What the server answers for GET .../metrics/series. */
+function series(q: URLSearchParams) {
+  const metric = q.get('metric') ?? 'cpu';
+  const by = q.get('by') ?? 'namespace';
+  const minutes = Number(q.get('minutes') ?? 60);
+  const names = q.get('names')?.split(',');
+  const namespace = q.get('namespace');
+  const times = Array.from({ length: POINTS }, (_, i) =>
+    Math.round(Date.parse(ago((minutes * (POINTS - 1 - i)) / (POINTS - 1))) / 1000),
+  );
+  const mine = usage.filter(
+    (u) => (!namespace || u.namespace === namespace) && (by !== 'pod' || !names || names.includes(u.name)),
+  );
+  if (metric === 'network') {
+    const total = mine.reduce((s, u) => s + u.cpuMillicores * 900, 0);
+    const of = (name: string, factor: number) => ({
+      name,
+      values: line(`${name}/${String(names)}`, total * factor, 1),
+    });
+    return { available: true, times, series: [of('Received', 1), of('Sent', 1.7)] };
+  }
+  const now = new Map<string, number>();
+  if (by === 'node')
+    nodeUsage
+      .filter((n) => !names || names.includes(n.name))
+      .forEach((n) => now.set(n.name, metric === 'cpu' ? n.cpuMillicores / 1000 : n.memoryBytes));
+  else
+    for (const u of mine) {
+      const key = by === 'pod' ? u.name : u.namespace;
+      now.set(key, (now.get(key) ?? 0) + (metric === 'cpu' ? u.cpuMillicores / 1000 : u.memoryBytes));
+    }
+  const calm = (metric === 'memory' ? 0.25 : 1) * (by === 'node' ? 0.35 : 1);
+  const all = [...now]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, v]) => ({ name, values: line(`${metric}/${by}/${name}`, v, calm) }));
+  const cut = all.length > MOST_LINES + 1 ? MOST_LINES : all.length;
+  const rest = all.slice(cut);
+  return {
+    available: true,
+    times,
+    series: all.slice(0, cut).sort((a, b) => a.name.localeCompare(b.name)),
+    ...(rest.length > 0 && {
+      others: {
+        count: rest.length,
+        values: times.map((_, i) => rest.reduce((s, l) => s + (l.values[i] ?? 0), 0)),
+      },
+    }),
+  };
+}
+
+const nodeUsage = nodeNames.map((name, i) => ({
+  name,
+  cpuMillicores: [1460, 2310, 3900, 6700, 240][i] ?? 0,
+  memoryBytes: ([7.1, 11.9, 17.4, 9.8, 1.2][i] ?? 0) * 2 ** 30,
+}));
 
 const manifest = (replicas: number, tag: string) =>
   `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: storefront\n  namespace: shop\nspec:\n  replicas: ${replicas}\n  template:\n    spec:\n      containers:\n        - name: web\n          image: registry.example.com/shop/web:${tag}\n`;
@@ -181,34 +270,32 @@ function helm(method: string, path: string): unknown {
   };
 }
 
-function inCluster(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
+function inCluster(
+  cluster: string,
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  body: unknown,
+): unknown {
   if (path === 'discovery') return { serverVersion: 'v1.35.2', resources: served };
   if (path === 'modules') return { modules };
   if (path === 'access')
-    return { results: (body as { checks: unknown[] }).checks.map(() => ({ allowed: true })) };
+    return {
+      results: (body as { checks: { verb: string; resource: string }[] }).checks.map((c) => ({
+        allowed:
+          state.roles.get(cluster) !== READ_ONLY || (READS.includes(c.verb) && c.resource !== 'secrets'),
+      })),
+    };
   if (path === 'actions') return act(body as Parameters<typeof act>[0]);
   if (path === 'metrics/pods')
     return {
       available: true,
       items: usage.filter((u) => !query.get('namespace') || u.namespace === query.get('namespace')),
     };
-  if (path === 'metrics/nodes')
-    return {
-      available: true,
-      items: nodeNames.map((name, i) => ({
-        name,
-        cpuMillicores: [1460, 2310, 3900, 6700, 240][i],
-        memoryBytes: [7.1, 11.9, 17.4, 9.8, 1.2].map((g) => g * 2 ** 30)[i],
-      })),
-    };
-  if (path === 'metrics/history')
-    return {
-      available: true,
-      series: [
-        { metric: 'cpu', points: wave(0.18, 0.05) },
-        { metric: 'memory', points: wave(3.2e8, 2e7) },
-      ],
-    };
+  if (path === 'metrics/nodes') return { available: true, items: nodeUsage };
+  if (path === 'metrics/series')
+    // kind-local stands for a cluster without a Prometheus: it knows only the numbers of this moment.
+    return cluster.startsWith('k:') ? { available: false, times: [], series: [] } : series(query);
   if (path === 'flux/inventory') return { entries: inventory[query.get('name') ?? ''] ?? [] };
   if (path === 'secrets/reveal') {
     const b = body as { name: string; namespace: string; keys?: string[] };
@@ -286,10 +373,14 @@ function answer(method: string, url: URL, body: unknown): unknown {
   }
   const inside = /^clusters\/([^/]+)\/(.*)$/.exec(path);
   if (inside?.[2] === 'open') {
-    state.open.add(decodeURIComponent(inside[1] ?? ''));
-    return { state: 'open' };
+    const id = decodeURIComponent(inside[1] ?? '');
+    const { role } = (body ?? {}) as { role?: string };
+    state.open.add(id);
+    if (role) state.roles.set(id, role);
+    return { state: 'open', role: state.roles.get(id) };
   }
-  if (inside) return inCluster(method, inside[2] ?? '', url.searchParams, body);
+  if (inside)
+    return inCluster(decodeURIComponent(inside[1] ?? ''), method, inside[2] ?? '', url.searchParams, body);
   throw method === 'GET' ? NOT_FOUND() : DEMO_ONLY();
 }
 

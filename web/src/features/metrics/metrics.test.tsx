@@ -1,13 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import { ApiContext } from '../../api/context';
-import { jsonResponse, render } from '../../test/render';
+import { jsonResponse } from '../../test/render';
 import { cpuText, memoryText, metricsColumns } from './columns';
-import { Sparkline } from './Sparkline';
-import { METRICS_POLL_MS, useNodeMetrics, usePodMetrics } from './useMetrics';
+import { MAX_SERIES_NAMES, METRICS_POLL_MS, useNodeMetrics, usePodMetrics, useSeries } from './useMetrics';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -112,46 +111,19 @@ describe('metrics columns', () => {
   });
 });
 
-describe('Sparkline', () => {
-  it('draws the points as a line with a text alternative', () => {
-    const { container } = render(
-      <Sparkline
-        label="CPU, last 60 minutes"
-        points={[
-          [1, 1],
-          [2, 3],
-          [3, 2],
-        ]}
-      />,
+describe('useSeries', () => {
+  it('asks for the lines, with as many names as fit', async () => {
+    const { wrapper, urls } = setup(() => ({ available: true, times: [], series: [] }));
+    const names = Array.from({ length: MAX_SERIES_NAMES + 5 }, (_, i) => `p${i}`);
+    const { result } = renderHook(
+      () => useSeries('v:prod', { metric: 'cpu', by: 'pod', namespace: 'ns', names, minutes: 360 }),
+      { wrapper },
     );
-    expect(screen.getByRole('img', { name: 'CPU, last 60 minutes' })).toBeInTheDocument();
-    const line = container.querySelector('polyline');
-    expect(line?.getAttribute('points')?.split(' ')).toHaveLength(3);
-  });
-
-  it('shows nothing to draw for too few points', () => {
-    const { container } = render(<Sparkline label="x" points={[[1, 1]]} />);
-    expect(container.querySelector('polyline')).toBeNull();
-    expect(screen.getByText('No data')).toBeInTheDocument();
-  });
-
-  it('a flat line is drawn in the middle', () => {
-    const { container } = render(
-      <Sparkline
-        label="x"
-        points={[
-          [1, 5],
-          [2, 5],
-        ]}
-        height={20}
-        width={100}
-      />,
-    );
-    const ys = container
-      .querySelector('polyline')
-      ?.getAttribute('points')
-      ?.split(' ')
-      .map((p) => Number(p.split(',')[1]));
-    expect(ys).toEqual([10, 10]);
+    await waitFor(() => expect(result.current?.available).toBe(true));
+    const url = new URL(urls[0] ?? '', 'http://x');
+    expect(url.pathname).toBe('/api/v1/clusters/v%3Aprod/metrics/series');
+    expect(url.searchParams.get('names')?.split(',')).toHaveLength(MAX_SERIES_NAMES);
+    expect(url.searchParams.get('namespace')).toBe('ns');
+    expect(url.searchParams.get('minutes')).toBe('360');
   });
 });

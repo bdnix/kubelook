@@ -16,7 +16,17 @@ export interface TerminalHandle {
 export function Terminal({ onReady, label }: { onReady: (handle: TerminalHandle) => void; label: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const term = new XTerm({ cursorBlink: true, convertEol: false });
+    const term = new XTerm({
+      cursorBlink: true,
+      convertEol: false,
+      // Navy in both schemes, as the lens of the logo.
+      theme: {
+        background: '#081022',
+        foreground: '#e8eef8',
+        cursor: '#29c6d9',
+        selectionBackground: '#0a5fd0',
+      },
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host.current as HTMLDivElement);

@@ -2,18 +2,9 @@ import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { DataTable } from '../../components/Page';
 import { formatAge } from '../../lib/age';
-import { getNumber, getString } from '../../lib/path';
+import { eventCount, eventMessage, eventTime } from '../../lib/events';
+import { getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
-
-function when(e: K8sObject): string {
-  return (
-    getString(e, 'series.lastObservedTime') ||
-    getString(e, 'eventTime') ||
-    getString(e, 'deprecatedLastTimestamp') ||
-    getString(e, 'lastTimestamp') ||
-    getString(e, 'metadata.creationTimestamp')
-  );
-}
 
 /** The events of the object, newest first (the caller filters and sorts). */
 export function EventsTab({ events, now }: { events: K8sObject[]; now: number }) {
@@ -42,11 +33,9 @@ export function EventsTab({ events, now }: { events: K8sObject[]; now: number })
               />
             </td>
             <td>{getString(e, 'reason')}</td>
-            <td>{getString(e, 'note') || getString(e, 'message')}</td>
-            <td>
-              {getNumber(e, 'series.count') || getNumber(e, 'deprecatedCount') || getNumber(e, 'count', 1)}
-            </td>
-            <td>{formatAge(when(e), now)}</td>
+            <td>{eventMessage(e)}</td>
+            <td>{eventCount(e)}</td>
+            <td>{formatAge(eventTime(e), now)}</td>
           </tr>
         ))}
       </tbody>

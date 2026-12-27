@@ -11,6 +11,7 @@ import { themeStore } from '../../state/theme';
 import { Banner } from '../../components/Banner';
 import { SignInPage } from '../auth/SignInPage';
 import { ClusterPage } from '../clusters/ClusterPage';
+import { useNotYet } from '../clusters/Roles';
 import { ClusterRail } from '../clusters/ClusterRail';
 import { ClusterList } from '../clusters/ClusterList';
 import { useClusters, type Source } from '../clusters/useClusters';
@@ -115,6 +116,8 @@ function SignedIn({ me }: { me: Me }) {
       .filter((p) => p !== undefined)
       .join(' · ');
   }, [page.object, page.title, page.cluster, sources]);
+  // Reading anything of the cluster would open it with the default role.
+  const waiting = useNotYet(page.cluster);
   const hasTabs = useDock().tabs.length > 0;
   const jobs = useJobs().data ?? [];
   const hasJobs = jobs.length > 0;
@@ -129,7 +132,7 @@ function SignedIn({ me }: { me: Me }) {
           vaultUnreachable={vaultDown}
         />
       }
-      resourceNav={page.cluster !== undefined && <ResourceSidebar cluster={page.cluster} />}
+      resourceNav={page.cluster !== undefined && !waiting && <ResourceSidebar cluster={page.cluster} />}
       banners={
         <>
           <SmallScreenBanner />
@@ -143,7 +146,8 @@ function SignedIn({ me }: { me: Me }) {
         </>
       }
       drawer={
-        page.object !== undefined && (
+        page.object !== undefined &&
+        !waiting && (
           <Routes>
             <Route path="/c/:cluster/ns/:namespace/:group/:kind/:name" element={<DrawerRoute />} />
             <Route path="/c/:cluster/:group/:kind/:name" element={<DrawerRoute />} />

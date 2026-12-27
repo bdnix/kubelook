@@ -7,9 +7,7 @@ import {
 } from '@tabler/icons-react';
 import { Link, useMatch } from 'react-router';
 import { IconButton } from '../../components/Button';
-import { Select } from '../../components/Select';
 import { clusterPath } from '../../lib/paths';
-import { allowedChoice, clusterRoleStore, useChosenRoles } from '../../state/clusterRole';
 import { useLayout } from '../../state/layout';
 import { VAULT_DOWN } from '../shell/Banners';
 import './rail.css';
@@ -43,7 +41,6 @@ export function ClusterRail({
   /** Closed Vault clusters cannot be opened while Vault is down. */
   vaultUnreachable?: boolean;
 }) {
-  const chosen = useChosenRoles();
   const { railCollapsed: collapsed, change } = useLayout();
   const current = useMatch('/c/:cluster/*')?.params['cluster'];
   const rows = clusterRows(sources, favourites);
@@ -97,26 +94,6 @@ export function ClusterRail({
             icon={favourite ? <IconStarFilled size={14} /> : <IconStar size={14} />}
             onClick={() => onToggleFavourite(c.id, !favourite)}
           />
-        )}
-        {!collapsed && vault && c.roles && c.roles.length > 1 && (
-          // An open cluster keeps the role it was opened with.
-          <div className="rail-role">
-            <Select
-              label={`Role for ${c.name}`}
-              hideLabel
-              size="xs"
-              disabled={c.state === 'open'}
-              title={c.state === 'open' ? 'The role is chosen when the cluster is opened.' : undefined}
-              value={
-                (c.state === 'open' ? undefined : allowedChoice(chosen, c)) ??
-                c.selectedRole ??
-                c.roles[0] ??
-                ''
-              }
-              options={c.roles}
-              onChange={(role) => clusterRoleStore.getState().choose(c.id, role)}
-            />
-          </div>
         )}
       </li>
     );
