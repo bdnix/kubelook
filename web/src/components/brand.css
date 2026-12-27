@@ -2,9 +2,11 @@
   display: inline-flex;
 }
 .brand-mark img:last-child,
+.topbar .brand-mark img:first-child,
 [data-mantine-color-scheme='dark'] .brand-mark img:first-child {
   display: none;
 }
+.topbar .brand-mark img:last-child,
 [data-mantine-color-scheme='dark'] .brand-mark img:last-child {
   display: block;
 }
@@ -18,8 +20,13 @@
 .brand-glint {
   fill: #05b9d2;
 }
+/* The top bar is navy in the light scheme too. */
+.topbar .brand-word,
 [data-mantine-color-scheme='dark'] .brand-word {
   fill: #fff;
+}
+[data-mantine-color-scheme='light'] .topbar .brand-look {
+  fill: #80bafb;
 }
 [data-mantine-color-scheme='dark'] .brand-look {
   fill: #258ffc;

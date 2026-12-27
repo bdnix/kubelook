@@ -6,8 +6,12 @@ data, for the UI tests and for clicking through without a cluster. The pictures 
 baselines in `web/ui/__screenshots__`. This file holds what a picture does not show.
 `docs/spec.md` says what the product does.
 
-The look follows the brand in `branding/` (decisions D3 and D21): navy-tinted greys, a white or navy page, one blue accent, and Inter. The
+The look follows the brand in `branding/` (decisions D3 and D21): navy-tinted greys, one blue accent, and Figtree, the free typeface
+closest to the letters of the logo (D23). The
 mark and the word "kubelook" are in the top bar and on the sign-in page.
+
+The light scheme carries the blue of the logo (D24): a bar from navy to blue along the top, a blue tint on the rail and
+the sidebar, and a pale blue page with white cards and tables on it. The dark scheme is navy throughout.
 
 ## Tokens
 
@@ -23,7 +27,7 @@ Each value is written only in the Mantine theme, `web/src/theme/theme.ts`. This 
 | Status colours (`--kl-status-ok`, `warning`, `error`, `unknown`, `pending`) | The colour of a status, shown as text and icon. Each one reads at WCAG 2.2 AA (4.5:1) on every surface of its scheme, and a unit test checks that. A status always has an icon of its own shape and a text, so colour is never the only signal. Field errors use the error colour. |
 | Surfaces                                                                    | The backgrounds that text sits on: the page, then cards, the drawer and inputs, then the bars.                                                                                                                                                                                     |
 | Series colours (`--series-1` to `--series-8`, `--series-other`)             | The lines and columns of charts, in this fixed order, and the icon of a group of kinds. They never say good or bad: that is for the status colours.                                                                                                                                |
-| Font, Inter                                                                 | All interface text.                                                                                                                                                                                                                                                                |
+| Font, Figtree                                                               | All interface text.                                                                                                                                                                                                                                                                |
 | Monospace font                                                              | Code, kubectl commands, YAML, logs and terminals.                                                                                                                                                                                                                                  |
 | Radius, `xs` to `xl`                                                        | `sm` is the default for controls, `md` for cards, `xl` for avatars and round icons.                                                                                                                                                                                                |
 | Row height (`--kl-row-height`, 32 px)                                       | The height of a table row.                                                                                                                                                                                                                                                         |
@@ -88,7 +92,7 @@ A server that accepts one type shows its fields at once. Settings adds credentia
 
 Every page sits in the same frame. Sizes and collapsed parts are remembered per browser.
 
-- **Top bar.** Where the user is (Clusters, the cluster, the page, the open object), then the namespace filter, the
+- **Top bar.** Navy in both schemes. The logo, a line, then where the user is (Clusters, the cluster, the page, the open object), then the namespace filter, the
   command palette, the cluster with the role it was opened with, and the user menu. The namespace filter shows only on
   the pages it narrows: lists of namespaced kinds and the resource map.
 - **Cluster rail.** The same list as the home page, favourites first, without groups (D18). The state of a connection has its own shape

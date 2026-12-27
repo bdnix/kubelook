@@ -148,6 +148,8 @@ are not used again.
 | D20 | Where the role of a cluster with several Vault roles is chosen | U3.9 | in the cluster rail / asked when the cluster is opened | **decided 2026-12-27: asked when the cluster is opened**, before anything of it is read, also when it is the only cluster (D4); the rail has no role pickers. The role in the top bar is a menu to switch later: the server drops what it knew of the old role and the app reads its lists again |
 | D21 | The brand in the interface | U3.9 | – | **decided 2026-12-27.** The owner's assets are in `branding/`. The mark and the word are in the top bar and on the sign-in page, the patterns of the launch banners behind it, and the brand's navy, blues and teal take the place of the slate greys and cobalt of D3. The vector files are traced pictures of up to 3.5 MB, so the interface uses small cut-outs made from the originals |
 | D22 | How credentials are added | U3.9 | both forms side by side / the type first, then its form | **decided 2026-12-27: the type first, then only the fields that type needs**, on the first run and in Settings |
+| D23 | The interface font beside the logo | U3.9 | keep Inter and part the two / a font like the logo's | **decided 2026-12-27: Figtree in place of Inter (D2)**, the closest free typeface to the logo's letters that still reads well small (OFL, served from the app), and a line between the logo and the breadcrumbs |
+| D24 | The light scheme | U3.9 | white / the blue of the logo | **decided 2026-12-27: the blue of the logo**: a navy-to-blue top bar, tinted rail and sidebar, a pale blue page with white cards |
 
 ## §6 The user walkthrough
 
@@ -248,7 +250,7 @@ from approved parts.
 | U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | done |
 | U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | done |
 | U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | done |
-| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in: clusters only (D18), dashboards, charts and an overview for every kind (D19), the role asked on opening (D20), the brand (D21), credentials by type (D22) | in progress |
+| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in: clusters only (D18), dashboards, charts and an overview for every kind (D19), the role asked on opening (D20), the brand (D21), credentials by type (D22), the font (D23), blue in the light scheme (D24) | in progress |
 
 **Acceptance.** §3.2 holds for every screen; every screen of `docs/ui-spec.md` is reachable by clicking from the home
 page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.

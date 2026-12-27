@@ -34,7 +34,7 @@ test.describe('under the server Content-Security-Policy', () => {
     await page.goto('/');
     await expect(page.getByText('Kubernetes cluster explorer')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true);
+    expect(await page.evaluate(() => document.fonts.check('16px "Figtree Variable"', 'Kubelook'))).toBe(true);
   });
 
   test('the themed gallery renders', async ({ page }) => {

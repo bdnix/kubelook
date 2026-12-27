@@ -46,7 +46,7 @@ export function SignInPage() {
               <Button
                 component="a"
                 href={`/auth/${encodeURIComponent(p)}/login`}
-                variant="default"
+                variant="filled"
                 fullWidth
                 size="md"
                 leftSection={ICONS.get(p)}

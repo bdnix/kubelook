@@ -78,7 +78,7 @@ const yellow: MantineColorsTuple = [
 
 /** Status colours, used as text and icons, so each reads at WCAG AA on every surface of its scheme (a test holds it). */
 export const STATUS_COLOURS: Record<Scheme, Record<StatusKind, string>> = {
-  light: { ok: '#15803d', warning: '#b45309', error: '#b91c1c', unknown: '#475569', pending: '#0a5fd0' },
+  light: { ok: '#147839', warning: '#ab4e08', error: '#b91c1c', unknown: '#475569', pending: '#0a5fd0' },
   dark: { ok: '#4ade80', warning: '#fbbf24', error: '#f87171', unknown: '#94a3b8', pending: '#4a9dfc' },
 };
 
@@ -92,9 +92,13 @@ export const SERIES_COLOURS: Record<Scheme, string[]> = {
   dark: ['#258ffc', '#e76624', '#00a3b5', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263', '#64748b'],
 };
 
-/** The backgrounds text sits on: the page, then surfaces (cards, the drawer, inputs) and the bars. */
+/** The light scheme is tinted with the blue of the logo: the page, and the rail and sidebar beside it. */
+const PAGE = { light: '#f3f8ff', dark: dark[7] };
+const SIDE = { light: '#e6f0fe', dark: dark[7] };
+
+/** The backgrounds text sits on: surfaces (cards, tables, inputs), the page, the sides and the bars. */
 export const SURFACES: Record<Scheme, string[]> = {
-  light: ['#ffffff', gray[0], gray[1]],
+  light: ['#ffffff', PAGE.light, SIDE.light, gray[0], gray[1]],
   dark: [dark[7], dark[6], dark[8]],
 };
 
@@ -117,9 +121,9 @@ export const theme = createTheme({
   autoContrast: true,
   black: gray[9],
   white: '#ffffff',
-  fontFamily: "'Inter Variable', system-ui, sans-serif",
+  fontFamily: "'Figtree Variable', system-ui, sans-serif",
   fontFamilyMonospace: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
-  headings: { fontFamily: "'Inter Variable', system-ui, sans-serif", fontWeight: '600' },
+  headings: { fontFamily: "'Figtree Variable', system-ui, sans-serif", fontWeight: '600' },
   defaultRadius: 'sm',
   radius: { xs: '2px', sm: '6px', md: '8px', lg: '12px', xl: '16px' },
   cursorType: 'pointer',
@@ -134,6 +138,8 @@ export const cssVariablesResolver: CSSVariablesResolver = () => {
       SERIES_COLOURS[scheme].map((c, i, all) => [`--series-${i === all.length - 1 ? 'other' : i + 1}`, c]),
     ),
     '--chart-grid': scheme === 'light' ? '#e6edf6' : '#223252',
+    '--kl-page': PAGE[scheme],
+    '--kl-side': SIDE[scheme],
     '--mantine-color-anchor': anchor,
     // Field errors in the status error colour, which reads at AA on every surface (Mantine's dark default does not).
     '--mantine-color-error': STATUS_COLOURS[scheme].error,

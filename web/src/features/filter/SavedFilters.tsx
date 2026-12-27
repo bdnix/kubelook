@@ -1,7 +1,8 @@
 import { Field } from '../../components/Field';
 import './filter.css';
 import { useState } from 'react';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
+import { IconPencil, IconTrash } from '@tabler/icons-react';
 
 export interface FilterSet {
   name: string;
@@ -59,19 +60,20 @@ export function SavedFilters({ kind, sets, query, onLoad, onSave, onRename, onDe
                   >
                     {s.name}
                   </button>
-                  <Button
-                    kind="subtle"
-                    aria-label={`Rename ${s.name}`}
+                  <IconButton
+                    icon={<IconPencil size={16} />}
+                    label={`Rename ${s.name}`}
                     onClick={() => {
                       setRenaming(s.name);
                       setNewName(s.name);
                     }}
-                  >
-                    Rename
-                  </Button>
-                  <Button kind="subtle" aria-label={`Delete ${s.name}`} onClick={() => onDelete(s.name)}>
-                    Delete
-                  </Button>
+                  />
+                  <IconButton
+                    kind="danger"
+                    icon={<IconTrash size={16} />}
+                    label={`Delete ${s.name}`}
+                    onClick={() => onDelete(s.name)}
+                  />
                 </>
               )}
             </li>

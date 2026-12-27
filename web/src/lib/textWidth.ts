@@ -1,18 +1,20 @@
-/** The widths of Inter's characters at 14 px, measured in Chromium, grouped by width. */
+/** The widths of Figtree's characters at 14 px and weight 500, measured in Chromium, grouped by width. */
 const GROUPS: [number, string][] = [
-  [3.4, 'ijl'],
-  [4.1, " !,.:I';`"],
-  [4.8, 't|()[]/\\fr'],
-  [5.7, '1{}'],
-  [6.6, '-_"^*'],
-  [7.6, 's?xkz'],
-  [8, 'Jcavy7L'],
-  [8.5, 'e5Fhnu2Eo3bdgpq'],
-  [9, '689#P0Z$&4RST'],
-  [9.6, 'B+<=>~KXYAV'],
-  [10.6, 'CDGHUNOQ'],
-  [12.6, 'mMw'],
-  [13.8, '%@W'],
+  [3.4, "'.l`,i "],
+  [3.9, '|:;jI'],
+  [4.6, '![]'],
+  [5.4, '"r()ft'],
+  [5.8, '{}/\\-1'],
+  [6.5, '_s'],
+  [7.2, '*zxk?a'],
+  [7.9, 'LJvy7cF3e^$Thnu'],
+  [8.3, '2695oqPdbEgp~'],
+  [9, 'BS8Y4K+<=>#RXZ0&'],
+  [10.1, 'ADVUC'],
+  [10.9, 'HGNOQ'],
+  [11.2, '%w'],
+  [12, 'Mm'],
+  [13.9, 'W@'],
 ];
 const WIDTH = new Map(GROUPS.flatMap(([width, characters]) => [...characters].map((c) => [c, width])));
 

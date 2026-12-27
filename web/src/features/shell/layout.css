@@ -1,6 +1,7 @@
 /* The frame around every page. Mantine's AppShell places the areas; this is what is inside them. */
 .shell-navs {
   flex-direction: row;
+  background: var(--kl-side);
 }
 .shell-rail,
 .shell-sidebar {
@@ -25,6 +26,7 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  background: var(--kl-page);
   /* The drawer lies over the page: a list keeps its columns while one of its objects is open. */
   padding-inline-end: 0;
 }
@@ -42,6 +44,12 @@
   overflow: auto;
   padding: 24px;
 }
+/* What scrolls is painted on a background of its own: over somebody else's, the browser may blend its edges twice. */
+.shell-sidebar,
+.shell-page,
+.shell-drawer-body {
+  background: inherit;
+}
 /* The title of a page. */
 .shell-page > h1 {
   margin: 0 0 16px;
@@ -50,6 +58,7 @@
   font-weight: 600;
 }
 .shell-drawer {
+  background: var(--kl-page);
   box-shadow: var(--mantine-shadow-xl);
 }
 .shell-drawer-body {
@@ -61,6 +70,38 @@
 /* The drawer takes the focus when it opens, so that Escape and Tab start there; it is not a control to mark. */
 .shell-drawer [tabindex='-1']:focus-visible {
   outline: none;
+}
+
+/*
+ * The light scheme has the bar of the brand's navy and blue along the top. What is in the bar takes its colours from the
+ * same variables as everywhere, so they are set here for it alone; the menus it opens are outside of it.
+ */
+[data-mantine-color-scheme='light'] .shell .mantine-AppShell-header {
+  border-bottom: 0;
+  background: linear-gradient(90deg, #082255, #063a8c 55%, #0a5fd0);
+}
+[data-mantine-color-scheme='light'] .topbar {
+  --mantine-color-text: #fff;
+  --mantine-color-dimmed: #cfe0fa;
+  --mantine-color-anchor: #fff;
+  --mantine-color-default: rgb(255 255 255 / 0.1);
+  --mantine-color-default-hover: rgb(255 255 255 / 0.18);
+  --mantine-color-default-color: #fff;
+  --mantine-color-default-border: rgb(255 255 255 / 0.3);
+  --mantine-color-gray-light-color: #fff;
+  --mantine-color-gray-light-hover: rgb(255 255 255 / 0.16);
+  --mantine-primary-color-light: rgb(255 255 255 / 0.16);
+  --mantine-color-primary-light: #fff;
+  --mantine-color-primary-light-color: #063a8c;
+  --mantine-primary-color-filled: #fff;
+  color: #fff;
+}
+[data-mantine-color-scheme='light'] .shell-navs .nav-item:hover {
+  background: rgb(10 95 208 / 0.09);
+}
+[data-mantine-color-scheme='light'] .shell-navs .nav-item[aria-current] {
+  background: #c9defc;
+  color: var(--kl-tint-text);
 }
 
 /* One line of the rail or the sidebar: a link in the frame. */
@@ -171,8 +212,12 @@
   text-decoration: none;
   border-radius: var(--mantine-radius-xs);
 }
+/* The line parts the name of the product from where the user is. */
 .crumbs {
   min-width: 0;
+  margin-inline-start: 4px;
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--mantine-color-default-border);
 }
 .crumbs ol {
   display: flex;
