@@ -12,6 +12,13 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const details = (page: Page) => page.getByRole('complementary', { name: 'Details' });
 const resources = (page: Page) => page.getByRole('navigation', { name: 'Resources' });
 
+/** Reads a message and closes it: it goes away by itself after a while, which must not happen during a picture. */
+async function closeToast(page: Page, title: string) {
+  const toast = page.getByRole('status').filter({ hasText: title });
+  await toast.getByRole('button', { name: 'Close' }).click();
+  await expect(toast).toHaveCount(0);
+}
+
 test('1: sign in', async ({ page }) => {
   await openDemo(page, '/', ['signed-out', 'new-user']);
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
@@ -24,6 +31,7 @@ test('2 and 3: add a Vault token, see the clusters and open prod', async ({ page
   await button(page, 'Vault token').click();
   await page.locator('input[type=password]').fill('hvs.example');
   await button(page, 'Add Vault token').click();
+  await closeToast(page, 'Added the Vault token');
   const clusters = page.getByRole('navigation', { name: 'Clusters' });
   await expect(clusters.getByRole('link', { name: /prod/ })).toBeVisible();
   await expect(clusters.getByRole('link', { name: /staging/ })).toBeVisible();
@@ -131,10 +139,11 @@ test('9: scale the Deployment web to 3, then restart it', async ({ page }) => {
       .locator('.dash-tile')
       .filter({ hasText: /^Ready/ }),
   ).toHaveText('Ready3 of 3');
+  await closeToast(page, 'Scaled');
   await button(page, 'Actions').click();
   await page.getByRole('menuitem', { name: 'Restart' }).click();
   await button(page, 'Restart').click();
-  await expect(page.getByText('Restarted: Deployment web')).toBeVisible();
+  await closeToast(page, 'Restarted: Deployment web');
   await screen(page, '09-restarted');
 });
 
