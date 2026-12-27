@@ -127,3 +127,20 @@ func TestPending_BadFileName_ReturnsError(t *testing.T) {
 	_, err := store.Pending(t.Context(), openSQLite(t), fstest.MapFS{"bad.sql": {Data: []byte("x")}})
 	assert.Error(t, err)
 }
+
+func TestMigrate_SeveralReplicasAtOnce_ApplyEachMigrationOnce(t *testing.T) {
+	db := storetest.New(t)
+	before := count(t, db, "schema_migrations")
+	fsys := fstest.MapFS{
+		"9001_a.sql": {Data: []byte("CREATE TABLE many_a (id TEXT PRIMARY KEY)")},
+		"9002_b.sql": {Data: []byte("CREATE TABLE many_b (id TEXT PRIMARY KEY)")},
+	}
+	errs := make(chan error)
+	for range 8 {
+		go func() { errs <- store.Migrate(t.Context(), db, fsys) }()
+	}
+	for range 8 {
+		require.NoError(t, <-errs)
+	}
+	assert.Equal(t, before+2, count(t, db, "schema_migrations"))
+}

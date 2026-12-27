@@ -29,9 +29,29 @@ func Migrations() fs.FS {
 	return sub
 }
 
-// Migrate applies every unapplied migration in name order, each in its own transaction.
+// migrationLock is the key of the PostgreSQL advisory lock that a change of the schema holds ("kubelook" in ASCII).
+const migrationLock = 0x6b7562656c6f6f6b
+
+// changeSchema runs fn in a transaction that no other replica's changeSchema runs beside: replicas that start together
+// all migrate, and the later ones wait and then find the work done. The database drops the lock with the transaction,
+// also when a replica dies, so it never has to be cleared by hand. A database file has one process.
+func changeSchema(ctx context.Context, db *DB, fn func(tx *Tx) error) error {
+	return db.InTx(ctx, func(tx *Tx) error {
+		if db.dialect == Postgres {
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(?)", int64(migrationLock)); err != nil {
+				return fmt.Errorf("waiting for another replica to migrate: %w", err)
+			}
+		}
+		return fn(tx)
+	})
+}
+
+// Migrate applies every unapplied migration in name order, each in its own transaction. Replicas may run it at once.
 func Migrate(ctx context.Context, db *DB, fsys fs.FS) error {
-	if _, err := db.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)"); err != nil {
+	if err := changeSchema(ctx, db, func(tx *Tx) error {
+		_, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)")
+		return err
+	}); err != nil {
 		return fmt.Errorf("creating schema_migrations: %w", err)
 	}
 	names, err := migrationNames(fsys)
@@ -97,7 +117,15 @@ func applyOne(ctx context.Context, db *DB, fsys fs.FS, name string) error {
 	if err != nil {
 		return err
 	}
-	return db.InTx(ctx, func(tx *Tx) error {
+	return changeSchema(ctx, db, func(tx *Tx) error {
+		// Another replica may have applied it since the list was read.
+		var done int
+		if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM schema_migrations WHERE name = ?", name).Scan(&done); err != nil {
+			return err
+		}
+		if done > 0 {
+			return nil
+		}
 		for _, stmt := range splitStatements(string(body)) {
 			if _, err := tx.Exec(ctx, stmt); err != nil {
 				return err

@@ -25,25 +25,12 @@ The volume must be writable by the user `65532`: without `KUBELOOK_DATABASE_URL`
 `/data/kubelook.db` on it ([database.md](database.md)). `config.yaml` is the file described in [configuration.md](configuration.md).
 Put an HTTPS reverse proxy in front.
 
-## Migrations with their own credentials (optional)
-
-```bash
-docker run --rm -v "$PWD/config.yaml:/etc/kubelook/config.yaml:ro" \
-  -e KUBELOOK_ENCRYPTION_KEY="$(cat kubelook.key)" \
-  -e KUBELOOK_DATABASE_URL=postgres://kubelook_app:...@db/kubelook \
-  -e KUBELOOK_MIGRATE_DATABASE_URL=postgres://owner:...@db/kubelook \
-  ghcr.io/bdnix/kubelook:<version> migrate
-```
-
-Set `database.migrateOnStart: false` in `config.yaml` when you migrate this way ([database.md](database.md)).
-
 ## Audit cleanup with cron
 
 ```bash
 docker run --rm -v "$PWD/config.yaml:/etc/kubelook/config.yaml:ro" \
   -e KUBELOOK_ENCRYPTION_KEY="$(cat kubelook.key)" \
-  -e KUBELOOK_DATABASE_URL=postgres://kubelook_app:...@db/kubelook \
-  -e KUBELOOK_AUDIT_CLEANUP_DATABASE_URL=postgres://kubelook_cleanup:...@db/kubelook \
+  -e KUBELOOK_DATABASE_URL=postgres://kubelook:...@db/kubelook \
   ghcr.io/bdnix/kubelook:<version> audit-cleanup
 ```
 

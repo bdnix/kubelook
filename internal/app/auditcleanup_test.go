@@ -62,16 +62,6 @@ func TestMain_AuditCleanup_RetentionZero_DeletesNothing(t *testing.T) {
 	assert.Equal(t, "audit-cleanup: deleted 0 records\n", out)
 }
 
-// A deployment may give the cleanup its own credentials, for any database: then that URL is used, not the server's.
-func TestMain_AuditCleanup_UsesTheCleanupURLWhenItIsSet(t *testing.T) {
-	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\naudit:\n  retentionDays: 7\n")
-	code, out, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
-		"KUBELOOK_DATABASE_URL":               "sqlite:///nonexistent-dir/x/k.db",
-		"KUBELOOK_AUDIT_CLEANUP_DATABASE_URL": migratedWithOldRecords(t)}, "audit-cleanup")
-	assert.Equal(t, 0, code, errOut)
-	assert.Equal(t, "audit-cleanup: deleted 2 records\n", out)
-}
-
 func TestMain_AuditCleanup_MissingConfig_Exit1(t *testing.T) {
 	code, _, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": filepath.Join(t.TempDir(), "none.yaml")}, "audit-cleanup")
 	assert.Equal(t, 1, code)

@@ -47,7 +47,6 @@ func TestLoad_Minimal_AppliesEveryDefault(t *testing.T) {
 	assert.Equal(t, ":8080", c.Server.ListenAddress)
 	assert.Equal(t, "https://kubelook.example.com", c.Server.PublicURL)
 	assert.Equal(t, "sqlite:///data/kubelook.db", c.DatabaseURL, "a SQLite file on the data volume")
-	assert.True(t, c.Database.MigrateOnStart())
 	assert.Equal(t, 30*time.Minute, c.Session.IdleTimeout.D())
 	assert.Equal(t, 12*time.Hour, c.Session.MaxLifetime.D())
 	assert.True(t, c.Auth.Restrict())
@@ -99,7 +98,6 @@ func TestLoad_Full_EveryFieldEqualsFileValue(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, ":9090", c.Server.ListenAddress)
-	assert.False(t, c.Database.MigrateOnStart())
 	assert.Equal(t, 10*time.Minute, c.Session.IdleTimeout.D())
 	assert.Equal(t, 2*time.Hour, c.Session.MaxLifetime.D())
 	assert.False(t, c.Auth.Restrict())
@@ -233,17 +231,6 @@ func TestLoad_ModuleDisabled(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "false", c.Modules["keda"].Enabled)
 	assert.Equal(t, "auto", c.Modules["karpenter"].Enabled)
-}
-
-func TestMigrateOnStart_IsTrueForEveryDatabaseUnlessTurnedOff(t *testing.T) {
-	for _, url := range []string{"", "postgres://x"} {
-		c, err := config.Load(write(t, base), env(map[string]string{"KUBELOOK_DATABASE_URL": url}))
-		require.NoError(t, err)
-		assert.True(t, c.Database.MigrateOnStart(), "database URL %q", url)
-	}
-	c, err := config.Load(write(t, base+"database:\n  migrateOnStart: false\n"), env(nil))
-	require.NoError(t, err)
-	assert.False(t, c.Database.MigrateOnStart())
 }
 
 func TestCookieSecure_FollowsPublicURLScheme(t *testing.T) {

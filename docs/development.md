@@ -66,7 +66,7 @@ To click through the interface without a cluster:
 ```
 cmd/kubelook/        the entry point; it only calls internal/app
 internal/            all Go code; one package per concern
-  app/               command dispatch (serve, migrate, audit-cleanup, version), wiring, shutdown
+  app/               command dispatch (serve, audit-cleanup, version), wiring, shutdown
   config/ clock/ crypto/ store/ audit/ session/ auth/    foundations
   vault/ kubeconfig/ cluster/ kube/ redact/              credentials and cluster access
   ws/ watch/ logs/ execs/ files/ jobs/ actions/          live data and day-two operations
@@ -124,7 +124,7 @@ PLAN.md              the current implementation plan, with the status of every s
 to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and two mounts of that cluster (`kubernetes/alpha` and
 `kubernetes/beta`, so Kubelook sees two clusters with different roles), a database server (PostgreSQL), and a stand-in for Google
 and GitHub sign-in. Kubelook runs next to them as two replicas sharing that database: replica 1 at `http://localhost:18080` and
-`:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` migrates the database once, then creates, restarts, stops and kills the
+`:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` creates, restarts, stops and kills the
 replicas for the tests.
 Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; the kubeconfig
 of the cluster is `.it/kubeconfig-alpha-host.yaml`. `make it-down` removes it all. The console of this environment

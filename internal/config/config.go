@@ -50,7 +50,6 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 // Config is the whole configuration.
 type Config struct {
 	Server      Server            `json:"server"`
-	Database    Database          `json:"database"`
 	Session     Session           `json:"session"`
 	Auth        Auth              `json:"auth"`
 	Vault       Vault             `json:"vault"`
@@ -83,16 +82,6 @@ type Config struct {
 type Server struct {
 	ListenAddress string `json:"listenAddress"`
 	PublicURL     string `json:"publicURL"`
-}
-
-// Database configures the store. Which database it is comes from its URL (EnvDatabaseURL), never from the file.
-type Database struct {
-	MigrateOnStartRaw *bool `json:"migrateOnStart"`
-}
-
-// MigrateOnStart reports whether migrations run when the server starts (true unless turned off, for every database).
-func (d Database) MigrateOnStart() bool {
-	return d.MigrateOnStartRaw == nil || *d.MigrateOnStartRaw
 }
 
 // DefaultDatabaseURL is the database without EnvDatabaseURL: a SQLite file on the data volume.

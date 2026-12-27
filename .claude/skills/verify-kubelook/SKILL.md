@@ -16,7 +16,7 @@ and the kind cluster `kubelook-demo` with the namespace `shop`: Deployments `web
 `worker` (busybox, `/data/hello.txt`), CronJob `report`, ConfigMap `shop-settings` (`region: eu-west`), Secret
 `payment-gateway` (`apiKey: demo-not-a-real-key`). Users: `alice` (both roles) and `bob` (`viewer-role` only).
 
-Other surfaces, not covered here: the CLI subcommands (`bin/kubelook migrate|audit-cleanup|version`), the Helm chart
+Other surfaces, not covered here: the CLI subcommands (`bin/kubelook audit-cleanup|version`), the Helm chart
 (`make chart-test`, `make it-up`), and the Prometheus metrics endpoint.
 
 ## Isolation

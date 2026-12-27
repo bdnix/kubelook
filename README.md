@@ -89,7 +89,7 @@ make it-down
 - [Deployment](docs/deployment.md): prerequisites, Secrets, install with a database file or a database server, ingress, outbound traffic, upgrades
 - [Configuration](docs/configuration.md): every setting, every environment variable, and the chart values
 - [Vault policy](docs/vault-policy.md): what users' tokens and Vault roles need
-- [Database](docs/database.md): the database URL, migrations, and least-privilege credentials as guidance
+- [Database](docs/database.md): the database URL, and upgrades, which update the schema by themselves
 - [Operations](docs/operations.md): key rotation, restarts, metrics, logs, the audit record and known limits
 - [Running with `docker run`](docs/docker-run.md) (documented, not supported)
 - [Development](docs/development.md)

@@ -14,15 +14,13 @@ Where a key is not set, the default in the table applies. Durations are Go durat
 | --- | --- | --- |
 | `KUBELOOK_ENCRYPTION_KEY` | always | The key that encrypts what the console stores for a session: 32 random bytes, base64 (standard, padded). Create it with `head -c 32 /dev/urandom \| base64`. Changing it signs every user out; see [operations.md](operations.md) |
 | `KUBELOOK_DATABASE_URL` | no | The database: `sqlite:/path/to/file.db` for a database file, `postgres://user:password@host:5432/db` for a server. Default `sqlite:///data/kubelook.db`. See [database.md](database.md) |
-| `KUBELOOK_MIGRATE_DATABASE_URL` | no | Credentials `kubelook migrate` uses instead of `KUBELOOK_DATABASE_URL`, for example ones allowed to change the schema |
-| `KUBELOOK_AUDIT_CLEANUP_DATABASE_URL` | no | Credentials `kubelook audit-cleanup` uses instead of `KUBELOOK_DATABASE_URL`, for example ones allowed to delete audit records |
 | `KUBELOOK_GOOGLE_CLIENT_SECRET` | `auth.google.clientId` is set | OAuth client secret of the Google application |
 | `KUBELOOK_GITHUB_CLIENT_SECRET` | `auth.github.clientId` is set | OAuth client secret of the GitHub application |
 | `KUBELOOK_CONFIG` | no | Path of the configuration file; default `/etc/kubelook/config.yaml` |
 | `KUBELOOK_LOG_LEVEL` | no | `debug`, `info` (default), `warn` or `error` |
 
 In the chart these come from Secrets that you create and name in the values: `encryption.keySecret` (key `key`),
-`database.existingSecret`, `database.migrationSecret` and `audit.cleanup.credentialsSecret` (key `url` in each) and
+`database.existingSecret` (key `url`) and
 `auth.google.clientSecretRef` / `auth.github.clientSecretRef` (`{name, key}`).
 
 ## Keys of the file
@@ -33,7 +31,6 @@ In the chart these come from Secrets that you create and name in the values: `en
 | --- | --- | --- |
 | `server.listenAddress` | `:8080` | Address the server listens on. The chart derives the container port from it |
 | `server.publicURL` | required | The address users open. An `http` or `https` URL. It is the base of the sign-in redirect addresses, and the session cookie gets the `Secure` attribute when it starts with `https://`. Production needs `https://` |
-| `database.migrateOnStart` | `true` | Apply the schema migrations when the server starts. Turn it off when `kubelook migrate` runs separately, for example with its own credentials; the chart does that when `database.migrationSecret` is set |
 | `session.idleTimeout` | `30m` | A session ends after this long without interaction and without an open stream |
 | `session.maxLifetime` | `12h` | The longest a session lives |
 
@@ -105,8 +102,7 @@ In the chart these come from Secrets that you create and name in the values: `en
 | `replicaCount` | `1` | Replicas. More than 1 needs a database server (`persistence.enabled: false`) |
 | `encryption.keySecret` | required | Secret with the key `key` |
 | `database.existingSecret` | none | Secret with the key `url`: the database's URL. Without it the database is a file on the chart's volume |
-| `database.migrationSecret` | none | Secret with the key `url`: credentials for a hook Job that runs `kubelook migrate` before every install and upgrade; the server then does not migrate on start. Needs a database server |
-| `audit.cleanup.schedule`, `audit.cleanup.credentialsSecret` | `17 3 * * *`, none | Schedule and optional credentials (key `url`) of the cleanup CronJob, which exists when `audit.retentionDays` is above 0 |
+| `audit.cleanup.schedule` | `17 3 * * *` | Schedule of the cleanup CronJob, which exists when `audit.retentionDays` is above 0 |
 | `persistence.enabled`, `persistence.size`, `persistence.storageClass` | `true`, `1Gi`, cluster default | A volume at `/data` for a database file: one replica, pods replaced on upgrades. Turn it off with a database server |
 | `service.type`, `service.port`, `service.sessionAffinity` | `ClusterIP`, `80`, `None` | The Service |
 | `ingress.*` | off | `enabled`, `className`, `annotations`, `hosts`, `tls` |
@@ -116,6 +112,5 @@ In the chart these come from Secrets that you create and name in the values: `en
 | `networkPolicy.enabled`, `networkPolicy.egress` | `false`, none | A NetworkPolicy; see [deployment.md](deployment.md) |
 | `imagePullSecrets` | none | Pull secrets of the pod |
 
-`values.schema.json` makes the install fail when `encryption.keySecret` is empty, when `replicaCount` is above 1 with SQLite, when
-PostgreSQL is chosen without `database.existingSecret`, when `helm.version` is not 4, and when `audit.retentionDays` is above 0 with
-PostgreSQL and no `audit.cleanup.credentialsSecret`.
+`values.schema.json` makes the install fail when `encryption.keySecret` is empty, when `replicaCount` is above 1 with the volume, when
+there is neither the volume nor `database.existingSecret`, and when `helm.version` is not 4.

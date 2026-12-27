@@ -137,18 +137,15 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		}
 	}
 
-	if cfg.Database.MigrateOnStart() {
-		if err := store.Migrate(ctx, db, store.Migrations()); err != nil {
-			return fail(err)
-		}
-	} else {
-		pending, err := store.Pending(ctx, db, store.Migrations())
-		if err != nil {
-			return fail(err)
-		}
-		if len(pending) > 0 {
-			return fail(errors.New(`database schema is not up to date; run "kubelook migrate"`))
-		}
+	pending, err := store.Pending(ctx, db, store.Migrations())
+	if err != nil {
+		return fail(err)
+	}
+	if len(pending) > 0 {
+		log.InfoContext(ctx, "updating the database schema", "migrations", pending)
+	}
+	if err := store.Migrate(ctx, db, store.Migrations()); err != nil {
+		return fail(err)
 	}
 
 	sealer, err := crypto.NewSealer(cfg.EncryptionKey, o.Rand)

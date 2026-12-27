@@ -40,6 +40,11 @@ spec:
             - name: GOMEMLIMIT
               value: {{ .Values.goMemLimit | quote }}
             {{- include "kubelook.secretEnv" . | nindent 12 }}
+          # A new version may update the database before it answers: it gets ten minutes for that.
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 120
           livenessProbe:
             httpGet: {path: /healthz, port: http}
           readinessProbe:

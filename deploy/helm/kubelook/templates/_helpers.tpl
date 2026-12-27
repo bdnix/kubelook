@@ -50,7 +50,6 @@ are removed; the application's loader refuses unknown keys.
 {{- range $k := list "server" "session" "kubeconfig" "fileBrowser" "logs" "shell" "nodeShell" "debug" "helm" "watch" "memory" "maintenance" "modules" "prometheus" "telemetry" "egress" -}}
 {{- if hasKey $v $k -}}{{- $_ := set $c $k (get $v $k) -}}{{- end -}}
 {{- end -}}
-{{- if $v.database.migrationSecret -}}{{- $_ := set $c "database" (dict "migrateOnStart" false) -}}{{- end -}}
 {{- $auth := dict -}}
 {{- range $k, $val := $v.auth -}}
 {{- if kindIs "map" $val -}}{{- $_ := set $auth $k (omit $val "clientSecretRef") -}}{{- else -}}{{- $_ := set $auth $k $val -}}{{- end -}}
@@ -112,23 +111,4 @@ readOnlyRootFilesystem: true
 allowPrivilegeEscalation: false
 capabilities:
   drop: [ALL]
-{{- end -}}
-
-{{/* The container that runs `kubelook migrate`. */}}
-{{- define "kubelook.migrateContainer" -}}
-- name: migrate
-  image: {{ include "kubelook.image" . | quote }}
-  imagePullPolicy: {{ .Values.image.pullPolicy }}
-  args: [migrate]
-  env:
-    - name: KUBELOOK_MIGRATE_DATABASE_URL
-      valueFrom:
-        secretKeyRef:
-          name: {{ .Values.database.migrationSecret }}
-          key: url
-    {{- include "kubelook.secretEnv" . | nindent 4 }}
-  securityContext: {{- include "kubelook.containerSecurityContext" . | nindent 4 }}
-  volumeMounts:
-    - {name: config, mountPath: /etc/kubelook, readOnly: true}
-    - {name: tmp, mountPath: /tmp}
 {{- end -}}

@@ -12,7 +12,6 @@ server:
   publicURL: https://kubelook.example.org
 database:
   existingSecret: kubelook-db
-  migrationSecret: kubelook-db-migrate
 persistence:
   enabled: false
 session:
@@ -76,7 +75,6 @@ audit:
   retentionDays: 90
   cleanup:
     schedule: "5 4 * * *"
-    credentialsSecret: kubelook-db-cleanup
 maintenance:
   banner: Down at noon
 modules:

@@ -71,21 +71,17 @@ Create a Secret with the database's URL (key `url`), then add:
 replicaCount: 2
 database:
   existingSecret: kubelook-db              # key url: postgres://user:password@host:5432/kubelook
-  migrationSecret: kubelook-db-migrate     # optional, key url: credentials allowed to change the schema
 persistence:
   enabled: false
 audit:
   retentionDays: 90
-  cleanup:
-    credentialsSecret: kubelook-db-cleanup # optional, key url: credentials allowed to delete audit records
 service:
   sessionAffinity: ClientIP
 ```
 
-With `database.migrationSecret` a hook Job runs `kubelook migrate` before every install and upgrade; without it each replica
-migrates when it starts. A CronJob runs `kubelook audit-cleanup` on `audit.cleanup.schedule` when `audit.retentionDays` is above 0.
-A PodDisruptionBudget keeps one replica available. Kubelook creates no database roles; [database.md](database.md) describes how to
-give each task least-privilege credentials, if you want to.
+Kubelook creates and updates its tables by itself when it starts, also with several replicas ([database.md](database.md)). A CronJob
+runs `kubelook audit-cleanup` on `audit.cleanup.schedule` when `audit.retentionDays` is above 0. A PodDisruptionBudget keeps one replica
+available.
 
 ## Ingress, WebSockets and idle timeouts
 
@@ -155,6 +151,6 @@ Set `maintenance.banner` first when users have shells open: a stopping replica c
 it ([operations.md](operations.md)). The chart upgrade test (`TestChart_InstalledConsoleWorks_UpgradesAndUninstalls`) proves a
 `helm upgrade` that changes a setting rolls the console out with the new configuration.
 
-`helm rollback kubelook <revision> -n kubelook` returns to an earlier chart revision. Database schema migrations are applied by
-`kubelook migrate` and the repository has no down migrations; rolling back to a version older than the schema in the database is not
+`helm rollback kubelook <revision> -n kubelook` returns to an earlier chart revision. The new version updates the
+database schema when it starts, and there are no down migrations; rolling back to a version older than the schema in the database is not
 verified. Read the release notes of the version you move to, and back up the database before an upgrade.
