@@ -120,21 +120,23 @@ export function nodeHealth(nodes: K8sObject[]): NodeCounts {
 }
 
 const BUCKET_MS = 5 * 60_000;
+/** Three hours: a cluster may hold events for weeks, and a row for every five minutes of them would be thousands. */
+const MAX_BUCKETS = 36;
 
 export interface Bucket {
   start: number;
   count: number;
 }
 
-/** Warning events per five minutes, from the oldest the cluster holds up to `now`, with empty buckets in between. */
+/** Warning events per five minutes, from the oldest of the last three hours up to `now`, with empty buckets in between. */
 export function warningTimeline(events: K8sObject[], now: number): Bucket[] {
+  const last = Math.floor(now / BUCKET_MS) * BUCKET_MS;
   const times = events
     .filter((e) => getString(e, 'type') === 'Warning')
     .map(when)
-    .filter((t) => t > 0);
+    .filter((t) => t >= last - (MAX_BUCKETS - 1) * BUCKET_MS);
   if (times.length === 0) return [];
   const first = Math.floor(Math.min(...times) / BUCKET_MS) * BUCKET_MS;
-  const last = Math.floor(now / BUCKET_MS) * BUCKET_MS;
   const out: Bucket[] = [];
   for (let start = first; start <= last; start += BUCKET_MS) out.push({ start, count: 0 });
   for (const t of times) {

@@ -9,7 +9,7 @@ export function WarningTimeline({ buckets }: { buckets: Bucket[] }) {
   return (
     <Section title="Warning events" card>
       {buckets.length === 0 ? (
-        <p>No warnings in the events the cluster holds.</p>
+        <p>No warnings in the last three hours.</p>
       ) : (
         <p>Only the events the cluster still holds are counted.</p>
       )}

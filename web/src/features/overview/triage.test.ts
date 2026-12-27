@@ -171,6 +171,17 @@ describe('warningTimeline', () => {
       ['2026-11-20T10:05:00.000Z', 1],
     ]);
   });
+  it('goes back three hours at most, however old the events are that the cluster still holds', () => {
+    const now = Date.parse('2026-11-20T10:07:00Z');
+    const got = warningTimeline(
+      [warn('2026-10-01T00:00:00Z'), warn('2026-11-20T07:12:00Z'), warn('2026-11-20T10:06:00Z')],
+      now,
+    );
+    expect(got).toHaveLength(36);
+    expect(new Date(got[0]?.start ?? 0).toISOString()).toBe('2026-11-20T07:10:00.000Z');
+    expect([got[0]?.count, got.at(-1)?.count]).toEqual([1, 1]);
+    expect(warningTimeline([warn('2026-10-01T00:00:00Z')], now)).toEqual([]);
+  });
   it('is empty without warnings', () => {
     expect(
       warningTimeline(
