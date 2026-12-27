@@ -38,6 +38,9 @@ test('2 and 3: add a Vault token, see the clusters and open prod', async ({ page
   await screen(page, '02-clusters');
   await clusters.getByRole('link', { name: /prod/ }).click();
   await expect(page.getByRole('heading', { name: 'Open prod as' })).toBeVisible();
+  // the tooltip of the cluster under the pointer comes after a moment
+  await page.mouse.move(700, 700);
+  await expect(page.getByText('prod · not opened')).toHaveCount(0);
   await screen(page, '03-role');
   await button(page, 'platform-admin').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
