@@ -12,6 +12,10 @@ const NEXT: Record<string, string> = {
   'features/metrics/MetricsPanel.tsx': 'MetricsPanel.tsx',
   'components/Graph.tsx': 'Graph.tsx',
   'features/resourcemap/legend.tsx': 'legend.tsx',
+  'features/clusters/ClusterRail.tsx': 'ClusterRail.tsx',
+  'features/clusters/ClusterPage.tsx': 'ClusterPage.tsx',
+  'features/shell/TopBar.tsx': 'TopBar.tsx',
+  'features/shell/Layout.tsx': 'Layout.tsx',
   'demo/api.ts': 'api.ts',
 };
 

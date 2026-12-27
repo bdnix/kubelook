@@ -84,6 +84,26 @@ function series(q: URLSearchParams): SeriesAnswer {
   };
 }
 
+/** The role each cluster was opened with; the demo starts with prod open. */
+const roles: Record<string, string> = { 'v:prod': 'platform-admin' };
+const READS = ['get', 'list', 'watch'];
+
+/** The read-only role may look at everything but Secrets, and change nothing. */
+function access(body: { checks: { verb: string; resource: string }[] }) {
+  return {
+    results: body.checks.map((c) => ({ allowed: READS.includes(c.verb) && c.resource !== 'secrets' })),
+  };
+}
+
+async function withRoles(response: Promise<Response>): Promise<Response> {
+  const { sources } = (await (await response).json()) as { sources: { clusters: { id: string }[] }[] };
+  const named = sources.map((s) => ({
+    ...s,
+    clusters: s.clusters.map((c) => ({ ...c, ...(roles[c.id] && { selectedRole: roles[c.id] }) })),
+  }));
+  return new Response(JSON.stringify({ sources: named }));
+}
+
 export function demoFetch(input: string, init?: RequestInit): Promise<Response> {
   const url = new URL(input, 'http://demo');
   const cluster = /^\/api\/v1\/clusters\/([^/]+)\/metrics\/(series|history)$/.exec(url.pathname);
@@ -92,5 +112,14 @@ export function demoFetch(input: string, init?: RequestInit): Promise<Response> 
     return Promise.resolve(new Response(JSON.stringify({ available: false, series: [] })));
   if (cluster?.[2] === 'series')
     return Promise.resolve(new Response(JSON.stringify(series(url.searchParams))));
+  if (url.pathname === '/api/v1/clusters') return withRoles(answer(input, init));
+  const inside = /^\/api\/v1\/clusters\/([^/]+)\/(open|access)$/.exec(url.pathname);
+  if (inside && typeof init?.body === 'string') {
+    const id = decodeURIComponent(inside[1] ?? '');
+    const body = JSON.parse(init.body) as { role?: string; checks: { verb: string; resource: string }[] };
+    if (inside[2] === 'open' && body.role) roles[id] = body.role;
+    if (inside[2] === 'access' && roles[id] === 'read-only')
+      return Promise.resolve(new Response(JSON.stringify(access(body))));
+  }
   return answer(input, init);
 }
