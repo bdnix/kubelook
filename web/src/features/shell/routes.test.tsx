@@ -153,7 +153,7 @@ describe('AppRoutes (signed in)', () => {
     const settings = { favouriteClusters: ['v:b'], watchIdleSeconds: 30, theme: 'system' };
     renderApp(<AppRoutes />, { client: signedIn({ sources, me: { settings } }) });
     const rail = await screen.findByRole('navigation', { name: 'Clusters' });
-    expect(await within(rail).findByRole('heading', { name: 'Favourites' })).toBeInTheDocument();
+    await within(rail).findByRole('link', { name: 'b' });
     expect(
       within(rail)
         .getAllByRole('link')

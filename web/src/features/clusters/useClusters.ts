@@ -19,7 +19,7 @@ export interface Source {
   clusters: ClusterEntry[];
 }
 
-/** The clusters of the session, grouped by the credential they come from. */
+/** The clusters of the session, by the credential they come from; `clusterRows` makes the one list the user sees. */
 export function useClusters() {
   const api = useApi();
   return useQuery({

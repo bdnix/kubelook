@@ -69,10 +69,11 @@ Everything is reachable with the keyboard, and focus is always visible (a cobalt
 
 ## Home page
 
-The home page lists the clusters the user can open, grouped by source: Vault, or the name of each uploaded kubeconfig.
-Each cluster shows its connection status and, for Vault clusters, the role it opens with, with a role picker. Each has
-a direct "Open". Favourites come first, then recently opened clusters. When the user has exactly one cluster, Kubelook
-opens that cluster's overview instead (D4). The home page stays reachable from the logo and the first breadcrumb.
+The home page is one table of the clusters the user can open: the name, the connection status and a direct "Open".
+Favourites come first, with a star, then the others by name. Kubelook is for looking at clusters, so the list does not
+say how the user gets into one (D18): no source, no role. Only clusters that share a name show the kubeconfig and context
+beside it, to tell them apart. When the user has exactly one cluster, Kubelook opens that cluster's overview instead
+(D4). The home page stays reachable from the logo and the first breadcrumb.
 
 ## The shell
 
@@ -81,7 +82,7 @@ Every page sits in the same frame. Sizes and collapsed parts are remembered per 
 - **Top bar.** Where the user is (Clusters, the cluster, the page, the open object), then the namespace filter, the
   command palette, the cluster with the role it was opened with, and the user menu. The namespace filter shows only on
   the pages it narrows: lists of namespaced kinds and the resource map.
-- **Cluster rail.** Favourites first, then one group per credential source. The state of a connection has its own shape
+- **Cluster rail.** The same list as the home page, favourites first, without groups (D18). The state of a connection has its own shape
   as well as its colour: a filled circle is connected, a ring is not opened, a diamond is disconnected. A Vault cluster
   with more than one role has its role picker below it. Collapsed, the rail shows two letters per cluster, with the full
   name and state in a tooltip; roles and favourites are changed in the expanded rail.
@@ -113,7 +114,7 @@ home page. REST paths start with `/api/v1`. "watch" means a `watch.open` subscri
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Sign-in                                                                                                               | `GET /auth/providers`, then the provider's `/auth/{provider}/login`                                                                                  | Open Kubelook while signed out.                                                                |
 | Add credentials (first run)                                                                                           | `POST /credentials/vault`, `POST /credentials/kubeconfig`, `POST /credentials/restore`                                                               | Shown in place of the home page while the user has no credentials. Later: user menu, Settings. |
-| Home                                                                                                                  | `GET /me`, `GET /clusters`, `GET /settings` (favourites, recent clusters)                                                                            | The logo or the first breadcrumb.                                                              |
+| Home                                                                                                                  | `GET /me`, `GET /clusters`, `GET /settings` (favourites)                                                                                             | The logo or the first breadcrumb.                                                              |
 | Cluster overview                                                                                                      | `POST /clusters/{cluster}/open`, `GET …/discovery`, `GET …/modules`, watch of nodes, pods, events and Flux kinds, the Helm releases, `POST …/access` | Home, then "Open" on a cluster.                                                                |
 | Resource list                                                                                                         | `GET …/discovery`, watch of the kind, `GET …/metrics/pods` or `…/metrics/nodes`, `GET /settings` (column presets, saved filters)                     | A cluster, then a kind in the sidebar.                                                         |
 | Details drawer: Overview                                                                                              | The object from the list's watch, `GET …/metrics/history`, `POST …/access` (which actions are allowed)                                               | A row of a list, by click or Enter.                                                            |

@@ -143,6 +143,7 @@ are not used again.
 | D15 | Which icon set the interface uses (the CSP forbids remote images, so icons are bundled) | U2.2 | Tabler icons (`@tabler/icons-react`, MIT, the set Mantine's docs use) / no new dependency (text glyphs and hand-drawn SVGs) / another set | **decided 2026-12-14: Tabler icons** |
 | D16 | Whether the dock holds editor tabs, as `docs/spec.md` promised | U3.6 | build them (an object's YAML editor open in the dock, kept across navigation) / drop them (YAML is edited in the drawer) | **decided 2026-12-25: drop them.** No walkthrough step needs them (step 8 edits in the drawer) and they would enlarge U3.6; they can return as a feature of their own |
 | D17 | How the rest of the interface is built and reviewed | U3 | six stages, each screenshot approved one at a time / everything in one pass, one review | **decided 2026-12-25: everything in one pass.** The staged plan showed the owner blank and half-built screens and made the owner the bottleneck. Stages 3–8 become one stage and one pull request; the owner reviews once, when every screen is finished |
+| D18 | What the cluster lists show | U3.9 | grouped by where the access comes from / one list with the source in a column / clusters only | **decided 2026-12-27: clusters only.** Kubelook is for looking at clusters; how the user signs in to one is not the main thing. The home page and the rail are one list, favourites first, with no source and no role column. The role picker of a cluster with several Vault roles stays in the rail, the only place to choose one |
 
 ## §6 The user walkthrough
 
@@ -237,7 +238,7 @@ from approved parts.
 | --- | --- | --- |
 | U3.1 | **The shell.** Top bar (breadcrumbs, namespace filter, palette hint, cluster and role, user menu), collapsible cluster rail and sidebar, banners, resizable drawer and dock, sizes saved per browser | done |
 | U3.2 | **Shared pieces.** Page header, section, card, facts list, small table, toolbar: what the screens below are made of | done |
-| U3.3 | **Home, first run, sign-in, settings, not found, no access.** Clusters by source with status, role and Open; favourites; one cluster opens directly (D4); credentials forms side by side; browser titles; Settings and keyboard help in the user menu, Jobs in the bar at the bottom | done |
+| U3.3 | **Home, first run, sign-in, settings, not found, no access.** One list of clusters with status and Open (D18); favourites; one cluster opens directly (D4); credentials forms side by side; browser titles; Settings and keyboard help in the user menu, Jobs in the bar at the bottom | done |
 | U3.4 | **Lists.** One toolbar row: title with count, search, field filter, saved filters, columns, export and download, create; bulk bar with a selection; loading, empty, error and paused states. The 1,000-row render test still passes. The static mock (`src/gallery/PodsScreen.tsx`) is deleted | done |
 | U3.5 | **Details drawer, dialogs and forms.** Header with status and actions; Overview as sections; YAML with its save bar; Events, Related; Secrets; every dialog in one layout | done |
 | U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | done |

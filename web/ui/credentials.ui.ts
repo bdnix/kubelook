@@ -41,7 +41,6 @@ test('adding a kubeconfig shows its clusters, saves a copy in this browser and r
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();
 
   const rail = page.getByRole('navigation', { name: 'Clusters' });
-  await expect(rail.getByRole('heading', { name: 'work' })).toBeVisible();
   await expect(rail.getByRole('link', { name: 'prod' })).toBeVisible();
   // The only cluster opens by itself.
   await expect(page).toHaveURL(/\/c\/k(:|%3A)work%2Fprod$/);

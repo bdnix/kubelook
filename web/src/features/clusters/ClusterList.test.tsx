@@ -1,6 +1,5 @@
 import { screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { clusterRoleStore } from '../../state/clusterRole';
+import { describe, expect, it } from 'vitest';
 import { renderApp } from '../../test/render';
 import { ClusterList } from './ClusterList';
 import type { Source } from './useClusters';
@@ -22,28 +21,50 @@ const sources: Source[] = [
     clusters: [{ id: 'k:homelab/pi', name: 'pi', state: 'disconnected' }],
   },
 ];
-const names = (table: HTMLElement) =>
-  within(table)
-    .getAllByRole('rowheader')
-    .map((h) => h.textContent);
-
 describe('ClusterList', () => {
-  beforeEach(() => clusterRoleStore.setState({ chosen: {} }));
-
-  it('lists the favourites, then the clusters of each source, each with a way to open it', () => {
-    renderApp(<ClusterList sources={sources} favourites={['v:dev']} />);
-    expect(names(screen.getByRole('table', { name: 'Favourites' }))).toEqual(['dev']);
-    expect(names(screen.getByRole('table', { name: 'Vault' }))).toEqual(['prod']);
-    expect(names(screen.getByRole('table', { name: 'homelab' }))).toEqual(['pi']);
+  it('is one table of clusters, favourites first, each with a way to open it', () => {
+    renderApp(<ClusterList sources={sources} favourites={['v:prod']} />);
+    const table = within(screen.getByRole('table', { name: 'Clusters' }));
+    expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['prod', 'dev', 'pi']);
+    expect(within(table.getByRole('rowheader', { name: /prod/ })).getByRole('img')).toHaveAccessibleName(
+      'Favourite',
+    );
+    expect(table.getAllByRole('img')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Open pi' })).toHaveAttribute('href', '/c/k%3Ahomelab%2Fpi');
   });
 
-  it('says how each cluster is connected and which role it opens with', () => {
-    clusterRoleStore.getState().choose('v:dev', 'viewer');
+  it('says how each cluster is connected, and nothing about how the user gets in', () => {
     renderApp(<ClusterList sources={sources} favourites={[]} />);
-    expect(screen.getByRole('row', { name: /^prod/ })).toHaveTextContent('prodConnectedadmin');
-    expect(screen.getByRole('row', { name: /^dev/ })).toHaveTextContent('devNot openedviewer');
+    expect(screen.getByRole('row', { name: /^prod/ })).toHaveTextContent('prodConnected');
+    expect(screen.getByRole('row', { name: /^dev/ })).toHaveTextContent('devNot opened');
     expect(screen.getByRole('row', { name: /^pi/ })).toHaveTextContent('piDisconnected');
+    expect(screen.queryByText(/Vault|homelab|admin/)).toBeNull();
+  });
+
+  it('tells clusters of the same name apart', () => {
+    const twin: Source = {
+      type: 'kubeconfig',
+      label: 'work',
+      status: 'ok',
+      clusters: [{ id: 'k:work/me', name: 'prod', state: 'closed' }],
+    };
+    renderApp(<ClusterList sources={[...sources, twin]} favourites={[]} />);
+    expect(screen.getByRole('link', { name: 'Open prod' })).toHaveAttribute('href', '/c/v%3Aprod');
+    expect(screen.getByRole('link', { name: 'Open prod (work/me)' })).toHaveAttribute(
+      'href',
+      '/c/k%3Awork%2Fme',
+    );
+  });
+
+  it('says so when the credentials give access to no cluster', () => {
+    renderApp(
+      <ClusterList
+        sources={[{ type: 'vault', label: 'Vault', status: 'ok', clusters: [] }]}
+        favourites={[]}
+      />,
+    );
+    expect(screen.getByText('Your credentials give access to no cluster.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
 
   it('does not offer to open a closed Vault cluster while Vault is unreachable', () => {

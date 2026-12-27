@@ -39,16 +39,13 @@ describe('ClusterRail', () => {
     layoutStore.setState(LAYOUT_DEFAULTS);
   });
 
-  it('groups clusters by source under the headings "Vault" and each kubeconfig label', () => {
+  const names = () => screen.getAllByRole('link').map((l) => l.textContent);
+
+  it('is one list of clusters that does not say where the access to them comes from', () => {
     renderApp(<ClusterRail sources={sources} favourites={[]} />);
-    expect(screen.getByRole('heading', { name: 'Vault' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'prod' })).toBeInTheDocument();
-    const vault = screen.getByRole('group', { name: 'Vault' });
-    expect(
-      within(vault)
-        .getAllByRole('link')
-        .map((l) => l.textContent),
-    ).toEqual(['a', 'b']);
+    expect(names()).toEqual(['a', 'b', 'ctx1', 'ctx2']);
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/Vault|^prod$/)).toBeNull();
   });
 
   it('labels each status dot for assistive technology', () => {
@@ -61,19 +58,22 @@ describe('ClusterRail', () => {
 
   it('pins favourites on top, once', () => {
     renderApp(<ClusterRail sources={sources} favourites={['k:prod/ctx2', 'v:gone']} />);
-    const headings = screen.getAllByRole('heading').map((h) => h.textContent);
-    expect(headings).toEqual(['Favourites', 'Vault', 'prod']);
-    expect(
-      within(screen.getByRole('group', { name: 'Favourites' }))
-        .getAllByRole('link')
-        .map((l) => l.textContent),
-    ).toEqual(['ctx2']);
-    expect(screen.getAllByRole('link', { name: 'ctx2' })).toHaveLength(1);
+    expect(names()).toEqual(['ctx2', 'a', 'b', 'ctx1']);
   });
 
-  it('has no favourites group when none of them is in the list', () => {
-    renderApp(<ClusterRail sources={sources} favourites={['v:gone']} />);
-    expect(screen.queryByRole('heading', { name: 'Favourites' })).toBeNull();
+  it('tells clusters of the same name apart', () => {
+    const twice: Source[] = [
+      { type: 'vault', label: 'Vault', status: 'ok', clusters: [{ id: 'v:a', name: 'a', state: 'closed' }] },
+      {
+        type: 'kubeconfig',
+        label: 'f',
+        status: 'ok',
+        clusters: [{ id: 'k:f/x', name: 'a', state: 'closed' }],
+      },
+    ];
+    renderApp(<ClusterRail sources={twice} favourites={[]} />);
+    expect(screen.getByRole('link', { name: 'a' })).toHaveAttribute('href', '/c/v%3Aa');
+    expect(screen.getByRole('link', { name: 'a (f/x)' })).toHaveAttribute('href', '/c/k%3Af%2Fx');
   });
 
   it('navigates to the percent-encoded cluster path on click', async () => {
@@ -133,13 +133,12 @@ describe('ClusterRail', () => {
 
   it('disables opening closed Vault clusters while Vault is unreachable, with the reason', () => {
     renderApp(<ClusterRail sources={sources} favourites={[]} vaultUnreachable />);
-    const vault = screen.getByRole('group', { name: 'Vault' });
-    const closed = within(vault).getByRole('button', { name: /^Open b\./ });
+    const closed = screen.getByRole('button', { name: /^Open b\./ });
     expect(closed).toBeDisabled();
     expect(closed).toHaveAttribute('title', expect.stringContaining("new Vault clusters can't be opened"));
-    expect(within(vault).queryByRole('link', { name: 'b' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'b' })).toBeNull();
     // open clusters and kubeconfig clusters are unaffected
-    expect(within(vault).getByRole('link', { name: 'a' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'a' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'ctx1' })).toBeInTheDocument();
   });
 
@@ -149,7 +148,7 @@ describe('ClusterRail', () => {
     expect(screen.getByRole('link', { name: 'a' })).not.toHaveAttribute('aria-current');
   });
 
-  it('collapses to initials that keep their names, groups and status', async () => {
+  it('collapses to initials that keep their names and status', async () => {
     const named: Source[] = [
       {
         type: 'vault',
@@ -163,10 +162,9 @@ describe('ClusterRail', () => {
     ];
     renderApp(<ClusterRail sources={named} favourites={[]} onToggleFavourite={() => undefined} />);
     await userEvent.click(screen.getByRole('button', { name: 'Collapse the cluster list' }));
-    const vault = within(screen.getByRole('group', { name: 'Vault' }));
-    expect(vault.getByRole('link', { name: 'prod' })).toHaveTextContent('PR');
-    expect(vault.getByRole('link', { name: 'edge-eu' })).toHaveTextContent('EE');
-    expect(vault.getByRole('img', { name: 'connected' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'prod' })).toHaveTextContent('PR');
+    expect(screen.getByRole('link', { name: 'edge-eu' })).toHaveTextContent('EE');
+    expect(screen.getByRole('img', { name: 'connected' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Role for prod')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add prod to favourites' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Expand the cluster list' }));
@@ -189,6 +187,5 @@ describe('ClusterRail', () => {
     ];
     renderApp(<ClusterRail sources={evil} favourites={[]} />);
     expect(screen.getByRole('link', { name: '<b>c</b>' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '<i>x</i>' })).toBeInTheDocument();
   });
 });

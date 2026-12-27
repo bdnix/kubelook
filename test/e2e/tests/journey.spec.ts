@@ -42,7 +42,6 @@ test.describe("the real stack in a browser", () => {
   }) => {
     await signInWithToken(page, "e2e-rail");
     const rail = clusterRail(page);
-    await expect(rail.getByRole("heading", { name: "Vault" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "alpha" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "beta" })).toHaveCount(0);
   });

@@ -1,5 +1,5 @@
 /* The cluster rail: names, or initials when it is collapsed, each with the state of its connection. */
-.rail-groups {
+.rail-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -61,15 +61,11 @@
   transform: rotate(45deg);
 }
 
-[data-collapsed] > .rail-groups {
+[data-collapsed] > .rail-list {
   padding: 8px 10px;
 }
 [data-collapsed] > .rail-foot {
   justify-content: center;
-}
-[data-collapsed] .nav-section + .nav-section {
-  padding-top: 8px;
-  border-top: 1px solid var(--app-shell-border-color);
 }
 [data-collapsed] .rail-row + .rail-row {
   margin-top: 6px;
@@ -104,11 +100,6 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-.rail h2 {
-  padding: 6px 10px 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .rail-none {
   margin: 0;

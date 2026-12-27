@@ -1,11 +1,10 @@
-import { Tooltip, VisuallyHidden } from '@mantine/core';
+import { Tooltip } from '@mantine/core';
 import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconStar,
   IconStarFilled,
 } from '@tabler/icons-react';
-import { useId, type ReactNode } from 'react';
 import { Link, useMatch } from 'react-router';
 import { IconButton } from '../../components/Button';
 import { Select } from '../../components/Select';
@@ -14,7 +13,8 @@ import { allowedChoice, clusterRoleStore, useChosenRoles } from '../../state/clu
 import { useLayout } from '../../state/layout';
 import { VAULT_DOWN } from '../shell/Banners';
 import './rail.css';
-import type { ClusterEntry, ClusterState, Source } from './useClusters';
+import { clusterRows, rowName, type ClusterRow } from './clusterRows';
+import type { ClusterState, Source } from './useClusters';
 
 const STATE_LABELS: Record<ClusterState, string> = {
   open: 'connected',
@@ -29,25 +29,7 @@ function initials(name: string): string {
   return (second ? `${first.charAt(0)}${second.charAt(0)}` : first.slice(0, 2)).toUpperCase();
 }
 
-function Group({ title, collapsed, children }: { title: string; collapsed: boolean; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section role="group" aria-labelledby={id} className="nav-section">
-      {collapsed ? (
-        <VisuallyHidden component="h2" id={id}>
-          {title}
-        </VisuallyHidden>
-      ) : (
-        <h2 id={id} title={title}>
-          {title}
-        </h2>
-      )}
-      <ul className="nav-list">{children}</ul>
-    </section>
-  );
-}
-
-/** The cluster rail: favourites first, then one group per credential source. Collapsed, it shows initials. */
+/** The cluster rail: one list, favourites first. Collapsed, it shows initials. */
 export function ClusterRail({
   sources,
   favourites,
@@ -64,11 +46,24 @@ export function ClusterRail({
   const chosen = useChosenRoles();
   const { railCollapsed: collapsed, change } = useLayout();
   const current = useMatch('/c/:cluster/*')?.params['cluster'];
-  const favouriteSet = new Set(favourites);
+  const rows = clusterRows(sources, favourites);
 
-  const row = (c: ClusterEntry, vault: boolean) => {
-    const label = collapsed ? initials(c.name) : <span>{c.name}</span>;
-    const favourite = favouriteSet.has(c.id);
+  const row = (r: ClusterRow) => {
+    const { cluster: c, vault, favourite, note } = r;
+    const name = rowName(r);
+    const label = collapsed ? (
+      initials(c.name)
+    ) : (
+      <span>
+        {c.name}
+        {note && (
+          <>
+            {' '}
+            <span className="kl-dim">({note})</span>
+          </>
+        )}
+      </span>
+    );
     return (
       <li key={c.id} className="rail-row">
         {vault && vaultUnreachable && c.state === 'closed' ? (
@@ -77,16 +72,16 @@ export function ClusterRail({
             className="rail-link nav-item"
             disabled
             title={VAULT_DOWN}
-            aria-label={`Open ${c.name}. ${VAULT_DOWN}`}
+            aria-label={`Open ${name}. ${VAULT_DOWN}`}
           >
             {label}
           </button>
         ) : (
-          <Tooltip label={`${c.name} · ${STATE_LABELS[c.state]}`} position="right" openDelay={300}>
+          <Tooltip label={`${name} · ${STATE_LABELS[c.state]}`} position="right" openDelay={300}>
             <Link
               to={clusterPath(c.id)}
               className="rail-link nav-item"
-              aria-label={collapsed ? c.name : undefined}
+              aria-label={collapsed ? name : undefined}
               aria-current={c.id === current ? 'true' : undefined}
             >
               {label}
@@ -98,7 +93,7 @@ export function ClusterRail({
           <IconButton
             aria-pressed={favourite}
             className="rail-star"
-            label={favourite ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`}
+            label={favourite ? `Remove ${name} from favourites` : `Add ${name} to favourites`}
             icon={favourite ? <IconStarFilled size={14} /> : <IconStar size={14} />}
             onClick={() => onToggleFavourite(c.id, !favourite)}
           />
@@ -127,27 +122,14 @@ export function ClusterRail({
     );
   };
 
-  const pinned = sources.flatMap((s) =>
-    s.clusters.filter((c) => favouriteSet.has(c.id)).map((c) => row(c, s.type === 'vault')),
-  );
-  // A source whose clusters are all favourites has nothing left to list, unless it never had any.
-  const rest = sources
-    .map((s) => ({ ...s, others: s.clusters.filter((c) => !favouriteSet.has(c.id)) }))
-    .filter((s) => s.others.length > 0 || s.clusters.length === 0);
   return (
     <div className="rail" data-collapsed={collapsed || undefined}>
-      <div className="rail-groups">
-        {sources.length === 0 && !collapsed && <p className="rail-none">No clusters yet.</p>}
-        {pinned.length > 0 && (
-          <Group title="Favourites" collapsed={collapsed}>
-            {pinned}
-          </Group>
+      <div className="rail-list">
+        {rows.length > 0 ? (
+          <ul className="nav-list">{rows.map(row)}</ul>
+        ) : (
+          !collapsed && <p className="rail-none">No clusters yet.</p>
         )}
-        {rest.map((s) => (
-          <Group key={`${s.type}:${s.label}`} title={s.label} collapsed={collapsed}>
-            {s.others.map((c) => row(c, s.type === 'vault'))}
-          </Group>
-        ))}
       </div>
       <div className="rail-foot">
         <IconButton

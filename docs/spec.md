@@ -116,7 +116,7 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 - **Expiry warnings:** when a saved Vault token has less than `vault.expiryWarning` left, the console shows a banner on every page with the time left and the **Renew** button. If the token isn't renewable, or a renewal no longer extends its TTL, the banner drops the button and tells the user to get a new token from Vault (for example by logging in to Vault again) and paste it into their Kubelook settings. The settings page has a box to paste the new token without closing open terminals, log streams or editors.
 - **After expiry:** once the token has expired, the banner says so, its Vault clusters show as disconnected in the cluster rail, and the user sees the same instructions at every sign-in until they paste a new token or remove the old one.
 - **Idle sessions:** a session ends after an idle timeout (proposed 30 min with no interaction and no open stream), which stops cluster credential re-minting and closes its connections. A session also ends 12 hours after sign-in (proposed) whatever is open, so a forgotten tab with a log stream can't keep it alive.
-- **Sources:** a user can hold a Vault token and uploaded kubeconfigs at the same time. The sidebar groups clusters by source.
+- **Sources:** a user can hold a Vault token and uploaded kubeconfigs at the same time. The clusters are shown as one list, which does not say where the access to a cluster comes from; the credentials are managed in Settings.
 
 ## Architecture
 
@@ -355,7 +355,7 @@ The layout is a cluster rail, a resource sidebar, a main list, and a details dra
 
 `docs/ui-spec.md` is the screen-by-screen companion: what each design token is for, density, keyboard behaviour, empty, loading and error text, and every screen with the stage that builds it, what it reads and how to reach it.
 
-- **Cluster rail (far left):** clusters grouped by source (Vault, or the name of each uploaded kubeconfig). Each shows connection status, and favourites are pinned and saved with the user's settings.
+- **Cluster rail (far left):** one list of clusters, favourites first, then by name. Each shows connection status; favourites are saved with the user's settings. Clusters that share a name show the kubeconfig and context beside it.
 - **Resource sidebar:** Overview, Workloads, Config, Network, Storage, Access Control, Helm, FluxCD, Resource Map, Pod Files, the ecosystem modules (Karpenter, KEDA, External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Security), Custom Resources (grouped by API group), Events. "Security" holds the Trivy Operator and Permissions and policy modules. Sections the user can't list, and modules the cluster doesn't have, are hidden.
 - **Main list:** a sortable, filterable table with live status badges and multi-select. Column presets are saved per kind in the user's settings.
 - **Details drawer:** opens on the right with tabs for Overview, YAML, Events, Logs, Files (pods) and Related. Related shows owners, children, a map of related objects, and the Flux source if any.
