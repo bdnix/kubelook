@@ -150,7 +150,7 @@ are not used again.
 | D22 | How credentials are added | U3.9 | both forms side by side / the type first, then its form | **decided 2026-12-27: the type first, then only the fields that type needs**, on the first run and in Settings |
 | D23 | The interface font beside the logo | U3.9 | keep Inter and part the two / a font like the logo's | **decided 2026-12-27: Figtree in place of Inter (D2)**, the closest free typeface to the logo's letters that still reads well small (OFL, served from the app), and a line between the logo and the breadcrumbs |
 | D24 | The light scheme | U3.9 | white / the blue of the logo | **decided 2026-12-27: the blue of the logo**: a navy-to-blue top bar, tinted rail and sidebar, a pale blue page with white cards |
-| D25 | Who updates the database schema | U3.9 | a setting, a command and separate database users / the app alone | **decided 2026-12-27: the app alone, when it starts.** Upgrading is starting the new version. One database user; no `migrate` command, no hook Job, no `migrateOnStart`, no separate credentials, and never SQL to run by hand. Replicas that start together wait for the one that migrates |
+| D25 | Who updates the database schema | U3.9 | a setting, a command and separate database users / the app alone | **decided 2026-12-27: the app alone, when it starts.** Upgrading is starting the new version. One database user, for audit records too; the built-in SQLite database takes no settings and Kubelook creates it; no `migrate` command, no hook Job, no `migrateOnStart`, no separate credentials, and never SQL to run by hand. Replicas that start together wait for the one that migrates |
 
 ## §6 The user walkthrough
 

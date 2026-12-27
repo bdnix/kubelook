@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -60,7 +62,21 @@ func Open(ctx context.Context, rawURL string) (*DB, error) {
 	}
 }
 
+// openSQLite opens the database file, and creates it and its directory when they do not exist. The file holds sessions and
+// sealed credentials, so only the user Kubelook runs as may read it; SQLite gives its side files the same mode.
 func openSQLite(ctx context.Context, path string) (*DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("creating the directory of the database file: %w", err)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // the path is Kubelook's own, not a user's
+	if err != nil {
+		return nil, fmt.Errorf("creating the database file: %w", err)
+	}
+	// A file of an earlier version may be open to others. One that belongs to somebody else keeps its mode.
+	_ = f.Chmod(0o600)
+	if err := f.Close(); err != nil {
+		return nil, fmt.Errorf("creating the database file: %w", err)
+	}
 	esc := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(path)
 	dsn := "file:" + esc + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
 	sdb, err := sql.Open("sqlite", dsn)

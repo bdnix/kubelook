@@ -84,8 +84,9 @@ type Server struct {
 	PublicURL     string `json:"publicURL"`
 }
 
-// DefaultDatabaseURL is the database without EnvDatabaseURL: a SQLite file on the data volume.
-const DefaultDatabaseURL = "sqlite:///data/kubelook.db"
+// DefaultDatabaseURL is the built-in database, used without EnvDatabaseURL: a SQLite file on the data volume, which
+// Kubelook creates and looks after by itself. Nobody configures it; it is a variable for the tests.
+var DefaultDatabaseURL = "sqlite:///data/kubelook.db"
 
 // Session holds session lifetimes.
 type Session struct {
@@ -344,8 +345,11 @@ func (c *Config) applyDefaults() {
 
 func (c *Config) readEnv(getenv func(string) string) error {
 	c.DatabaseURL = getenv(EnvDatabaseURL)
-	if c.DatabaseURL == "" {
+	switch {
+	case c.DatabaseURL == "":
 		c.DatabaseURL = DefaultDatabaseURL
+	case !strings.HasPrefix(c.DatabaseURL, "postgres://") && !strings.HasPrefix(c.DatabaseURL, "postgresql://"): // never echo it: it may hold a password
+		return fmt.Errorf("%s must be a postgres:// URL; leave it out to use the built-in database", EnvDatabaseURL)
 	}
 	c.GoogleSecret = getenv(EnvGoogleSecret)
 	c.GitHubSecret = getenv(EnvGitHubSecret)

@@ -25,7 +25,7 @@ func loadConfig(t *testing.T, extra string) *config.Config {
 	t.Helper()
 	body := "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n" + extra
 	cfg, err := config.Load(writeConfig(t, body), envFn(map[string]string{"KUBELOOK_ENCRYPTION_KEY": encKey,
-		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")}))
+		"KUBELOOK_DATABASE_URL": builtIn(t, filepath.Join(t.TempDir(), "k.db"))}))
 	require.NoError(t, err)
 	return cfg
 }
@@ -147,7 +147,7 @@ func TestServe_Shutdown_CallsEverySessionRegistryCloser(t *testing.T) {
 
 func TestServe_UnopenableDatabase_ReturnsError(t *testing.T) {
 	cfg := loadConfig(t, "")
-	cfg.DatabaseURL = "sqlite:///nonexistent-dir/x/k.db"
+	cfg.DatabaseURL = "sqlite://" + writeConfig(t, "") + "/k.db" // a file is no directory
 	err := app.Serve(t.Context(), cfg, app.ServeOptions{Stdout: io.Discard})
 	assert.Error(t, err)
 }
@@ -163,7 +163,7 @@ func TestServe_LogsListeningAndConfigWarnings(t *testing.T) {
 	body := "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\nauth:\n  google:\n    clientId: x\n"
 	cfg, err := config.Load(writeConfig(t, body), envFn(map[string]string{
 		"KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_GOOGLE_CLIENT_SECRET": "s",
-		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db"),
+		"KUBELOOK_DATABASE_URL": builtIn(t, filepath.Join(t.TempDir(), "k.db")),
 	}))
 	require.NoError(t, err)
 
@@ -191,7 +191,7 @@ func TestMainWithContext_ServeCancelledContext_ExitsZero(t *testing.T) {
 	var out, errb strings.Builder
 	code := app.MainWithContext(ctx, []string{"serve"}, &out, &errb,
 		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
-			"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")}))
+			"KUBELOOK_DATABASE_URL": builtIn(t, filepath.Join(t.TempDir(), "k.db"))}))
 	assert.Equal(t, 0, code, errb.String())
 	assert.Empty(t, errb.String())
 }
@@ -206,7 +206,7 @@ func TestMainWithContext_ServeFailure_Exit1WithMessage(t *testing.T) {
 	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n")
 	var out, errb strings.Builder
 	code := app.MainWithContext(t.Context(), []string{"serve"}, &out, &errb,
-		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_DATABASE_URL": "sqlite:///nonexistent-dir/x/k.db"}))
+		envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_DATABASE_URL": builtIn(t, cfg+"/k.db")}))
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errb.String(), "serve:")
 }
@@ -226,7 +226,7 @@ func TestMainWithContext_LogLevels_Accepted(t *testing.T) {
 		var out, errb strings.Builder
 		code := app.MainWithContext(ctx, []string{"serve"}, &out, &errb,
 			envFn(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_LOG_LEVEL": level,
-				"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db")}))
+				"KUBELOOK_DATABASE_URL": builtIn(t, filepath.Join(t.TempDir(), "k.db"))}))
 		assert.Equal(t, 0, code, level+": "+errb.String())
 	}
 }
@@ -244,7 +244,7 @@ func TestServe_ProvidersFollowTheConfiguredClientIDs(t *testing.T) {
 		path := writeConfig(t, "server:\n  publicURL: http://localhost\n  listenAddress: 127.0.0.1:0\n"+extra)
 		cfg, err := config.Load(path, envFn(map[string]string{
 			"KUBELOOK_ENCRYPTION_KEY": encKey, "KUBELOOK_GOOGLE_CLIENT_SECRET": "g", "KUBELOOK_GITHUB_CLIENT_SECRET": "h",
-			"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "k.db"),
+			"KUBELOOK_DATABASE_URL": builtIn(t, filepath.Join(t.TempDir(), "k.db")),
 		}))
 		require.NoError(t, err)
 		return cfg

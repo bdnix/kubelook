@@ -13,7 +13,7 @@ Where a key is not set, the default in the table applies. Durations are Go durat
 | Variable | Needed | Meaning |
 | --- | --- | --- |
 | `KUBELOOK_ENCRYPTION_KEY` | always | The key that encrypts what the console stores for a session: 32 random bytes, base64 (standard, padded). Create it with `head -c 32 /dev/urandom \| base64`. Changing it signs every user out; see [operations.md](operations.md) |
-| `KUBELOOK_DATABASE_URL` | no | The database: `sqlite:/path/to/file.db` for a database file, `postgres://user:password@host:5432/db` for a server. Default `sqlite:///data/kubelook.db`. See [database.md](database.md) |
+| `KUBELOOK_DATABASE_URL` | no | A PostgreSQL server: `postgres://user:password@host:5432/db`. Leave it out to use the built-in database, which needs no settings. See [database.md](database.md) |
 | `KUBELOOK_GOOGLE_CLIENT_SECRET` | `auth.google.clientId` is set | OAuth client secret of the Google application |
 | `KUBELOOK_GITHUB_CLIENT_SECRET` | `auth.github.clientId` is set | OAuth client secret of the GitHub application |
 | `KUBELOOK_CONFIG` | no | Path of the configuration file; default `/etc/kubelook/config.yaml` |

@@ -25,7 +25,7 @@ server:
 
 database:
   # Secret with the key `url`: the database's URL, for example postgres://user:password@host:5432/kubelook.
-  # Empty: a database file on the volume of `persistence` (sqlite:///data/kubelook.db).
+  # Empty: the built-in database, which Kubelook creates on the volume of `persistence` by itself.
   existingSecret: ""
 
 auth:

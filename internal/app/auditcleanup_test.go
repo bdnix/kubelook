@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/bdnix/kubelook/internal/app"
+	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/store"
 )
 
@@ -31,11 +32,20 @@ func runWith(env map[string]string, args ...string) (code int, stdout, stderr st
 	return code, out.String(), errb.String()
 }
 
-// migratedWithOldRecords returns the URL of a migrated SQLite database with two audit records from 1970.
+// builtIn makes the file the built-in database for the test, and returns the value of KUBELOOK_DATABASE_URL to go with it.
+func builtIn(t *testing.T, file string) string {
+	t.Helper()
+	before := config.DefaultDatabaseURL
+	config.DefaultDatabaseURL = "sqlite://" + file
+	t.Cleanup(func() { config.DefaultDatabaseURL = before })
+	return ""
+}
+
+// migratedWithOldRecords returns the file of a migrated SQLite database with two audit records from 1970.
 func migratedWithOldRecords(t *testing.T) string {
 	t.Helper()
-	url := "sqlite://" + filepath.Join(t.TempDir(), "k.db")
-	db, err := store.Open(t.Context(), url)
+	file := filepath.Join(t.TempDir(), "k.db")
+	db, err := store.Open(t.Context(), "sqlite://"+file)
 	require.NoError(t, err)
 	require.NoError(t, store.Migrate(t.Context(), db, store.Migrations()))
 	for id, ts := range map[string]int64{"old-1": 0, "old-2": 1000} { // 1970: far older than any retention
@@ -43,13 +53,13 @@ func migratedWithOldRecords(t *testing.T) string {
 		require.NoError(t, err)
 	}
 	require.NoError(t, db.Close())
-	return url
+	return file
 }
 
 func TestMain_AuditCleanup_DeletesOldRecordsAndReports(t *testing.T) {
 	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\naudit:\n  retentionDays: 7\n")
 	code, out, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
-		"KUBELOOK_DATABASE_URL": migratedWithOldRecords(t)}, "audit-cleanup")
+		"KUBELOOK_DATABASE_URL": builtIn(t, migratedWithOldRecords(t))}, "audit-cleanup")
 	assert.Equal(t, 0, code, errOut)
 	assert.Equal(t, "audit-cleanup: deleted 2 records\n", out)
 }
@@ -57,7 +67,7 @@ func TestMain_AuditCleanup_DeletesOldRecordsAndReports(t *testing.T) {
 func TestMain_AuditCleanup_RetentionZero_DeletesNothing(t *testing.T) {
 	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\n")
 	code, out, _ := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
-		"KUBELOOK_DATABASE_URL": migratedWithOldRecords(t)}, "audit-cleanup")
+		"KUBELOOK_DATABASE_URL": builtIn(t, migratedWithOldRecords(t))}, "audit-cleanup")
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "audit-cleanup: deleted 0 records\n", out)
 }
@@ -71,7 +81,7 @@ func TestMain_AuditCleanup_MissingConfig_Exit1(t *testing.T) {
 func TestMain_AuditCleanup_UnmigratedDatabase_Exit1(t *testing.T) {
 	cfg := writeConfig(t, "server:\n  publicURL: http://localhost\naudit:\n  retentionDays: 7\n")
 	code, _, errOut := runWith(map[string]string{"KUBELOOK_CONFIG": cfg, "KUBELOOK_ENCRYPTION_KEY": encKey,
-		"KUBELOOK_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "empty.db")}, "audit-cleanup")
+		"KUBELOOK_DATABASE_URL": builtIn(t, filepath.Join(t.TempDir(), "empty.db"))}, "audit-cleanup")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, errOut, "audit-cleanup:")
 }

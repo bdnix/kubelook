@@ -286,3 +286,14 @@ func TestModule_UnmarshalJSON(t *testing.T) {
 	assert.Error(t, json.Unmarshal([]byte(`{"enabled":5}`), &m))
 	assert.Error(t, json.Unmarshal([]byte(`{"enabeld":"auto"}`), &m), "an unknown field is refused")
 }
+
+func TestLoad_DatabaseURL_IsAServerOrNothing(t *testing.T) {
+	c, err := config.Load(write(t, base), env(map[string]string{"KUBELOOK_DATABASE_URL": "postgresql://u:p@h/db"}))
+	require.NoError(t, err)
+	assert.Equal(t, "postgresql://u:p@h/db", c.DatabaseURL)
+	for _, url := range []string{"sqlite:///data/other.db", "/data/other.db", "mysql://u:s3cret@h/db"} {
+		_, err := config.Load(write(t, base), env(map[string]string{"KUBELOOK_DATABASE_URL": url}))
+		require.ErrorContains(t, err, "KUBELOOK_DATABASE_URL must be a postgres:// URL; leave it out to use the built-in database")
+		assert.NotContains(t, err.Error(), "s3cret")
+	}
+}

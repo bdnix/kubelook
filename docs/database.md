@@ -1,14 +1,13 @@
 # The database
 
 Kubelook keeps its sessions, encrypted session credentials, user settings, durable jobs and audit records in one SQL database.
-It reaches the database through one URL, `KUBELOOK_DATABASE_URL`:
+There are two choices:
 
-| URL | Database |
-| --- | --- |
-| `sqlite:///data/kubelook.db` (the default) | A database file. One replica: a file can be used by one process at a time |
-| `postgres://user:password@host:5432/kubelook` | A PostgreSQL server. One or more replicas |
-
-The database and a user that owns it are all you provide. Kubelook uses that one user for everything.
+- **The built-in database** needs nothing from you: no address, no credentials, no setup. Kubelook creates a SQLite file on its data
+  volume (`/data/kubelook.db`) at the first start, readable only by the user it runs as, and looks after it. It is for one replica,
+  because one process at a time can use a file.
+- **A PostgreSQL server** is for one or more replicas. Set `KUBELOOK_DATABASE_URL` to `postgres://user:password@host:5432/kubelook`. The
+  database must exist, and the user must own it. Kubelook does everything with this one user, audit records included.
 
 ## Upgrades
 
