@@ -317,6 +317,17 @@ describe('DetailsDrawer', () => {
     ).toBeInTheDocument();
   });
 
+  it('has no files to show while no container of the pod runs, and still offers its logs', async () => {
+    mount();
+    await connected();
+    snapshot(1, [{ ...pod, spec: {}, status: { phase: 'Pending' } }]);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Files' }));
+    expect(screen.getByText('No container of this pod is running.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Logs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open logs for web-1' }));
+    expect(dockStore.getState().tabs[0]?.props).toMatchObject({ pod: 'web-1', containers: [''] });
+  });
+
   it('a Deployment lists its ReplicaSets as children', async () => {
     mount({ group: 'apps', kind: 'Deployment', name: 'web' });
     await connected();

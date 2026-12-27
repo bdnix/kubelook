@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { render } from '../../test/render';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dockStore, logTab, shellTab } from '../../state/dock';
 import { layoutStore, LAYOUT_DEFAULTS } from '../../state/layout';
 import { FakeWebSocket } from '../../test/FakeWebSocket';
@@ -143,5 +143,13 @@ describe('Dock', () => {
     expect(screen.getByText('the jobs')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Collapse the dock' }));
     expect(screen.getByText('the jobs')).not.toBeVisible();
+  });
+
+  it('moves the active tab to a window of its own', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    mount();
+    act(() => dockStore.getState().open(tab('a')));
+    await userEvent.click(screen.getByRole('button', { name: 'Pop out' }));
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

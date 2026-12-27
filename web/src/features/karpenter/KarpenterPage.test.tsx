@@ -129,6 +129,37 @@ describe('KarpenterOverview', () => {
     view({ pools: [] });
     expect(screen.getByText('There are no NodePools.')).toBeInTheDocument();
   });
+
+  it('filters by the state of the nodes of a pool', async () => {
+    view();
+    const status = screen.getByRole('combobox', { name: 'Node status' });
+    await userEvent.selectOptions(status, 'notReady');
+    expect(screen.queryByRole('region', { name: 'NodePool default' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'NodePool batch' })).toBeInTheDocument();
+    await userEvent.selectOptions(status, 'ready');
+    expect(screen.getByRole('region', { name: 'NodePool default' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'NodePool batch' })).toBeNull();
+    await userEvent.selectOptions(status, '');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Pool status' }), 'ready');
+    expect(screen.queryByRole('region', { name: 'NodePool batch' })).toBeNull();
+  });
+
+  it('shows a new pool without nodes, limits or expiry', () => {
+    view({
+      nodes: [],
+      claims: [],
+      pools: [{ metadata: { name: 'new' } }],
+      overlays: [
+        { metadata: { name: 'rejected' }, status: { conditions: [{ type: 'Ready', status: 'False' }] } },
+      ],
+    });
+    const card = screen.getByRole('region', { name: 'NodePool new' });
+    expect(card).toHaveTextContent('Instance typesnone');
+    expect(card).toHaveTextContent('Expire afternever');
+    expect(card).toHaveTextContent('CPU: 0 cores (no limit)');
+    const totals = screen.getByRole('region', { name: 'Totals' });
+    expect(within(totals).getByText('NodeClaims without a node')).toHaveTextContent('0');
+  });
 });
 
 describe('Topology', () => {
@@ -230,6 +261,42 @@ describe('NodeClaimDetails', () => {
     );
     expect(screen.getByText('ami-1')).toBeInTheDocument();
     expect(screen.getByText(/Drifted/)).toBeInTheDocument();
+  });
+
+  it('shows a claim that has no node yet, with the reason when there is no message', () => {
+    wrap(
+      <NodeClaimDetails
+        cluster="c"
+        object={{
+          metadata: { name: 'c2' },
+          spec: { nodeClassRef: { kind: 'NodeClass', name: 'own' } },
+          status: { conditions: [{ type: 'Launched', status: 'False', reason: 'InsufficientCapacity' }] },
+        }}
+      />,
+    );
+    expect(screen.getByText('not registered')).toBeInTheDocument();
+    expect(screen.getByText('InsufficientCapacity')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Lifecycle' })).toHaveTextContent(
+      'Launched: False (InsufficientCapacity)',
+    );
+    expect(screen.getByRole('link', { name: 'own' })).toHaveAttribute('href', '/c/c/core/NodeClass/own');
+  });
+
+  it('names the condition that is false when it says nothing more, and draws a claim without any', () => {
+    const { unmount } = wrap(
+      <NodeClaimDetails
+        cluster="c"
+        object={{
+          metadata: { name: 'c3' },
+          status: { conditions: [{ type: 'Registered', status: 'False' }] },
+        }}
+      />,
+    );
+    expect(screen.getByText('Registered')).toBeInTheDocument();
+    unmount();
+    wrap(<NodeClaimDetails cluster="c" object={{}} />);
+    expect(screen.queryByText('Why it is not ready')).toBeNull();
+    expect(screen.getByText('not registered')).toBeInTheDocument();
   });
 });
 

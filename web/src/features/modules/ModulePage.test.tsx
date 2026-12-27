@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
@@ -22,14 +22,14 @@ const modules = [
   { name: 'trivy', active: false, reason: 'not_served', kinds: [] },
 ];
 
-function mount(name: string) {
+function mount(name: string, served: unknown[] = modules) {
   renderApp(
     <Routes>
       <Route path="/c/:cluster/modules/:name" element={<ModulePage cluster="c" />} />
     </Routes>,
     {
       route: `/c/c/modules/${name}`,
-      client: createClient({ fetch: vi.fn(() => Promise.resolve(jsonResponse({ modules }))) }),
+      client: createClient({ fetch: vi.fn(() => Promise.resolve(jsonResponse({ modules: served }))) }),
     },
   );
 }
@@ -53,4 +53,20 @@ describe('ModulePage', () => {
     mount('nope');
     expect(await screen.findByText('This cluster does not have this module.')).toBeInTheDocument();
   });
+
+  it.each([
+    ['karpenter', 'Karpenter', 'karpenter.sh', 'NodePool'],
+    ['trivy', 'Trivy Operator', 'aquasecurity.github.io', 'VulnerabilityReport'],
+    ['permissions', 'Permissions and policy', 'kyverno.io', 'ClusterPolicy'],
+  ])(
+    '%s has views of its own, and links to the lists of its kinds under them',
+    async (name, title, group, kind) => {
+      const resource = `${kind.toLowerCase()}s`;
+      const kinds = [{ group, version: 'v1', resource, kind, namespaced: true }];
+      mount(name, [{ name, active: true, kinds }]);
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+      const lists = within(screen.getByRole('region', { name: 'Lists' }));
+      expect(lists.getByRole('link', { name: kind })).toHaveAttribute('href', `/c/c/${group}/${kind}`);
+    },
+  );
 });

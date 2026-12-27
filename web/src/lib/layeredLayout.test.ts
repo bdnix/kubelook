@@ -80,4 +80,16 @@ describe('layeredLayout', () => {
     expect(new Set(all.map((p) => `${p.x},${p.y}`)).size).toBe(24);
     for (const i of pairs) expect(out.get(`to${i}`)?.y).toBe(out.get(`from${i}`)?.y);
   });
+
+  it('places a graph that goes round in a circle, a link to itself and a link to nowhere', () => {
+    const out = layeredLayout(nodes.slice(0, 3), [
+      { source: 'a', target: 'b' },
+      { source: 'b', target: 'c' },
+      { source: 'c', target: 'a' },
+      { source: 'a', target: 'a' },
+      { source: 'c', target: 'gone' },
+    ]);
+    expect(out.size).toBe(3);
+    expect(['a', 'b', 'c'].map((id) => out.get(id)?.x)).toEqual([0, COLUMN, 2 * COLUMN]);
+  });
 });
