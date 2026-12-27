@@ -297,6 +297,8 @@ func (u *upstream) failed(ctx context.Context, err error) bool {
 		return true
 	}
 	if permanent(err) {
+		// Out of the hub before anybody hears of it: who tries again at once gets a new upstream, not this one.
+		u.h.remove(u)
 		u.failAll(err)
 		return true
 	}
