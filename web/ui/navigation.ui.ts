@@ -22,7 +22,7 @@ test('Ctrl+K opens the command palette and Enter goes to the chosen kind', async
   await expect(palette).toHaveCount(0);
 });
 
-test('a cluster opens with the role chosen in the rail', async ({ page }) => {
+test('a cluster asks for the role the first time, and the top bar switches it', async ({ page }) => {
   let role: string | undefined;
   await setup(page, {
     'GET /clusters': (r) =>

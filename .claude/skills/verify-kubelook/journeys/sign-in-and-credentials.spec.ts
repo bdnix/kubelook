@@ -18,12 +18,13 @@ test("alice signs in with GitHub, adds her Vault token and sees demo with both r
   await page.getByRole("button", { name: "Add Vault token" }).click();
   const rail = clusterRail(page);
   await expect(rail.getByRole("link", { name: "demo" })).toBeVisible();
-  await rail.getByRole("link", { name: "demo" }).click();
-  await expect(page.getByRole("heading", { name: "Open demo as" })).toBeVisible();
-  for (const role of ["devops-role", "viewer-role"])
-    await expect(page.getByRole("button", { name: role, exact: true })).toBeVisible();
   await openDemo(page);
   await expect(page.getByRole("status").filter({ hasText: "Opening the cluster" })).toHaveCount(0, { timeout: 30_000 });
+  // Kubelook asks for the role only the first time, and an earlier run may have answered: the menu shows both.
+  await page.getByRole("button", { name: /^Role: demo · / }).click();
+  for (const role of ["devops-role", "viewer-role"])
+    await expect(page.getByRole("menuitem", { name: role })).toBeVisible();
+  await page.keyboard.press("Escape");
   await proof(page, info, "2-demo-open");
 });
 

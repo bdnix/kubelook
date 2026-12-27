@@ -69,11 +69,37 @@ describe('opening a cluster', () => {
 
   it.each([
     ['only one role', { roles: ['admin'] }],
-    ['a role of before in this session', { selectedRole: 'viewer' }],
+    ['a role the server remembers', { selectedRole: 'viewer' }],
   ])('with %s does not ask', async (_, over) => {
     const asked = mount(entry(over));
     await waitFor(() => expect(asked[0]?.path).toBe('/clusters/v%3Aprod/open'));
     expect(screen.queryByRole('heading', { name: 'Open prod as' })).toBeNull();
+  });
+
+  it('asks again when the cluster does not open with the role, and tries the same or another one', async () => {
+    let fail = true;
+    const cluster = entry({ selectedRole: 'admin' });
+    const { client, asked } = api(cluster, () =>
+      fail
+        ? jsonResponse({ error: { code: 'unprocessable', message: 'Vault says no.' } }, 422)
+        : jsonResponse({ state: 'open' }),
+    );
+    renderApp(
+      <LiveContext.Provider value={makeLiveStore()}>
+        <Routes>
+          <Route path="/c/:cluster/*" element={<ClusterPage />} />
+        </Routes>
+      </LiveContext.Provider>,
+      { client, route: '/c/v%3Aprod' },
+    );
+    const opened = () => asked.filter((a) => a.path.endsWith('/open')).map((a) => a.body);
+    expect(await screen.findByText('Vault says no.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'viewer' }));
+    await waitFor(() => expect(opened()).toEqual([{}, { role: 'viewer' }]));
+    fail = false;
+    await userEvent.click(await screen.findByRole('button', { name: 'viewer' }));
+    await waitFor(() => expect(opened()).toEqual([{}, { role: 'viewer' }, { role: 'viewer' }]));
+    await waitFor(() => expect(screen.queryByText('Vault says no.')).toBeNull());
   });
 });
 

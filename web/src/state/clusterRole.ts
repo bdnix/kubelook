@@ -7,7 +7,7 @@ interface ClusterRoleState {
   choose: (cluster: string, role: string) => void;
 }
 
-/** The roles the user picked for clusters that are not open yet. The server remembers the role once one opens. */
+/** The roles the user picked in this page. The server remembers them for good once the cluster opened. */
 export const clusterRoleStore = createStore<ClusterRoleState>()((set) => ({
   chosen: {},
   choose: (cluster, role) => set((s) => ({ chosen: { ...s.chosen, [cluster]: role } })),

@@ -26,20 +26,30 @@ export function useNotYet(id: string | undefined): boolean {
   return cluster !== undefined && (cluster.roles?.length ?? 0) > 1 && cluster.state !== 'open';
 }
 
-/** Asked once, when a cluster with several roles is opened. One click picks the role and opens the cluster. */
+/**
+ * Asked the first time a cluster with several roles is opened. One click picks the role and opens the cluster; the
+ * server remembers the role for good. Asked again only when the cluster does not open with it.
+ */
 export function ChooseRole({ cluster }: { cluster: ClusterEntry }) {
+  const queries = useQueryClient();
+  const chosen = useChosenRoles()[cluster.id];
+  const choose = (role: string) => {
+    clusterRoleStore.getState().choose(cluster.id, role);
+    // Another role is another request; the same one again has to be told to try again.
+    if (role === chosen) void queries.resetQueries({ queryKey: ['open', cluster.id] });
+  };
   return (
     <section className="dash-ask" aria-labelledby="ask-role">
       <IconBadge icon={IconShieldLock} colour="var(--series-1)" size={44} />
       <h1 id="ask-role">{`Open ${cluster.name} as`}</h1>
-      <p>Your role decides what you can see and change. You can switch later in the top bar.</p>
+      <p>
+        Your role decides what you can see and change. Kubelook remembers it. You can switch later in the top
+        bar.
+      </p>
       <ul>
         {cluster.roles?.map((role, i) => (
           <li key={role}>
-            <UnstyledButton
-              data-autofocus={i === 0 || undefined}
-              onClick={() => clusterRoleStore.getState().choose(cluster.id, role)}
-            >
+            <UnstyledButton data-autofocus={i === 0 || undefined} onClick={() => choose(role)}>
               <span className="dash-grow">{role}</span>
               <IconChevronRight size={16} aria-hidden />
             </UnstyledButton>

@@ -128,6 +128,48 @@ func TestOpen_Role_DefaultAllowedRememberedAndForbidden(t *testing.T) {
 	assert.Equal(t, 1, e.count(t, "cluster_role"))
 }
 
+func TestOpen_TheChosenRole_IsRememberedInEverySession(t *testing.T) {
+	e := newOpenerEnv(t)
+	signIn := func() session.Session {
+		t.Helper()
+		_, sess, err := e.sessions.Create(t.Context(), e.user.ID)
+		require.NoError(t, err)
+		_, _, err = e.c.AddVaultToken(t.Context(), sess, vaultTok)
+		require.NoError(t, err)
+		return sess
+	}
+	selected := func(sess session.Session) string {
+		t.Helper()
+		sources, err := e.reg.List(t.Context(), sess)
+		require.NoError(t, err)
+		return sources[0].Clusters[0].SelectedRole
+	}
+
+	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
+	require.NoError(t, err)
+	assert.Empty(t, selected(signIn()), "the default is nobody's choice: the next session asks")
+
+	_, err = e.op.Open(t.Context(), e.sess, "v:prod", "ops-role")
+	require.NoError(t, err)
+	later := signIn()
+	assert.Equal(t, "ops-role", selected(later), "chosen in an earlier session")
+	st, err := e.op.Open(t.Context(), later, "v:prod", "")
+	require.NoError(t, err)
+	assert.Equal(t, "ops-role", st.Role)
+
+	_, err = e.op.Open(t.Context(), later, "v:prod", "devops-role")
+	require.NoError(t, err)
+	assert.Equal(t, "devops-role", selected(signIn()), "a switch is the choice from then on")
+
+	e.vault.SetCredsError("kubernetes/prod", "ops-role", credsMsg)
+	_, err = e.op.Open(t.Context(), later, "v:prod", "ops-role")
+	require.Error(t, err)
+	assert.Equal(t, "devops-role", selected(signIn()), "a role that does not open is not remembered")
+
+	e.cfg.Vault.CandidateRoles = []string{"ops-role"}
+	assert.Empty(t, selected(signIn()), "a role that is no longer allowed is asked for again")
+}
+
 func TestOpen_AnotherRole_IsToldOnlyWhenItChanges(t *testing.T) {
 	e := newOpenerEnv(t)
 	var changed []string

@@ -31,8 +31,9 @@ Preconditions:
 - **Sign in.** `signIn(page, "alice")`. The heading `Add your credentials` appears.
 - **Add a token.** Choose the button `Vault token`, fill `getByLabel("Vault token", { exact: true })` with `demo("token", "alice")` and choose the button
   `Add Vault token`. The `navigation` named `Clusters` has the link `demo`.
-- **Roles.** For alice, opening `demo` asks `Open demo as` with the buttons `devops-role` and `viewer-role`; the top bar then
-  shows the role and changes it. For bob it opens without asking.
+- **Roles.** The first time alice opens `demo`, it asks `Open demo as` with the buttons `devops-role` and `viewer-role`, and
+  remembers the answer for good, also in the next session. The menu in the top bar shows the role and changes it. For bob
+  it opens without asking.
 - **Open.** `openDemo(page)`. The URL matches `/c/v%3Ademo` and no `Opening the cluster…` status stays.
 - **Kubeconfig.** Choose the button `Kubeconfig`. In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
   (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has a group `verify-kc` with the link

@@ -54,6 +54,14 @@ func (s *vaultSource) chooseRole(ctx context.Context, sess session.Session, ref 
 		}
 		return role, nil
 	}
+	// What the user chose, here or in an earlier session, comes before the role this session last used.
+	chosen, err := s.o.d.Credentials.chosenRoles(ctx, sess)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(ref.Roles, chosen[ref.ID]) {
+		return chosen[ref.ID], nil
+	}
 	if remembered, ok := s.rememberedRole(ctx, sess, ref.ID); ok && slices.Contains(ref.Roles, remembered) {
 		return remembered, nil
 	}
@@ -77,7 +85,8 @@ func (s *vaultSource) rememberedRole(ctx context.Context, sess session.Session, 
 
 func (s *vaultSource) open(ctx context.Context, sess session.Session, ref Ref, role string) (*entry, error) {
 	o := s.o
-	role, err := s.chooseRole(ctx, sess, ref, role)
+	asked := role
+	role, err := s.chooseRole(ctx, sess, ref, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +114,12 @@ func (s *vaultSource) open(ctx context.Context, sess session.Session, ref Ref, r
 	}
 	if err := o.d.Sessions.PutCredential(ctx, sess.Hash, store.CredentialRow{Kind: kindClusterRole, Ref: ref.ID, Sealed: sealedRole}, o.d.Clock.Now()); err != nil {
 		return nil, err
+	}
+	// Only a role somebody asked for is their choice; the default is not. It is saved once the cluster opened with it.
+	if asked != "" {
+		if err := o.d.Credentials.d.Roles.Put(ctx, sess.UserID, ref.ID, role); err != nil {
+			return nil, err
+		}
 	}
 	return &entry{vcred: cred, role: role, server: cc.Host, expires: cred.ExpiresAt}, nil
 }

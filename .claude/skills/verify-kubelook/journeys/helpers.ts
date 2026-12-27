@@ -48,7 +48,7 @@ export function clusterRail(page: Page) {
   return page.getByRole("navigation", { name: "Clusters" });
 }
 
-/** Answers "Open demo as", which is asked once per session, and only of somebody with several roles. */
+/** Answers "Open demo as", which is asked once per user and cluster, and only of somebody with several roles. */
 async function chooseRole(page: Page, role: string): Promise<void> {
   const ask = page.getByRole("heading", { name: "Open demo as" });
   const open = page.getByText(/demo · /);

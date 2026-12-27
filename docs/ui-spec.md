@@ -100,7 +100,9 @@ Every page sits in the same frame. Sizes and collapsed parts are remembered per 
   rail shows two letters per cluster, with the full name and state in a tooltip; favourites are changed in the expanded
   rail.
 - **The role.** A Vault cluster with more than one role asks "Open prod as" when it is opened, also from a link to one of
-  its objects, and reads nothing before the answer (D20). The answer holds for the session. The top bar shows the role;
+  its objects, and reads nothing before the answer (D20). It asks once: the answer is
+  remembered for every later session, and asked for again only when the role is no longer allowed or does not open the
+  cluster. The top bar shows the role;
   with several, it is a menu that opens the cluster again with another one and reloads what is on the page.
 - **Resource sidebar.** Shown inside a cluster. Each section opens and closes, and a button in the top bar hides the
   whole sidebar. A kind stays marked while one of its objects is open in the drawer.

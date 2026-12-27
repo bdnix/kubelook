@@ -82,7 +82,7 @@ func newEnv(t *testing.T) *env {
 	}}
 	e.cache = cluster.NewDiscoveryCache(e.clock, e.sessions.Registry())
 	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vault: e.vaultClient(), Clock: e.clock, Config: e.cfg,
+		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vault: e.vaultClient(), Clock: e.clock, Config: e.cfg,
 		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, newID), Registry: e.sessions.Registry(), Ender: e.sessions, Log: log,
 		Cache: e.cache,
 	})
@@ -291,7 +291,7 @@ func TestRestore_DiscoveryUnreachable_TokenKept(t *testing.T) {
 	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
 	failing := &discoveryDown{Client: e.vaultClient()}
 	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vault: failing, Clock: e.clock, Config: e.cfg,
+		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vault: failing, Clock: e.clock, Config: e.cfg,
 		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }), Registry: e.sessions.Registry(), Ender: e.sessions,
 		Log: slog.New(slog.NewJSONHandler(e.logs, nil)),
 	})
@@ -527,7 +527,7 @@ func (e *env) sealedCopy(t *testing.T) string {
 func TestRestore_DiscoveryFailsForAnotherReason_Invalid(t *testing.T) {
 	e := newEnv(t)
 	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vault: &discoveryBroken{Client: e.vaultClient()}, Clock: e.clock, Config: e.cfg,
+		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vault: &discoveryBroken{Client: e.vaultClient()}, Clock: e.clock, Config: e.cfg,
 		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }), Registry: e.sessions.Registry(), Ender: e.sessions,
 		Log: slog.New(slog.NewJSONHandler(e.logs, nil)),
 	})

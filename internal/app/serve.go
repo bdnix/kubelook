@@ -180,7 +180,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	vaultClient := vault.Instrument(c.vaultMonitor.Wrap(rawVault), o.Clock, c.metrics.ObserveVault)
 	cache := cluster.NewDiscoveryCache(o.Clock, mgr.Registry())
 	creds := cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(db), Sealer: sealer, Vault: vaultClient,
+		Sessions: store.NewSessions(db), Roles: store.NewClusterRoles(db, o.Clock), Sealer: sealer, Vault: vaultClient,
 		Clock: o.Clock, Config: cfg, Audit: c.audit, Registry: mgr.Registry(), Ender: mgr, Log: log, Cache: cache,
 	})
 	clusters := cluster.NewRegistry(cluster.RegistryDeps{

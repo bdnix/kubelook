@@ -134,8 +134,8 @@ func (o *Opener) snapshot(e *entry) OpenState {
 	return st
 }
 
-// Open opens the cluster for the session. role matters for Vault clusters only: empty means the
-// remembered role or the cluster's default.
+// Open opens the cluster for the session. role matters for Vault clusters only: it is the
+// user's choice from now on, in every session; empty means the chosen role or the cluster's default.
 func (o *Opener) Open(ctx context.Context, sess session.Session, clusterID, role string) (OpenState, error) {
 	ref, err := o.d.Registry.Resolve(ctx, sess, clusterID)
 	if err != nil {

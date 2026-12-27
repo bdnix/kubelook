@@ -36,6 +36,17 @@ export function ClusterPage() {
   }
   if (undecided) return <ChooseRole cluster={undecided} />;
   if (opened.status === 'error') {
+    const entry = clusters.data?.flatMap((s) => s.clusters).find((c) => c.id === cluster);
+    // The role may be the reason, so another one can be tried.
+    if (entry && (entry.roles?.length ?? 0) > 1)
+      return (
+        <>
+          <Banner kind="error" title={`${entry.name} did not open`}>
+            {opened.error.message}
+          </Banner>
+          <ChooseRole cluster={entry} />
+        </>
+      );
     if (opened.error instanceof ApiError && opened.error.code === 'forbidden')
       return <NoAccessPage reason="forbidden" />;
     return <Banner kind="error">{opened.error.message}</Banner>;
