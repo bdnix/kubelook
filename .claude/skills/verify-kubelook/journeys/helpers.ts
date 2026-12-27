@@ -38,6 +38,7 @@ export async function signIn(page: Page, user = "alice"): Promise<void> {
 export async function signInWithToken(page: Page, user = "alice"): Promise<void> {
   await signIn(page, user);
   await expect(page.getByRole("heading", { name: "Add your credentials" })).toBeVisible();
+  await page.getByRole("button", { name: "Vault token", exact: true }).click();
   await page.getByLabel("Vault token", { exact: true }).fill(demo("token", user));
   await page.getByRole("button", { name: "Add Vault token" }).click();
   await expect(clusterRail(page).getByRole("link", { name: "demo" })).toBeVisible();

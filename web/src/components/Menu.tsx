@@ -1,7 +1,9 @@
 import { Menu as MantineMenu } from '@mantine/core';
+import { IconChevronDown } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { usePopup } from '../lib/usePopup';
 import { Button, IconButton } from './Button';
+import { verbIcon } from './verbIcon';
 
 export interface MenuItem {
   label: string;
@@ -38,7 +40,7 @@ export function Menu({
   const item = (i: MenuItem) => (
     <MantineMenu.Item
       key={i.label}
-      leftSection={i.icon}
+      leftSection={i.icon ?? verbIcon(i.label)}
       disabled={i.disabled}
       title={i.title}
       color={i.danger ? 'var(--kl-status-error)' : undefined}
@@ -53,7 +55,7 @@ export function Menu({
         {icon ? (
           <IconButton label={label} icon={icon} disabled={disabled} aria-haspopup="menu" />
         ) : (
-          <Button disabled={disabled} aria-haspopup="menu">
+          <Button disabled={disabled} aria-haspopup="menu" after={<IconChevronDown size={14} aria-hidden />}>
             {label}
           </Button>
         )}

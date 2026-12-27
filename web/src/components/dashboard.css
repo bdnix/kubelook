@@ -486,6 +486,10 @@ a.dash-tile:hover {
   margin-top: 8px;
 }
 .dash-ask li button {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -499,7 +503,16 @@ a.dash-tile:hover {
 }
 .dash-ask li button:is(:hover, :focus-visible) {
   border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-primary-color-light);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--mantine-primary-color-filled) 18%, transparent);
   color: var(--mantine-color-anchor);
+}
+.dash-ask li button > svg:last-child {
+  color: var(--mantine-primary-color-light-color);
+  transition: transform 120ms ease;
+}
+.dash-ask li button:hover > svg:last-child {
+  transform: translateX(3px);
 }
 .dash-role {
   display: inline-flex;

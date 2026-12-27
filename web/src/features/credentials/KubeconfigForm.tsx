@@ -13,7 +13,7 @@ function baseName(fileName: string): string {
 }
 
 /** Adds a kubeconfig from a file or pasted text. The server's rejection message is shown as it is. */
-export function KubeconfigForm() {
+export function KubeconfigForm({ onAdded }: { onAdded?: () => void } = {}) {
   const api = useApi();
   const store = useVaultStore();
   const queryClient = useQueryClient();
@@ -47,6 +47,7 @@ export function KubeconfigForm() {
       setContent('');
       setFileKey((k) => k + 1);
       await queryClient.invalidateQueries({ queryKey: ['clusters'] });
+      onAdded?.();
     } catch (err) {
       setError(errorText(err));
     } finally {

@@ -147,6 +147,7 @@ are not used again.
 | D19 | The look of the overviews and charts | U3.9 | keep the lists of text / dashboards with icons, colours and charts | **decided 2026-12-27: dashboards with icons, colours and charts, and an overview for every kind.** Shown in the demo first, then built into the app. Charts over time read the cluster's Prometheus through `GET …/metrics/series`, which checks the user's right to list what is shown; a cluster without one shows the usage of the moment. The owner's clusters have a Prometheus |
 | D20 | Where the role of a cluster with several Vault roles is chosen | U3.9 | in the cluster rail / asked when the cluster is opened | **decided 2026-12-27: asked when the cluster is opened**, before anything of it is read, also when it is the only cluster (D4); the rail has no role pickers. The role in the top bar is a menu to switch later: the server drops what it knew of the old role and the app reads its lists again |
 | D21 | The brand in the interface | U3.9 | – | **decided 2026-12-27.** The owner's assets are in `branding/`. The mark and the word are in the top bar and on the sign-in page, the patterns of the launch banners behind it, and the brand's navy, blues and teal take the place of the slate greys and cobalt of D3. The vector files are traced pictures of up to 3.5 MB, so the interface uses small cut-outs made from the originals |
+| D22 | How credentials are added | U3.9 | both forms side by side / the type first, then its form | **decided 2026-12-27: the type first, then only the fields that type needs**, on the first run and in Settings |
 
 ## §6 The user walkthrough
 
@@ -241,13 +242,13 @@ from approved parts.
 | --- | --- | --- |
 | U3.1 | **The shell.** Top bar (breadcrumbs, namespace filter, palette hint, cluster and role, user menu), collapsible cluster rail and sidebar, banners, resizable drawer and dock, sizes saved per browser | done |
 | U3.2 | **Shared pieces.** Page header, section, card, facts list, small table, toolbar: what the screens below are made of | done |
-| U3.3 | **Home, first run, sign-in, settings, not found, no access.** One list of clusters with status and Open (D18); favourites; one cluster opens directly (D4); credentials forms side by side; browser titles; Settings and keyboard help in the user menu, Jobs in the bar at the bottom | done |
+| U3.3 | **Home, first run, sign-in, settings, not found, no access.** One list of clusters with status and Open (D18); favourites; one cluster opens directly (D4); the type of the credentials first, then its form (D22); browser titles; Settings and keyboard help in the user menu, Jobs in the bar at the bottom | done |
 | U3.4 | **Lists.** One toolbar row: title with count, search, field filter, saved filters, columns, export and download, create; bulk bar with a selection; loading, empty, error and paused states. The 1,000-row render test still passes. The static mock (`src/gallery/PodsScreen.tsx`) is deleted | done |
 | U3.5 | **Details drawer, dialogs and forms.** Header with status and actions; Overview as sections; YAML with its save bar; Events, Related; Secrets; every dialog in one layout | done |
 | U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | done |
 | U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | done |
 | U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | done |
-| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in: clusters only (D18), dashboards, charts and an overview for every kind (D19), the role asked on opening (D20), the brand (D21) | in progress |
+| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in: clusters only (D18), dashboards, charts and an overview for every kind (D19), the role asked on opening (D20), the brand (D21), credentials by type (D22) | in progress |
 
 **Acceptance.** §3.2 holds for every screen; every screen of `docs/ui-spec.md` is reachable by clicking from the home
 page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.

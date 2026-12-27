@@ -365,6 +365,10 @@ function answer(method: string, url: URL, body: unknown): unknown {
     state.empty = false;
     return { sealed: 'demo', vault: VAULT_STATUS };
   }
+  if (path === 'credentials/kubeconfig') {
+    state.empty = false;
+    return { sealed: 'demo' };
+  }
   if (path === 'clusters') return { sources: sources() };
   if (path === 'jobs') return { jobs: state.empty ? [] : jobs };
   if (path === 'settings') {

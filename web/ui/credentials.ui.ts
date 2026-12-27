@@ -36,6 +36,7 @@ test('adding a kubeconfig shows its clusters, saves a copy in this browser and r
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Add your credentials' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Kubeconfig', exact: true }).click();
   await page.getByLabel('Label').fill('work');
   await page.getByLabel('Kubeconfig', { exact: true }).fill(kubeconfig);
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();
@@ -66,6 +67,7 @@ test('a server that rejects the kubeconfig has its message shown as text', async
     'POST /credentials/kubeconfig': (r) => r.fulfill(json({ error: { code: 'bad_request', message } }, 400)),
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Kubeconfig', exact: true }).click();
   await page.getByLabel('Label').fill('work');
   await page.getByLabel('Kubeconfig', { exact: true }).fill('x: y');
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();
@@ -85,6 +87,7 @@ test('after a key change the saved copies are dropped and the user is told', asy
     },
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Kubeconfig', exact: true }).click();
   await page.getByLabel('Label').fill('work');
   await page.getByLabel('Kubeconfig', { exact: true }).fill('x: y');
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();

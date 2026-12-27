@@ -13,6 +13,7 @@ test("alice signs in with GitHub, adds her Vault token and sees demo with both r
   await signIn(page, "alice");
   await expect(page.getByRole("heading", { name: "Add your credentials" })).toBeVisible();
   await proof(page, info, "1-signed-in-no-credentials");
+  await page.getByRole("button", { name: "Vault token", exact: true }).click();
   await page.getByLabel("Vault token", { exact: true }).fill(demo("token", "alice"));
   await page.getByRole("button", { name: "Add Vault token" }).click();
   const rail = clusterRail(page);
@@ -50,6 +51,7 @@ test("a reload keeps the session; after sign-out and sign-in the saved token cop
 
 test("an uploaded kubeconfig adds a cluster that opens", async ({ page }, info) => {
   await signIn(page, "alice");
+  await page.getByRole("button", { name: "Kubeconfig", exact: true }).click();
   const form = page.getByRole("form", { name: "Add a kubeconfig" });
   await form.getByLabel("Label").fill("verify-kc");
   await form.getByLabel("Kubeconfig", { exact: true }).fill(demo("kubeconfig"));

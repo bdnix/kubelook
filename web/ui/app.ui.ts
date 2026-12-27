@@ -45,6 +45,8 @@ const editor =
 const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'new-user'][] = [
   ['sign-in', '/', sees('Sign in with GitHub'), 'signed-out'],
   ['first-run', '/', sees('Add your credentials'), 'new-user'],
+  ['add-vault-token', '/', press('Vault token', sees('Add Vault token')), 'new-user'],
+  ['add-kubeconfig', '/', press('Kubeconfig', sees('Kubeconfig file')), 'new-user'],
   ['settings', '/settings', sees('Appearance')],
   ['not-found', '/nowhere', sees('Page not found')],
   ['no-access', '/c/x%3Aother', sees('Cluster not available')],

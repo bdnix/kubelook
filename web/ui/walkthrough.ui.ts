@@ -21,6 +21,7 @@ test('1: sign in', async ({ page }) => {
 
 test('2 and 3: add a Vault token, see the clusters and open prod', async ({ page }) => {
   await openDemo(page, '/', ['new-user']);
+  await button(page, 'Vault token').click();
   await page.locator('input[type=password]').fill('hvs.example');
   await button(page, 'Add Vault token').click();
   const clusters = page.getByRole('navigation', { name: 'Clusters' });

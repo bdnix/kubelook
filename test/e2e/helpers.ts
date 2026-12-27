@@ -78,6 +78,7 @@ export async function signInWithToken(
   await expect(
     page.getByRole("heading", { name: "Add your credentials" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Vault token", exact: true }).click();
   await page.getByLabel("Vault token", { exact: true }).fill(token(name));
   await page.getByRole("button", { name: "Add Vault token" }).click();
   await expect(

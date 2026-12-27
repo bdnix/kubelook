@@ -108,11 +108,11 @@ describe('AppRoutes (signed in)', () => {
     expect(await screen.findByRole('heading', { name: 'Choose a cluster' })).toBeInTheDocument();
   });
 
-  it('/ without any credentials is the landing page with both forms', async () => {
+  it('/ without any credentials is the landing page that asks for the type', async () => {
     renderApp(<AppRoutes />, { client: signedIn({ sources: [] }) });
     expect(await screen.findByRole('heading', { name: 'Add your credentials' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Vault token')).toBeInTheDocument();
-    expect(screen.getByLabelText('Kubeconfig')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Vault token' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kubeconfig' })).toBeInTheDocument();
   });
 
   it('the landing page hides the forms the server does not offer', async () => {
@@ -161,10 +161,10 @@ describe('AppRoutes (signed in)', () => {
     ).toEqual(['b', 'a']);
   });
 
-  it('/settings shows the settings with the forms and the saved credentials', async () => {
+  it('/settings shows the settings with adding and the saved credentials', async () => {
     renderApp(<AppRoutes />, { client: signedIn(), route: '/settings' });
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    expect(await screen.findByLabelText('Vault token')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Add credentials' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Saved credentials' })).toBeInTheDocument();
   });
 

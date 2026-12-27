@@ -262,6 +262,57 @@
 .kl-form > button {
   align-self: flex-start;
 }
+.kl-credentials {
+  max-width: 620px;
+}
+.kl-choices {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kl-choices button {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  text-align: start;
+}
+.kl-choices button:is(:hover, :focus-visible) {
+  border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-primary-color-light);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--mantine-primary-color-filled) 18%, transparent);
+}
+.kl-choices button > svg:last-child {
+  color: var(--mantine-primary-color-light-color);
+  transition: transform 120ms ease;
+}
+.kl-choices button:hover > svg:last-child {
+  transform: translateX(3px);
+}
+.kl-choices button > span:nth-child(2) {
+  flex: 1;
+}
+.kl-choices strong {
+  display: block;
+  font-weight: 600;
+}
+.kl-choices strong + span {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}
+.kl-narrow .kl-credentials {
+  max-width: none;
+}
 .kl-narrow {
   max-width: 860px;
 }

@@ -126,7 +126,7 @@ export const theme = createTheme({
   other: { rowHeight: ROW_HEIGHT },
 });
 
-/** Status colours, the row height and the link colour as CSS variables, per colour scheme. */
+/** Status colours, the row height, the link colour and the text on the blue tint as CSS variables, per colour scheme. */
 export const cssVariablesResolver: CSSVariablesResolver = () => {
   const vars = (scheme: Scheme, anchor: string) => ({
     ...Object.fromEntries(Object.entries(STATUS_COLOURS[scheme]).map(([k, c]) => [`--kl-status-${k}`, c])),
@@ -140,9 +140,10 @@ export const cssVariablesResolver: CSSVariablesResolver = () => {
   });
   return {
     variables: { '--kl-row-height': `${ROW_HEIGHT}px` },
-    light: vars('light', cobalt[6]),
+    light: { ...vars('light', cobalt[6]), '--kl-tint-text': cobalt[7] },
     dark: {
       ...vars('dark', cobalt[4]),
+      '--kl-tint-text': cobalt[3],
       // Mantine's own tint is as dark as the navy pages: the selected item would not show.
       '--mantine-primary-color-light': 'rgb(37 143 252 / 0.18)',
       '--mantine-primary-color-light-hover': 'rgb(37 143 252 / 0.26)',

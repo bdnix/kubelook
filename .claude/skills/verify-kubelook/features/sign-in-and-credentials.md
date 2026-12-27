@@ -16,8 +16,8 @@ without pasting them again.
 ## How to get to it (user POV)
 
 - Open `http://localhost:8080` and choose `Sign in with GitHub`.
-- On `Add your credentials`, paste a token into `Vault token` and choose `Add Vault token`.
-- On the same page, in the form `Add a kubeconfig`, fill `Label` and `Kubeconfig` (or pick a `Kubeconfig file`) and choose
+- On `Add your credentials`, choose the type `Vault token`, then paste a token into `Vault token` and choose `Add Vault token`.
+- On the same page, choose the type `Kubeconfig`; in the form `Add a kubeconfig`, fill `Label` and `Kubeconfig` (or pick a `Kubeconfig file`) and choose
   `Add kubeconfig`.
 - Open the user menu (the round button at the top right of any page) and choose `Sign out`.
 
@@ -29,12 +29,12 @@ Preconditions:
 - The stand-in signs in the user `signIn` announces: `scripts/demo.sh signin-as alice|bob`.
 
 - **Sign in.** `signIn(page, "alice")`. The heading `Add your credentials` appears.
-- **Add a token.** Fill `getByLabel("Vault token", { exact: true })` with `demo("token", "alice")` and choose the button
+- **Add a token.** Choose the button `Vault token`, fill `getByLabel("Vault token", { exact: true })` with `demo("token", "alice")` and choose the button
   `Add Vault token`. The `navigation` named `Clusters` has the link `demo`.
 - **Roles.** For alice, opening `demo` asks `Open demo as` with the buttons `devops-role` and `viewer-role`; the top bar then
   shows the role and changes it. For bob it opens without asking.
 - **Open.** `openDemo(page)`. The URL matches `/c/v%3Ademo` and no `Opening the cluster…` status stays.
-- **Kubeconfig.** In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
+- **Kubeconfig.** Choose the button `Kubeconfig`. In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
   (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has a group `verify-kc` with the link
   `kind-kubelook-demo`. Opening it shows no `alert`.
 - **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out` in the user menu: `Sign in with GitHub` shows and the rail is

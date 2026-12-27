@@ -16,10 +16,12 @@ export function VaultTokenForm({
   label = 'Vault token',
   submitLabel = 'Add Vault token',
   formLabel = 'Add a Vault token',
+  onAdded,
 }: {
   label?: string;
   submitLabel?: string;
   formLabel?: string;
+  onAdded?: () => void;
 } = {}) {
   const api = useApi();
   const store = useVaultStore();
@@ -46,6 +48,7 @@ export function VaultTokenForm({
       vaultStatusStore.getState().set(vault);
       setToken('');
       await queryClient.invalidateQueries({ queryKey: ['clusters'] });
+      onAdded?.();
     } catch (err) {
       setError(errorText(err));
     } finally {

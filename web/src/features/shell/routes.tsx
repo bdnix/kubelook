@@ -60,7 +60,7 @@ function Home({
       <>
         <PageHeader
           title="Add your credentials"
-          note="Add a Vault token or a kubeconfig to see your clusters. It is used for this session; this browser can keep a copy that only the server can open."
+          note="They show your clusters. They are used for this session; this browser can keep a copy that only the server can open."
         />
         <AddCredentials features={me.features} />
       </>

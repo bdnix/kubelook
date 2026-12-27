@@ -31,7 +31,9 @@ Each value is written only in the Mantine theme, `web/src/theme/theme.ts`. This 
 ## Density
 
 - A table row is 32 px, so a list shows about 24 rows at 1440×900.
-- Controls are Mantine's `sm` size. A table's select boxes are `xs`.
+- Controls are Mantine's `sm` size. A button is filled blue for the one main action, filled red for what deletes, and
+  tinted blue for the rest; it carries the icon of its verb (`components/verbIcon.tsx`), lifts under the pointer and goes
+  down when pressed. A table's select boxes are `xs`.
 - In a table cell, a usage bar shows only the bar and the percentage. Next to a heading, it also shows "2.6 cores of
   4.0 cores (65%)". A bar turns to the warning colour above 75%.
 - Numbers and ages are right-aligned so their digits line up. Every column is as wide as its text needs, up to 220 px,
@@ -76,6 +78,11 @@ Favourites come first, with a star, then the others by name. Kubelook is for loo
 say how the user gets into one (D18): no source, no role. Only clusters that share a name show the kubeconfig and context
 beside it, to tell them apart. When the user has exactly one cluster, Kubelook opens that cluster's overview instead
 (D4). The home page stays reachable from the logo and the first breadcrumb.
+
+## Adding credentials
+
+First the type, a Vault token or a kubeconfig, then only the fields of that type (D22). "Choose another type" goes back.
+A server that accepts one type shows its fields at once. Settings adds credentials in the same way.
 
 ## The shell
 
