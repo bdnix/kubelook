@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => ({
   build: { outDir: mode === 'ui' ? 'dist-ui' : 'dist', sourcemap: false },
   server: { proxy: { '/api': 'http://localhost:8080', '/auth': 'http://localhost:8080' } },
   test: {
+    // longer than a test waits for one thing (src/test/setup.ts)
+    testTimeout: 15_000,
     environment: 'jsdom',
     setupFiles: ['src/test/setup.ts'],
     restoreMocks: true,

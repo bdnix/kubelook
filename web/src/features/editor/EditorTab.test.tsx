@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import type { K8sObject } from '../../state/live';
 import { jsonResponse, renderApp } from '../../test/render';
@@ -96,6 +96,13 @@ async function type(text: string) {
 }
 
 describe('EditorTab', () => {
+  // The editor is loaded lazily, once; after this every test has it at once.
+  beforeAll(async () => {
+    const { unmount } = mount();
+    await ready();
+    unmount();
+  });
+
   it('shows the object as YAML, passes the schema on, and the kubectl equivalent', async () => {
     mount();
     await ready();

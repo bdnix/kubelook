@@ -104,7 +104,7 @@ describe('AppRoutes (signed in)', () => {
   it('/ with one cluster opens it, and the logo still leads to the cluster list', async () => {
     renderApp(<AppRoutes />, { client: signedIn() });
     await waitFor(() => expect(document.title).toMatch(/^Overview · .+ · Kubelook$/));
-    await userEvent.click(screen.getByRole('link', { name: 'Kubelook' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Kubelook' }));
     expect(await screen.findByRole('heading', { name: 'Choose a cluster' })).toBeInTheDocument();
   });
 

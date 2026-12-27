@@ -34,9 +34,9 @@ const discovery: Discovery = {
 
 const all = () => true;
 
-describe('Sidebar', () => {
-  beforeEach(() => layoutStore.setState(LAYOUT_DEFAULTS));
+beforeEach(() => layoutStore.setState(LAYOUT_DEFAULTS));
 
+describe('Sidebar', () => {
   it('shows the sections that have items, in the order of the spec, with the kinds the cluster serves', () => {
     renderApp(<Sidebar cluster="v:prod" discovery={discovery} canList={all} />);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
