@@ -19,6 +19,7 @@ import (
 	"github.com/bdnix/kubelook/internal/audit"
 	"github.com/bdnix/kubelook/internal/cluster"
 	"github.com/bdnix/kubelook/internal/config"
+	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/testutil"
 	"github.com/bdnix/kubelook/internal/testutil/fakevault"
@@ -125,6 +126,22 @@ func TestOpen_Role_DefaultAllowedRememberedAndForbidden(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ops-role", st.Role, "the chosen role is remembered")
 	assert.Equal(t, 1, e.count(t, "cluster_role"))
+}
+
+func TestOpen_AnotherRole_IsToldOnlyWhenItChanges(t *testing.T) {
+	e := newOpenerEnv(t)
+	var changed []string
+	e.op.OnRoleChange(func(s session.Session, id string) {
+		assert.Equal(t, e.sess.Hash, s.Hash)
+		tok, err := e.op.Token(t.Context(), s.Hash, id)
+		require.NoError(t, err)
+		changed = append(changed, id+" "+tok)
+	})
+	for _, role := range []string{"devops-role", "devops-role", "", "ops-role"} {
+		_, err := e.op.Open(t.Context(), e.sess, "v:prod", role)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, []string{"v:prod sa-token-ops"}, changed, "told once, when the new credential is in use")
 }
 
 func TestList_ReportsTheRoleAVaultClusterWasOpenedWith(t *testing.T) {

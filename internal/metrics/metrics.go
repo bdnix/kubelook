@@ -3,12 +3,14 @@
 package metrics
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"github.com/bdnix/kubelook/internal/clock"
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/kube"
+	"github.com/bdnix/kubelook/internal/session"
 )
 
 // Container is the usage of one container of a pod.
@@ -33,22 +35,36 @@ type Usage struct {
 	Items     []Item `json:"items"`
 }
 
-// Series is one measure over time: points are [unix seconds, value].
+// Series is one line of a chart. Values belong to the times of the answer; nil where there was nothing to measure.
 type Series struct {
-	Metric string       `json:"metric"` // cpu | memory
-	Points [][2]float64 `json:"points"`
+	Name   string     `json:"name"`
+	Values []*float64 `json:"values"`
 }
 
-// History is the answer of the history endpoint. Available is false without a working Prometheus; Message says why.
-type History struct {
+// Others are the lines that are too many to draw, added up.
+type Others struct {
+	Count  int        `json:"count"`
+	Values []*float64 `json:"values"`
+}
+
+// SeriesSet is the answer of the series endpoint. Available is false without a working Prometheus; Message says why.
+type SeriesSet struct {
 	Available bool     `json:"available"`
+	Times     []int64  `json:"times"` // unix seconds, evenly spaced
 	Series    []Series `json:"series"`
+	Others    *Others  `json:"others,omitempty"`
 	Message   string   `json:"message,omitempty"`
+}
+
+// AccessChecker says what the user may do; kube.Access implements it.
+type AccessChecker interface {
+	Can(ctx context.Context, sess session.Session, clusterID string, c kube.Check) (allowed bool, reason string, err error)
 }
 
 // Deps are the Service's dependencies.
 type Deps struct {
 	Clients    kube.Clients
+	Access     AccessChecker
 	Clock      clock.Clock
 	HTTP       *http.Client // nil → a client with a 10 second timeout
 	Prometheus config.Prometheus

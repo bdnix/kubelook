@@ -100,6 +100,17 @@ func (a *Access) store(k cacheKey, r Result) {
 	}
 }
 
+// Forget drops what is known about the session on a cluster: it was opened with another role.
+func (a *Access) Forget(sess session.Session, clusterID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k := range a.cache {
+		if k.hash == sess.Hash && k.cluster == clusterID {
+			delete(a.cache, k)
+		}
+	}
+}
+
 func (a *Access) forget(hash string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

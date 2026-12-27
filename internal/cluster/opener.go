@@ -99,6 +99,8 @@ type Opener struct {
 	mu     sync.Mutex
 	open   map[string]*entry
 	flight flights
+	// roleChanged hears that an open cluster was opened with another role
+	roleChanged func(sess session.Session, clusterID string)
 }
 
 // NewOpener returns the opener.
@@ -108,6 +110,10 @@ func NewOpener(d OpenerDeps) *Opener {
 	o.kube = &kubeSource{o: o}
 	return o
 }
+
+// OnRoleChange sets what to do when a session opens an open cluster with another role: what was read with the old one
+// must go. It is called before the server starts.
+func (o *Opener) OnRoleChange(f func(sess session.Session, clusterID string)) { o.roleChanged = f }
 
 func entryKey(hash, id string) string { return hash + "\x00" + id }
 
@@ -145,13 +151,16 @@ func (o *Opener) Open(ctx context.Context, sess session.Session, clusterID, role
 
 	key := entryKey(sess.Hash, clusterID)
 	o.mu.Lock()
-	_, existed := o.open[key]
+	prev, existed := o.open[key]
 	o.open[key] = e
 	st := o.snapshot(e)
 	o.mu.Unlock()
 	if !existed {
 		// The closer drops the in-memory state when the session ends or the credential is removed.
 		o.d.Closers.Register(sess.Hash, clusterID, func() error { o.drop(key); return nil })
+	}
+	if existed && prev.role != e.role && o.roleChanged != nil {
+		o.roleChanged(sess, clusterID)
 	}
 	return st, nil
 }

@@ -52,6 +52,8 @@ type Deps struct {
 	Debugger *execs.Debugger
 	// Kube reads from clusters; nil → the cluster read endpoints are not mounted.
 	Kube kube.Clients
+	// Access answers permission questions; nil → one of its own.
+	Access *kube.Access
 	// Jobs runs long actions as durable jobs; nil → the job endpoints are not mounted.
 	Jobs *jobs.Runner
 	// Flux reads what Kustomizations and HelmReleases manage; nil → the inventory endpoint is not mounted.

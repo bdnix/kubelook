@@ -170,3 +170,24 @@ func TestHub_KubeconfigCluster_ShareOnlyWithTheSameServerAndCredential(t *testin
 	subscribe(session.Session{Hash: "sa4", UserID: "u1"})
 	assert.Equal(t, 3, e.hub.Stats().Watches, "a different server stays apart")
 }
+
+func TestHub_Relist_ListsTheClusterAgainAndLeavesTheOthersAlone(t *testing.T) {
+	e := newHubEnv(t)
+	mine, other := newRec(), newRec()
+	e.subscribe(t, sessA, "", mine)
+	mine.next(t)
+	w := e.watcher(t)
+	e.subscribe(t, sessB, "", other)
+	other.next(t)
+	kept := e.watcher(t)
+
+	e.hub.Relist(sessA, "another cluster")
+	e.hub.Relist(sessA, "c")
+
+	assert.Equal(t, "snapshot rv=100 [a b]", mine.next(t), "a fresh snapshot, read with the credentials of now")
+	e.watcher(t)
+	assert.True(t, w.IsStopped())
+	assert.False(t, kept.IsStopped(), "another user's watch goes on")
+	lists, _ := e.spy.counts()
+	assert.Equal(t, 3, lists)
+}

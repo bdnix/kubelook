@@ -40,6 +40,7 @@ const (
 	cmdPause                      // tell everyone to reopen later, then stop
 	cmdStop                       // stop silently
 	cmdDropSession                // a session ended: forget its subscribers, restart if it owned the credentials
+	cmdRelist                     // the session's rights on the cluster changed: list again
 )
 
 type command struct {
@@ -461,6 +462,8 @@ func (u *upstream) handle(_ context.Context, c command) bool {
 		return true
 	case cmdDropSession:
 		return u.dropSession(c.hash)
+	case cmdRelist:
+		u.relist()
 	}
 	return false
 }
@@ -484,13 +487,18 @@ func (u *upstream) dropSession(hash string) bool {
 	}
 	if u.sess.Hash == hash {
 		u.sess = kept[0].sess
-		u.stopWatch()
-		u.stopRetry()
-		u.bo.reset()
-		u.needList = true
+		u.relist()
 	}
 	u.evalIdle()
 	return false
+}
+
+// relist starts over with a fresh list, so that the subscribers get a fresh snapshot.
+func (u *upstream) relist() {
+	u.stopWatch()
+	u.stopRetry()
+	u.bo.reset()
+	u.needList = true
 }
 
 func (u *upstream) anyActive() bool { return !u.onlyHidden() && len(u.subscribers()) > 0 }
