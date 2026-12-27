@@ -16,6 +16,10 @@ const NEXT: Record<string, string> = {
   'features/clusters/ClusterPage.tsx': 'ClusterPage.tsx',
   'features/shell/TopBar.tsx': 'TopBar.tsx',
   'features/shell/Layout.tsx': 'Layout.tsx',
+  'features/auth/SignInPage.tsx': 'SignInPage.tsx',
+  'theme/theme.ts': 'theme.ts',
+  'adapters/xterm/Terminal.tsx': 'Terminal.tsx',
+  'adapters/monaco/useEditorTheme.ts': 'useEditorTheme.ts',
   'demo/api.ts': 'api.ts',
 };
 
@@ -28,6 +32,12 @@ function next(): Plugin {
       const found = await this.resolve(source, importer, { skipSelf: true });
       const to = found?.id.startsWith(src) ? NEXT[found.id.slice(src.length)] : undefined;
       return to ? `${src}demo/next/${to}` : null;
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: () => [
+        { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './src/demo/next/brand/favicon.png' } },
+      ],
     },
   };
 }

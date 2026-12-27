@@ -42,3 +42,7 @@
 .graph-edge[data-off] {
   stroke-opacity: 0.18;
 }
+
+[data-mantine-color-scheme='dark'] .graph {
+  background-color: #0d1830;
+}

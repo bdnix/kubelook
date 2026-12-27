@@ -1,3 +1,4 @@
+import { Mark, Word } from './Brand';
 import { RoleMenu, useNotYet } from './Roles';
 import { useShortcutHelp } from '../../state/shortcutHelp';
 import { Avatar, Menu, Text, UnstyledButton } from '@mantine/core';
@@ -126,8 +127,9 @@ export function TopBar({ user }: { user: User }) {
           onClick={() => change({ sidebarHidden: !sidebarHidden })}
         />
       )}
-      <Link to="/" className="shell-logo">
-        Kubelook
+      <Link to="/" className="shell-logo nx-logo" aria-label="Kubelook">
+        <Mark size={30} />
+        <Word height={19} />
       </Link>
       <Breadcrumbs page={waiting ? { cluster: page.cluster } : page} cluster={cluster} />
       <div className="topbar-end">
