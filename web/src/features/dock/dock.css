@@ -90,6 +90,13 @@
   border-radius: var(--mantine-radius-sm);
   background: #081022;
 }
+/* xterm calls its own element .terminal as well, and paints what its rows leave free black. */
+.terminal .xterm {
+  padding: 0;
+}
+.terminal .xterm .xterm-viewport {
+  background: inherit;
+}
 .dock-jobs {
   all: unset;
   display: flex;

@@ -28,6 +28,9 @@ test('2 and 3: add a Vault token, see the clusters and open prod', async ({ page
   await expect(clusters.getByRole('link', { name: /staging/ })).toBeVisible();
   await screen(page, '02-clusters');
   await clusters.getByRole('link', { name: /prod/ }).click();
+  await expect(page.getByRole('heading', { name: 'Open prod as' })).toBeVisible();
+  await screen(page, '03-role');
+  await button(page, 'platform-admin').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
   await expect(page.getByText('4 failing')).toBeVisible();
   await screen(page, '03-prod');
@@ -122,7 +125,11 @@ test('9: scale the Deployment web to 3, then restart it', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Scale…' }).click();
   await page.getByRole('dialog').getByLabel('Replicas').fill('3');
   await button(page, 'Scale').click();
-  await expect(details(page).getByText('3 ready of 3')).toBeVisible();
+  await expect(
+    details(page)
+      .locator('.dash-tile')
+      .filter({ hasText: /^Ready/ }),
+  ).toHaveText('Ready3 of 3');
   await button(page, 'Actions').click();
   await page.getByRole('menuitem', { name: 'Restart' }).click();
   await button(page, 'Restart').click();
@@ -163,6 +170,6 @@ test('13: sign out', async ({ page }) => {
   await openDemo(page, PROD);
   await page.getByRole('button', { name: /Ada/ }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect(page.getByText('Sign in to continue.')).toBeVisible();
+  await expect(page.getByText('Kubernetes cluster explorer')).toBeVisible();
   await screen(page, '13-signed-out');
 });

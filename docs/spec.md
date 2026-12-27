@@ -193,7 +193,7 @@ Every list and detail view of cluster objects is backed by a live watch, so stat
 | Access control | ServiceAccounts, Roles, ClusterRoles, RoleBindings, ClusterRoleBindings | A "who can" view built from bindings | Edit, delete |
 | Custom resources | CustomResourceDefinitions and every served CRD | Generic list using `additionalPrinterColumns`; schema-aware detail | Edit, delete and create as YAML in the editor, which validates and completes from the CRD's schema |
 
-Metrics (CPU and memory per pod and node) come from metrics-server when it is present. A Prometheus source is optional and configured per cluster.
+Metrics (CPU and memory per pod and node) come from metrics-server when it is present. A Prometheus source is optional and configured per cluster (`prometheus.clusters`). With it, the cluster overview, namespaces, workloads, pods and nodes show their usage over time as charts; without it they show the usage of the moment. The console queries Prometheus without the user's identity, so the server first asks the cluster whether the user may list the pods (or nodes) in question, and refuses the chart otherwise.
 
 ### Logs
 
@@ -355,7 +355,7 @@ The layout is a cluster rail, a resource sidebar, a main list, and a details dra
 
 `docs/ui-spec.md` is the screen-by-screen companion: what each design token is for, density, keyboard behaviour, empty, loading and error text, and every screen with the stage that builds it, what it reads and how to reach it.
 
-- **Cluster rail (far left):** one list of clusters, favourites first, then by name. Each shows connection status; favourites are saved with the user's settings. Clusters that share a name show the kubeconfig and context beside it.
+- **Cluster rail (far left):** one list of clusters, favourites first, then by name. Each shows connection status; favourites are saved with the user's settings. A Vault cluster with several roles asks which one when it is opened, before anything of it is read; the role in the top bar is a menu that switches it. Clusters that share a name show the kubeconfig and context beside it.
 - **Resource sidebar:** Overview, Workloads, Config, Network, Storage, Access Control, Helm, FluxCD, Resource Map, Pod Files, the ecosystem modules (Karpenter, KEDA, External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Security), Custom Resources (grouped by API group), Events. "Security" holds the Trivy Operator and Permissions and policy modules. Sections the user can't list, and modules the cluster doesn't have, are hidden.
 - **Main list:** a sortable, filterable table with live status badges and multi-select. Column presets are saved per kind in the user's settings.
 - **Details drawer:** opens on the right with tabs for Overview, YAML, Events, Logs, Files (pods) and Related. Related shows owners, children, a map of related objects, and the Flux source if any.

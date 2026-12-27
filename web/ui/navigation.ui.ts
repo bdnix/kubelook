@@ -54,13 +54,15 @@ test('a cluster opens with the role chosen in the rail', async ({ page }) => {
     },
   });
   await page.goto('/');
-  const rail = page.getByRole('navigation', { name: 'Clusters' });
-  await rail.getByLabel('Role for prod').selectOption('viewer-role');
-  await rail.getByRole('link', { name: 'prod' }).click();
-  // the picker locks once the cluster is open
-  await expect(rail.getByLabel('Role for prod')).toBeDisabled();
-  await expect(rail.getByLabel('Role for prod')).toHaveValue('viewer-role');
-  expect(role).toBe('viewer-role');
+  await page.getByRole('navigation', { name: 'Clusters' }).getByRole('link', { name: 'prod' }).click();
+  await expect(page.getByRole('heading', { name: 'Open prod as' })).toBeVisible();
+  expect(role).toBeUndefined();
+  await page.getByRole('button', { name: 'viewer-role' }).click();
+  // the top bar shows the role, and changes it
+  await page.getByRole('button', { name: 'Role: prod · viewer-role' }).click();
+  await page.getByRole('menuitem', { name: 'devops-role' }).click();
+  await expect(page.getByRole('button', { name: 'Role: prod · devops-role' })).toBeVisible();
+  expect(role).toBe('devops-role');
 });
 
 test('a deep link to a cluster that is not in the session shows the message', async ({ page }) => {

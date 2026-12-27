@@ -115,6 +115,10 @@ describe('OverviewPage', () => {
     expect(tile('Nodes')).toHaveAttribute('href', '/c/c/core/Node');
     expect(tile('Pods')).toHaveTextContent('Pods1 of 3 running1 failing, 1 pending');
     expect(tile('Workloads')).toHaveTextContent('Workloads1 of 2 healthy');
+    expect(screen.getByRole('link', { name: 'Pending' })).toHaveAttribute(
+      'href',
+      `/c/c/core/Pod?filter=${encodeURIComponent('status.phase = Pending')}`,
+    );
     const wrong = within(screen.getByRole('list', { name: 'Needs attention' }));
     expect(wrong.getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['n2', '/c/c/core/Node/n2'],

@@ -91,7 +91,8 @@ give each task least-privilege credentials, if you want to.
 
 Live lists, logs and shells use WebSockets. The ingress controller and any load balancer in front must pass WebSocket upgrades and
 must not close an idle connection in under 60 seconds. A WebSocket stays on the replica that accepted it; `service.sessionAffinity:
-ClientIP` and your controller's cookie or hash affinity make REST calls prefer the same replica. Example for ingress-nginx:
+ClientIP` and your controller's cookie or hash affinity make REST calls prefer the same replica. That also matters when somebody switches the role of an open cluster: the replica
+that takes the switch uses the new role at once, another one only when it next renews its cluster credentials. Example for ingress-nginx:
 
 ```yaml
 ingress:

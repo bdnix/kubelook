@@ -31,15 +31,15 @@ Preconditions:
 - **Sign in.** `signIn(page, "alice")`. The heading `Add your credentials` appears.
 - **Add a token.** Fill `getByLabel("Vault token", { exact: true })` with `demo("token", "alice")` and choose the button
   `Add Vault token`. The `navigation` named `Clusters` has the link `demo`.
-- **Roles.** For alice, the select `Role for demo` has the options `devops-role` and `viewer-role`. For bob there is no such
-  select.
+- **Roles.** For alice, opening `demo` asks `Open demo as` with the buttons `devops-role` and `viewer-role`; the top bar then
+  shows the role and changes it. For bob it opens without asking.
 - **Open.** `openDemo(page)`. The URL matches `/c/v%3Ademo` and no `Opening the cluster…` status stays.
 - **Kubeconfig.** In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
   (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has a group `verify-kc` with the link
   `kind-kubelook-demo`. Opening it shows no `alert`.
 - **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out` in the user menu: `Sign in with GitHub` shows and the rail is
   gone. Sign in again without pasting: `demo` is back.
-- **Proof.** `proof()` on the empty credentials page, the opened cluster, bob's rail, the signed-out page and the restored
+- **Proof.** `proof()` on the empty credentials page, the opened cluster, bob's cluster, the signed-out page and the restored
   rail. Run: `scripts/drive.sh journeys/sign-in-and-credentials.spec.ts`.
 
 ## Gotchas

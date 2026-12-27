@@ -17,7 +17,7 @@ export const cluster = {
   }),
 };
 
-const resource = (group: string, resource: string, kind: string, namespaced = true) => ({
+export const resource = (group: string, resource: string, kind: string, namespaced = true) => ({
   group,
   version: 'v1',
   resource,

@@ -47,15 +47,25 @@ export function clusterRail(page: Page) {
   return page.getByRole("navigation", { name: "Clusters" });
 }
 
+/** Answers "Open demo as", which is asked once per session, and only of somebody with several roles. */
+async function chooseRole(page: Page, role: string): Promise<void> {
+  const ask = page.getByRole("heading", { name: "Open demo as" });
+  const open = page.getByText(/demo · /);
+  await expect(ask.or(open).first()).toBeVisible();
+  if (await ask.isVisible()) await page.getByRole("button", { name: role, exact: true }).click();
+}
+
 /** Opens the Vault cluster demo from the rail (its first use mints the cluster credentials in Vault). */
-export async function openDemo(page: Page): Promise<void> {
+export async function openDemo(page: Page, role = "devops-role"): Promise<void> {
   await clusterRail(page).getByRole("link", { name: "demo" }).click();
   await expect(page).toHaveURL(/\/c\/v(:|%3A)demo/);
+  await chooseRole(page, role);
 }
 
 /** The details drawer of an object, opened by its URL. */
 export async function openObject(page: Page, path: string) {
   await page.goto(`/c/v%3Ademo/${path}`);
+  await chooseRole(page, "devops-role");
   return page.getByRole("complementary", { name: "Details" });
 }
 

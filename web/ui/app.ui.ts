@@ -50,6 +50,8 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
   ['no-access', '/c/x%3Aother', sees('Cluster not available')],
 
   ['overview', PROD, sees('4 failing')],
+  ['overview-no-prometheus', '/c/k%3Alaptop%2Fkind', sees('4 failing')],
+  ['choose-role', '/c/v%3Astaging', sees('Open staging as')],
   ['pods', `${PROD}/core/Pod`, sees('300.7Mi')],
   ['nodes', `${PROD}/core/Node`, sees('SchedulingDisabled')],
   ['custom-resources', `${PROD}/databases.example.com/Backup`, sees('ledger-daily')],
@@ -86,9 +88,23 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
       await expect(page.locator('.graph-edge').first()).toBeAttached();
     }),
   ],
-  ['deployment', DEPLOYMENT, sees('4 ready of 4')],
+  ['deployment', DEPLOYMENT, sees('RollingUpdate')],
   ['deployment-related', DEPLOYMENT, tab('Related', sees('Children'))],
   ['node', `${PROD}/core/Node/ip-10-0-31-8`, sees('Bottlerocket OS')],
+  ['namespace', `${PROD}/core/Namespace/shop`, sees('What is in it')],
+  ['cronjob', `${PROD}/ns/shop/batch/CronJob/cache-warmup`, sees('Every 10 minutes')],
+  ['autoscaler', `${PROD}/ns/shop/autoscaling/HorizontalPodAutoscaler/web`, sees('What it watches')],
+  ['service', `${PROD}/ns/shop/core/Service/web`, sees('How it is reached')],
+  ['ingress', `${PROD}/ns/shop/networking.k8s.io/Ingress/storefront`, sees('Routes')],
+  [
+    'network-policy',
+    `${PROD}/ns/payments/networking.k8s.io/NetworkPolicy/allow-checkout`,
+    sees('Allowed out'),
+  ],
+  ['configmap', `${PROD}/ns/shop/core/ConfigMap/web-config`, sees('Used by')],
+  ['quota', `${PROD}/ns/payments/core/ResourceQuota/team`, sees('Closest to its limit')],
+  ['claim', `${PROD}/ns/payments/core/PersistentVolumeClaim/data-postgres-0`, sees('Mounted by')],
+  ['cluster-role', `${PROD}/rbac.authorization.k8s.io/ClusterRole/cluster-admin`, sees('What it allows')],
   ['secret', `${PROD}/ns/shop/core/Secret/storefront-tls`, sees('in 9 days')],
   [
     'custom-resource',
@@ -142,7 +158,7 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
     }),
   ],
   ['flux', `${PROD}/flux`, sees('experiments')],
-  ['resource-map', `${PROD}/resource-map`, sees('Legend')],
+  ['resource-map', `${PROD}/resource-map`, sees('Pod failed')],
   [
     'pod-files-page',
     `${PROD}/pod-files`,

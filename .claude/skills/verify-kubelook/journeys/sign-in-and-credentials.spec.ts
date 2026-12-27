@@ -17,17 +17,20 @@ test("alice signs in with GitHub, adds her Vault token and sees demo with both r
   await page.getByRole("button", { name: "Add Vault token" }).click();
   const rail = clusterRail(page);
   await expect(rail.getByRole("link", { name: "demo" })).toBeVisible();
-  const role = rail.getByLabel("Role for demo");
-  await expect(role.locator("option")).toHaveText(["devops-role", "viewer-role"]);
+  await rail.getByRole("link", { name: "demo" }).click();
+  await expect(page.getByRole("heading", { name: "Open demo as" })).toBeVisible();
+  for (const role of ["devops-role", "viewer-role"])
+    await expect(page.getByRole("button", { name: role, exact: true })).toBeVisible();
   await openDemo(page);
   await expect(page.getByRole("status").filter({ hasText: "Opening the cluster" })).toHaveCount(0, { timeout: 30_000 });
   await proof(page, info, "2-demo-open");
 });
 
-test("bob's token allows only viewer-role, so the rail offers no role choice", async ({ page }, info) => {
+test("bob's token allows only viewer-role, so demo opens without asking", async ({ page }, info) => {
   await signInWithToken(page, "bob");
-  await expect(clusterRail(page).getByLabel("Role for demo")).toHaveCount(0);
-  await proof(page, info, "rail-of-bob");
+  await clusterRail(page).getByRole("link", { name: "demo" }).click();
+  await expect(page.getByText("demo · viewer-role")).toBeVisible();
+  await proof(page, info, "demo-of-bob");
 });
 
 test("a reload keeps the session; after sign-out and sign-in the saved token copy restores demo", async ({ page }, info) => {

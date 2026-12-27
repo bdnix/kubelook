@@ -167,7 +167,15 @@ export function OverviewPage({ cluster }: { cluster: string }) {
     );
   }
 
-  const states = podParts(pods ?? []);
+  const phases: Record<string, string> = { Pending: 'Pending', Completed: 'Succeeded' };
+  const states = podParts(pods ?? []).map((p) => {
+    const phase = phases[p.label];
+    if (!phase || p.value === 0) return p;
+    return {
+      ...p,
+      to: `${clusterPath(cluster)}/core/Pod?filter=${encodeURIComponent(`status.phase = ${phase}`)}`,
+    };
+  });
   const of = (label: string) => states.find((s) => s.label === label)?.value ?? 0;
   const health = nodeHealth(nodes ?? []);
   const severities = (l: LiveEntry, kind: string) =>

@@ -29,6 +29,13 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 headers are `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cache-Control: no-store` on
 `/api/`, and `Strict-Transport-Security` when the public URL is `https`.
 
+## Usage charts from Prometheus
+
+The console reads a cluster's Prometheus without the user's identity, so the answer is not limited by the user's rights by itself. For
+every request the server first asks the cluster (`SelfSubjectAccessReview`) whether the user may list pods in the namespace, in the whole
+cluster, or nodes, and answers 403 otherwise. The browser never sends PromQL: it names one of three metrics and a grouping, and the server
+fills fixed queries with escaped names.
+
 ## What the egress guard does not cover
 
 The guard checks addresses that a user supplies. It does not apply to the addresses of the deployment's own settings (Vault, Google,

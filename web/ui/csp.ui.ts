@@ -32,7 +32,7 @@ test.describe('under the server Content-Security-Policy', () => {
   test('the app loads its scripts, styles and font', async ({ page }) => {
     await mockApi(page, { 'GET /me': (r) => r.fulfill(unauthenticated) });
     await page.goto('/');
-    await expect(page.getByText('Sign in to continue.')).toBeVisible();
+    await expect(page.getByText('Kubernetes cluster explorer')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true);
   });

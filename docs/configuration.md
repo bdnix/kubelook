@@ -84,7 +84,7 @@ In the chart these come from Secrets that you create and name in the values: `en
 | `helm.maxChartBytes` | `10485760` | Largest chart a replica accepts |
 | `helm.repositories` | none | Organisation-wide chart repositories: a list of `{name, url}` |
 | `modules.<name>.enabled` | `auto` | `auto` shows a module only when its custom resource definitions exist; `false` hides it. Names: `karpenter`, `keda`, `externalSecrets`, `vaultSecrets`, `certManager`, `gatewayApi`, `trivy`, `permissions` |
-| `prometheus.clusters` | none | A map from cluster ID (`v:prod`) to `{url}`: the Prometheus the metrics views may use. The console queries it without credentials |
+| `prometheus.clusters` | none | A map from cluster ID (`v:prod`) to `{url}`: the Prometheus behind the usage charts of the overviews. Without it they show the usage of the moment. It needs the cAdvisor metrics (`container_cpu_usage_seconds_total`, `container_memory_working_set_bytes`, `container_network_*_bytes_total`). The console queries it without credentials |
 
 ### Limits, audit and operation
 
