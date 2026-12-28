@@ -166,6 +166,8 @@ func (dr *Drainer) evict(ctx context.Context, typed kubernetes.Interface, pod *c
 		switch {
 		case err == nil, apierrors.IsNotFound(err):
 			return nil
+		case apierrors.HasStatusCause(err, corev1.NamespaceTerminatingCause):
+			return nil // refused, but the pod is deleted with its namespace: the caller waits until it is gone
 		case !apierrors.IsTooManyRequests(err):
 			return kube.MapError(err)
 		}

@@ -2,8 +2,8 @@ package actions_test
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
