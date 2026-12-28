@@ -108,7 +108,10 @@ func TestModules_TrivyExposedSecretReportIsReturnedWithoutTheMatchedText(t *test
 kind: ExposedSecretReport
 metadata: {name: replicaset-web, namespace: %s}
 report:
-  summary: {criticalCount: 1}
+  updateTimestamp: "2026-12-28T00:00:00Z"
+  artifact: {repository: library/web}
+  scanner: {name: Trivy, vendor: Aqua Security, version: 0.77.0}
+  summary: {criticalCount: 1, highCount: 0, mediumCount: 0, lowCount: 0}
   secrets:
     - {ruleID: aws-access-key-id, category: AWS, severity: CRITICAL, title: AWS Access Key ID, target: /app/.env, match: "AWS_KEY=AKIAIOSFODNN7EXAMPLE"}
 `, ns))
