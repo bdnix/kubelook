@@ -2,6 +2,7 @@ package kube_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -137,4 +138,38 @@ func TestDiscovery_FindKind(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = d.FindKind(schema.GroupVersion{Version: "v1"}, "Gadget")
 	assert.False(t, ok)
+}
+
+// Flux serves Receiver in v1, the version its group prefers, and Alert only in v1beta3; Karpenter serves NodeOverlay only
+// in v1alpha1 next to v1. Such a kind is used in the first version that serves it, as kubectl does.
+func TestResolve_AKindTheGroupsPreferredVersionLacksIsPreferredInTheNextVersionThatServesIt(t *testing.T) {
+	list := func(version string, kinds ...string) *metav1.APIResourceList {
+		l := &metav1.APIResourceList{GroupVersion: "notification.example.io/" + version}
+		for _, k := range kinds {
+			l.APIResources = append(l.APIResources, metav1.APIResource{Name: strings.ToLower(k) + "s", Kind: k, Namespaced: true, Verbs: metav1.Verbs{"list"}})
+		}
+		return l
+	}
+	fk := fakekube.New()
+	fk.Disc.Resources = append(fk.Disc.Resources, list("v1", "Receiver"), list("v1beta3", "Alert", "Receiver"), list("v1beta2", "Alert"))
+	d, err := kube.BuildDiscovery(fk.Disc)
+	require.NoError(t, err)
+
+	gvr, err := d.ResolveKind("notification.example.io", "Alert")
+	require.NoError(t, err)
+	assert.Equal(t, "v1beta3", gvr.Version)
+	gvr, err = d.Resolve("notification.example.io", "receivers")
+	require.NoError(t, err)
+	assert.Equal(t, "v1", gvr.Version)
+
+	preferred := map[string][]string{}
+	for _, r := range d.Resources {
+		if r.Group == "notification.example.io" && r.Preferred {
+			preferred[r.Kind] = append(preferred[r.Kind], r.Version)
+			if r.Kind == "Alert" {
+				assert.Equal(t, []string{"v1beta3", "v1beta2"}, r.ServedVersions, "only the versions that serve the kind")
+			}
+		}
+	}
+	assert.Equal(t, map[string][]string{"Alert": {"v1beta3"}, "Receiver": {"v1"}}, preferred, "each kind once")
 }
