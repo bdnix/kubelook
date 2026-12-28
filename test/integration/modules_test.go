@@ -184,5 +184,5 @@ func TestModules_CRDBrowser_CustomKindIsDiscoveredCreatedListedAndDescribedByIts
 	for _, col := range crd.Spec.Versions[0].Columns {
 		cols[col.Name] = col.JSONPath
 	}
-	assert.Equal(t, map[string]string{"Size": ".spec.size", "Color": ".spec.color"}, cols)
+	assert.Equal(t, map[string]string{"Size": ".spec.size", "Color": ".spec.color", "Note": ".spec.note"}, cols)
 }
