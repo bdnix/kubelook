@@ -14,7 +14,10 @@ func (d Deps) registerKube(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/v1/clusters/{cluster}/discovery", d.discovery)
 	d.registerResources(mux, kube.NewResources(d.Kube))
-	d.registerAccess(mux, kube.NewAccess(d.Kube, d.Clock, d.sessionRegistry()))
+	if d.Access == nil {
+		d.Access = kube.NewAccess(d.Kube, d.Clock, d.sessionRegistry())
+	}
+	d.registerAccess(mux, d.Access)
 	d.registerOpenAPI(mux, kube.NewOpenAPI(d.Kube, d.Clock))
 	d.registerActions(mux)
 	d.registerBulk(mux)

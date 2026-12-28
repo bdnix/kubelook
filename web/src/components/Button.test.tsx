@@ -50,6 +50,29 @@ describe('Button', () => {
   });
 });
 
+describe('the icon of a button', () => {
+  const icon = (name: string) =>
+    screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('class');
+  it('is the one of its verb, or the given one, or none', () => {
+    render(
+      <>
+        <Button>Delete</Button>
+        <Button>Open</Button>
+        <Button>Open logs for web</Button>
+        <Button>Roll back…</Button>
+        <Button icon={<svg className="own" />}>Add</Button>
+        <Button>Cancel</Button>
+      </>,
+    );
+    expect(icon('Delete')).toContain('trash');
+    expect(icon('Open')).toContain('arrow-right');
+    expect(icon('Open logs for web')).toContain('file-text');
+    expect(icon('Roll back…')).toContain('arrow-back-up');
+    expect(icon('Add')).toBe('own');
+    expect(icon('Cancel')).toBeUndefined();
+  });
+});
+
 describe('IconButton', () => {
   it('is named by its label and calls onClick', async () => {
     const click = vi.fn();

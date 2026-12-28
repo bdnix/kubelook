@@ -50,19 +50,23 @@ installed elsewhere, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to it.
 
 ### Screenshots
 
-The UI tests screenshot the gallery (`web/gallery.html`, every shared component in its states) and the screens at
-1440×900 in both themes (`screen()` in `web/ui/screen.ts`). Baselines live in `web/ui/__screenshots__/`. Another
+The UI tests screenshot the gallery (`web/gallery.html`, every shared component in its states) and every screen of the
+app on made-up data (`web/demo.html`) at 1440×900 in both themes (`screen()` in `web/ui/screen.ts`). Baselines live in `web/ui/__screenshots__/`. Another
 machine draws fonts slightly differently, so screenshots are compared only inside the Playwright image of the version
 `web/package.json` pins (`hack/ui-image.sh`), on amd64 everywhere, as CI runs them. After changing how something looks,
-run `make test-ui-update`, look at every changed image, and commit them with the change. The gallery is built only for
-the UI tests (`vite build --mode ui`, into `web/dist-ui/`); the production build never contains it.
+run `make test-ui-update`, look at every changed image, and commit them with the change. The gallery and the
+demo are built only for the UI tests (`vite build --mode ui`, into `web/dist-ui/`); the production build contains
+neither.
+
+To click through the interface without a cluster:
+`cd web && npx vite build --mode ui && npx vite preview --mode ui`, then open `/demo.html`.
 
 ## Repository layout
 
 ```
 cmd/kubelook/        the entry point; it only calls internal/app
 internal/            all Go code; one package per concern
-  app/               command dispatch (serve, migrate, audit-cleanup, version), wiring, shutdown
+  app/               command dispatch (serve, audit-cleanup, version), wiring, shutdown
   config/ clock/ crypto/ store/ audit/ session/ auth/    foundations
   vault/ kubeconfig/ cluster/ kube/ redact/              credentials and cluster access
   ws/ watch/ logs/ execs/ files/ jobs/ actions/          live data and day-two operations
@@ -120,7 +124,7 @@ PLAN.md              the current implementation plan, with the status of every s
 to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and two mounts of that cluster (`kubernetes/alpha` and
 `kubernetes/beta`, so Kubelook sees two clusters with different roles), a database server (PostgreSQL), and a stand-in for Google
 and GitHub sign-in. Kubelook runs next to them as two replicas sharing that database: replica 1 at `http://localhost:18080` and
-`:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` migrates the database once, then creates, restarts, stops and kills the
+`:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` creates, restarts, stops and kills the
 replicas for the tests.
 Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; the kubeconfig
 of the cluster is `.it/kubeconfig-alpha-host.yaml`. `make it-down` removes it all. The console of this environment

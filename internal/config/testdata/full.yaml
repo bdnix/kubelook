@@ -1,8 +1,6 @@
 server:
   listenAddress: ":9090"
   publicURL: https://kubelook.example.org
-database:
-  migrateOnStart: false
 session:
   idleTimeout: 10m
   maxLifetime: 2h

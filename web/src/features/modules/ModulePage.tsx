@@ -1,3 +1,6 @@
+import { ModuleKindSection } from './ModuleKindSection';
+import { EmptyState } from '../../components/EmptyState';
+import { PageHeader, Section } from '../../components/Page';
 import { Link, useParams } from 'react-router';
 import { GatewayPage } from '../gateway/GatewayPage';
 import { PermissionsPage } from '../permissions/PermissionsPage';
@@ -8,7 +11,10 @@ import { ModuleGate } from './ModuleGate';
 import { MODULE_ENTRIES } from './registry';
 import { useModules } from './useModules';
 
-/** The page of one module. Until a module has views of its own it links to the lists of the kinds it claims. */
+/** The modules with views of their own; the others show the objects of their kinds. */
+const WITH_VIEWS = ['karpenter', 'permissions', 'trivy'];
+
+/** The page of one module. */
 export function ModulePage({ cluster }: { cluster: string }) {
   const { name = '' } = useParams();
   const entry = MODULE_ENTRIES.find((e) => e.name === name);
@@ -18,20 +24,28 @@ export function ModulePage({ cluster }: { cluster: string }) {
     <ModuleGate
       cluster={cluster}
       name={entry ? name : ''}
-      fallback={<p>This cluster does not have this module.</p>}
+      fallback={<EmptyState title="This cluster does not have this module." />}
     >
-      <h1>{entry?.title}</h1>
-      {name === 'karpenter' && <KarpenterPage cluster={cluster} />}
-      {name === 'permissions' && <PermissionsPage cluster={cluster} kinds={kinds} />}
-      {name === 'trivy' && <TrivyPage cluster={cluster} kinds={kinds} />}
-      {name === 'gatewayApi' && <GatewayPage cluster={cluster} kinds={kinds} />}
-      <ul>
-        {kinds.map((k) => (
-          <li key={`${k.group}/${k.kind}`}>
-            <Link to={`${clusterPath(cluster)}/${k.group || 'core'}/${k.kind}`}>{k.kind}</Link>
-          </li>
-        ))}
-      </ul>
+      <PageHeader title={entry?.title ?? ''} />
+      <div className="kl-stack">
+        {name === 'karpenter' && <KarpenterPage cluster={cluster} />}
+        {name === 'permissions' && <PermissionsPage cluster={cluster} kinds={kinds} />}
+        {name === 'trivy' && <TrivyPage cluster={cluster} kinds={kinds} />}
+        {name === 'gatewayApi' && <GatewayPage cluster={cluster} kinds={kinds} />}
+        {!WITH_VIEWS.includes(name) &&
+          kinds.map((k) => <ModuleKindSection key={`${k.group}/${k.kind}`} cluster={cluster} kind={k} />)}
+        {WITH_VIEWS.includes(name) && kinds.length > 0 && (
+          <Section title="Lists">
+            <ul className="kl-chips">
+              {kinds.map((k) => (
+                <li key={`${k.group}/${k.kind}`}>
+                  <Link to={`${clusterPath(cluster)}/${k.group || 'core'}/${k.kind}`}>{k.kind}</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
     </ModuleGate>
   );
 }

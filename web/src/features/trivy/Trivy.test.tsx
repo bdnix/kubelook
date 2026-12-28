@@ -138,6 +138,34 @@ describe('ReportDetails', () => {
     expect(saved[1]?.name).toBe('r1-findings.json');
     expect(JSON.parse(saved[1]?.text ?? '[]')).toHaveLength(2);
   });
+
+  it('gives each severity a status of its own', () => {
+    const finding = (severity: string) => ({
+      vulnerabilityID: severity,
+      resource: 'r',
+      severity,
+      title: 't',
+    });
+    renderApp(
+      <ReportDetails
+        cluster="c"
+        kind="VulnerabilityReport"
+        group="aquasecurity.github.io"
+        version="v1alpha1"
+        resource="vulnerabilityreports"
+        object={{
+          metadata: { name: 'r2', namespace: 'ns' },
+          report: { vulnerabilities: ['HIGH', 'MEDIUM', 'LOW'].map(finding) },
+        }}
+      />,
+    );
+    const table = within(screen.getByRole('table', { name: 'Findings' }));
+    expect(table.getAllByRole('img').map((i) => i.getAttribute('aria-label'))).toEqual([
+      'failing',
+      'needs attention',
+      'unknown',
+    ]);
+  });
 });
 
 describe('exportFindings', () => {
@@ -175,6 +203,26 @@ describe('TrivyOverviewView', () => {
       'href',
       '/c/c/ns/ns/aquasecurity.github.io/VulnerabilityReport/r1',
     );
+  });
+
+  it('counts a report without a summary as none, and colours no total that is zero', () => {
+    renderApp(
+      <TrivyOverviewView
+        cluster="c"
+        reports={[
+          {
+            kind: 'VulnerabilityReport',
+            group: '',
+            object: { metadata: { name: 'empty', namespace: 'ns' } },
+          },
+        ]}
+      />,
+    );
+    const totals = screen.getByRole('region', { name: 'Totals' });
+    expect(within(totals).getByText('Critical').querySelector('strong')).not.toHaveAttribute('style');
+    expect(within(totals).getByText('High').querySelector('strong')).not.toHaveAttribute('style');
+    const worst = screen.getByRole('list', { name: 'Worst reports' });
+    expect(worst).toHaveTextContent('0 critical, 0 high');
   });
 });
 

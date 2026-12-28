@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../components/StatusBadge';
+import { Facts, Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { formatAge } from '../../lib/age';
 import { getArray, getNumber, getString } from '../../lib/path';
@@ -27,27 +29,24 @@ export function VaultSecretDetails({
     condition !== undefined &&
     getNumber(condition, 'observedGeneration') < getNumber(object, 'metadata.generation');
   return (
-    <section aria-label="Vault Secrets Operator">
-      <h3>Vault Secrets Operator</h3>
+    <Section title="Vault Secrets Operator" level={3}>
       {condition !== undefined && (
-        <dl>
-          <dt>SecretCreated</dt>
-          <dd>{getString(condition, 'status')}</dd>
-          <dt>Reason</dt>
-          <dd>{getString(condition, 'reason')}</dd>
-          <dt>Message</dt>
-          <dd>{getString(condition, 'message')}</dd>
-          <dt>Last transition</dt>
-          <dd>{formatAge(getString(condition, 'lastTransitionTime'), now)}</dd>
-        </dl>
+        <Facts
+          items={[
+            ['SecretCreated', getString(condition, 'status')],
+            ['Reason', getString(condition, 'reason')],
+            ['Message', getString(condition, 'message')],
+            ['Last transition', formatAge(getString(condition, 'lastTransitionTime'), now)],
+          ]}
+        />
       )}
-      {stale && <span>stale</span>}
+      {stale && <StatusBadge status={{ text: 'stale', severity: 'warning' }} />}
       <p>
         <Link
           to={resourcePath({ cluster, namespace, group: 'core', kind: 'Secret', name: secret })}
         >{`Secret ${secret}`}</Link>
       </p>
       <ConsumersPanel cluster={cluster} consumers={consumers} />
-    </section>
+    </Section>
   );
 }

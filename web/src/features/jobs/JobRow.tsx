@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../components/StatusBadge';
+import type { Severity } from '../../kinds/types';
 import { Button } from '../../components/Button';
 import { isActive, type Job, type JobStatus } from './useJobs';
 
@@ -9,12 +11,12 @@ const LABELS: Record<JobStatus, string> = {
   interrupted: 'Interrupted',
 };
 
-const ICONS: Record<JobStatus, string> = {
-  queued: '…',
-  running: '⟳',
-  succeeded: '✓',
-  failed: '✕',
-  interrupted: '!',
+const SEVERITIES: Record<JobStatus, Severity> = {
+  queued: 'pending',
+  running: 'pending',
+  succeeded: 'ok',
+  failed: 'error',
+  interrupted: 'warning',
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -37,11 +39,9 @@ export function JobRow({ job, busy, onOffer }: JobRowProps) {
   const { progress } = job;
   const problems = (progress.items ?? []).filter((i) => i.status !== 'done');
   return (
-    <li className={`job job-${job.status}`}>
+    <li className="job">
       <strong>{jobTitle(job)}</strong>{' '}
-      <span className="job-status">
-        <span aria-hidden="true">{ICONS[job.status]}</span> {LABELS[job.status]}
-      </span>
+      <StatusBadge status={{ text: LABELS[job.status], severity: SEVERITIES[job.status] }} />
       {isActive(job) && progress.total > 0 && (
         <progress
           role="progressbar"
@@ -53,7 +53,7 @@ export function JobRow({ job, busy, onOffer }: JobRowProps) {
           max={progress.total}
         />
       )}
-      {progress.text && <p className="job-progress">{progress.text}</p>}
+      {progress.text && <p className="kl-dim">{progress.text}</p>}
       {job.message && <p className="job-message">{job.message}</p>}
       {problems.length > 0 && (
         <ul className="job-items">
@@ -66,13 +66,13 @@ export function JobRow({ job, busy, onOffer }: JobRowProps) {
         </ul>
       )}
       {job.offers.length > 0 && (
-        <span className="job-offers">
+        <div className="kl-toolbar">
           {job.offers.map((offer) => (
             <Button key={offer} disabled={busy} onClick={() => onOffer(job, offer)}>
               {cap(offer)}
             </Button>
           ))}
-        </span>
+        </div>
       )}
     </li>
   );

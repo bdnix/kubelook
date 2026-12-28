@@ -1,3 +1,4 @@
+import { eventTime } from './events';
 import { getArray, getString } from './path';
 import { matchSelector, type LabelSelector } from './selectors';
 import type { K8sObject } from '../state/live';
@@ -51,6 +52,24 @@ export function podsMountingClaim(claim: K8sObject, pods: K8sObject[]): K8sObjec
   );
 }
 
+/** Pods that read the ConfigMap: as a volume, or as environment variables of a container. */
+export function podsUsingConfigMap(map: K8sObject, pods: K8sObject[]): K8sObject[] {
+  const name = getString(map, 'metadata.name');
+  const ns = getString(map, 'metadata.namespace');
+  const inVolume = (v: unknown) =>
+    getString(v, 'configMap.name') === name ||
+    getArray(v, 'projected.sources').some((s) => getString(s, 'configMap.name') === name);
+  const inEnv = (c: unknown) =>
+    getArray(c, 'envFrom').some((e) => getString(e, 'configMapRef.name') === name) ||
+    getArray(c, 'env').some((e) => getString(e, 'valueFrom.configMapKeyRef.name') === name);
+  return pods.filter(
+    (p) =>
+      getString(p, 'metadata.namespace') === ns &&
+      (getArray(p, 'spec.volumes').some(inVolume) ||
+        [...getArray(p, 'spec.containers'), ...getArray(p, 'spec.initContainers')].some(inEnv)),
+  );
+}
+
 /** Pods selected by a workload's `spec.selector`. */
 export function podsOfWorkload(workload: K8sObject, pods: K8sObject[]): K8sObject[] {
   const selector = (workload as { spec?: { selector?: LabelSelector } }).spec?.selector;
@@ -65,14 +84,7 @@ export function podsOfWorkload(workload: K8sObject, pods: K8sObject[]): K8sObjec
 
 /** Events about the object: `regarding` (events.k8s.io) or `involvedObject` (core), newest first. */
 export function eventsFor(uid: string, events: K8sObject[]): K8sObject[] {
-  const time = (e: K8sObject) =>
-    Date.parse(
-      getString(e, 'series.lastObservedTime') ||
-        getString(e, 'eventTime') ||
-        getString(e, 'deprecatedLastTimestamp') ||
-        getString(e, 'lastTimestamp') ||
-        getString(e, 'metadata.creationTimestamp'),
-    ) || 0;
+  const time = (e: K8sObject) => Date.parse(eventTime(e)) || 0;
   return events
     .filter(
       (e) =>

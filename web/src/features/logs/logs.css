@@ -131,3 +131,79 @@
 [data-mantine-color-scheme='dark'] .source-11 {
   color: #fde68a;
 }
+
+/* The controls in a row, the messages, and the lines in the room that is left. */
+.log-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+}
+.log-controls,
+.field-filter,
+.source-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.log-controls {
+  flex: none;
+  --button-height: 30px;
+}
+.log-actions {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.log-actions button {
+  height: 30px;
+  padding-inline: 10px;
+  font-size: var(--mantine-font-size-xs);
+}
+.field-filter {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field-filter legend {
+  float: inline-start;
+  padding: 0;
+}
+.log-viewer .log-note {
+  margin: 0;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+.log-viewer > p[role='alert'] {
+  color: var(--kl-status-error);
+}
+.log-lines {
+  flex: 1;
+  min-height: 72px;
+  overflow: auto;
+  padding: 4px 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+}
+.log-line {
+  box-sizing: border-box;
+  min-width: 100%;
+  padding: 0 10px;
+  line-height: 18px;
+  white-space: pre;
+}
+.log-line:hover {
+  background: var(--mantine-color-default-hover);
+}
+.log-ts {
+  color: var(--mantine-color-dimmed);
+}
+.log-marker {
+  color: var(--mantine-color-dimmed);
+  font-style: italic;
+}

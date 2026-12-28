@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
@@ -85,8 +86,7 @@ export function FluxGraph({ cluster, objects }: { cluster: string; objects: K8sO
     [objects],
   );
   return (
-    <section aria-label="Flux graph">
-      <h2>Graph</h2>
+    <Section title="Graph" label="Flux graph">
       <Graph
         label="Sources, Kustomizations, HelmReleases and workloads"
         nodes={graph.nodes}
@@ -101,6 +101,6 @@ export function FluxGraph({ cluster, objects }: { cluster: string; objects: K8sO
           void navigate(resourcePath({ cluster, ...target }));
         }}
       />
-    </section>
+    </Section>
   );
 }

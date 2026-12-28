@@ -43,13 +43,6 @@ spec:
               args: [audit-cleanup]
               env:
                 {{- include "kubelook.secretEnv" . | nindent 16 }}
-                {{- if .Values.audit.cleanup.credentialsSecret }}
-                - name: KUBELOOK_AUDIT_CLEANUP_DATABASE_URL
-                  valueFrom:
-                    secretKeyRef:
-                      name: {{ .Values.audit.cleanup.credentialsSecret }}
-                      key: url
-                {{- end }}
               securityContext: {{- include "kubelook.containerSecurityContext" . | nindent 16 }}
               volumeMounts:
                 - {name: config, mountPath: /etc/kubelook, readOnly: true}

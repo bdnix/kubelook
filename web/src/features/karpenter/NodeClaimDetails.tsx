@@ -1,3 +1,5 @@
+import { Banner } from '../../components/Banner';
+import { Facts, Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { getArray, getString } from '../../lib/path';
 import { resourcePath } from '../../lib/paths';
@@ -19,17 +21,13 @@ export function NodeClaimDetails({ cluster, object }: { cluster: string; object:
     <Link to={resourcePath({ cluster, group: group || 'core', kind, name })}>{name}</Link>
   );
   return (
-    <section aria-label="Karpenter">
-      <h3>Karpenter</h3>
+    <Section title="Karpenter" level={3}>
       {falseOne !== undefined && (
-        <>
-          <h4>Why it is not ready</h4>
-          <p>
-            {getString(falseOne, 'message') || getString(falseOne, 'reason') || getString(falseOne, 'type')}
-          </p>
-        </>
+        <Banner kind="warning" title="Why it is not ready">
+          {getString(falseOne, 'message') || getString(falseOne, 'reason') || getString(falseOne, 'type')}
+        </Banner>
       )}
-      <ul aria-label="Lifecycle">
+      <ul className="kl-chips" aria-label="Lifecycle">
         {['Launched', 'Registered', 'Initialized', 'Drifted'].map((t) => {
           const c = conditions.find((x) => getString(x, 'type') === t);
           return c ? (
@@ -39,34 +37,29 @@ export function NodeClaimDetails({ cluster, object }: { cluster: string; object:
           ) : null;
         })}
       </ul>
-      <dl>
-        <dt>Instance type</dt>
-        <dd>{labelOf(object, 'node.kubernetes.io/instance-type')}</dd>
-        <dt>Capacity type</dt>
-        <dd>{labelOf(object, 'karpenter.sh/capacity-type')}</dd>
-        <dt>Zone</dt>
-        <dd>{labelOf(object, 'topology.kubernetes.io/zone')}</dd>
-        <dt>Provider ID</dt>
-        <dd>{getString(object, 'status.providerID')}</dd>
-        <dt>Image ID</dt>
-        <dd>{getString(object, 'status.imageID')}</dd>
-        <dt>Capacity</dt>
-        <dd>
-          {Object.entries(
-            (object.status as { capacity?: Record<string, string> } | undefined)?.capacity ?? {},
-          )
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(', ')}
-        </dd>
-        <dt>Node</dt>
-        <dd>{node ? link('', 'Node', node) : 'not registered'}</dd>
-        <dt>NodePool</dt>
-        <dd>{pool ? link('karpenter.sh', 'NodePool', pool) : ''}</dd>
-        <dt>Node class</dt>
-        <dd>
-          {classRef?.name && classRef.kind ? link(classRef.group ?? '', classRef.kind, classRef.name) : ''}
-        </dd>
-      </dl>
-    </section>
+      <Facts
+        items={[
+          ['Instance type', labelOf(object, 'node.kubernetes.io/instance-type')],
+          ['Capacity type', labelOf(object, 'karpenter.sh/capacity-type')],
+          ['Zone', labelOf(object, 'topology.kubernetes.io/zone')],
+          ['Provider ID', getString(object, 'status.providerID')],
+          ['Image ID', getString(object, 'status.imageID')],
+          [
+            'Capacity',
+            Object.entries(
+              (object.status as { capacity?: Record<string, string> } | undefined)?.capacity ?? {},
+            )
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(', '),
+          ],
+          ['Node', node ? link('', 'Node', node) : 'not registered'],
+          ['NodePool', pool ? link('karpenter.sh', 'NodePool', pool) : ''],
+          [
+            'Node class',
+            classRef?.name && classRef.kind ? link(classRef.group ?? '', classRef.kind, classRef.name) : '',
+          ],
+        ]}
+      />
+    </Section>
   );
 }

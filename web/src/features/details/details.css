@@ -1,0 +1,79 @@
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.details-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.details-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.details-title h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--mantine-h3-font-size);
+  line-height: 1.35;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* Kind, namespace and status in one line, with a dot between them. */
+.details-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: -8px;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}
+.details-meta > * + *::before {
+  content: '·' / '';
+  margin: 0 7px;
+  color: var(--mantine-color-dimmed);
+}
+.owner-chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mantine-font-size-sm);
+}
+.owner-chain li + li::before {
+  content: '→' / '';
+  margin: 0 8px;
+  color: var(--mantine-color-dimmed);
+}
+/* The fields of a custom resource: names and values, indented by depth. */
+.field-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mantine-font-size-sm);
+}
+.field-tree .field-tree {
+  margin-inline-start: 6px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--mantine-color-default-border);
+}
+.field-tree li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.field-tree strong {
+  font-weight: 500;
+}
+.field-tree strong + span {
+  color: var(--mantine-color-dimmed);
+}
+.field-description {
+  display: block;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}

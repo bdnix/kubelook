@@ -25,12 +25,8 @@ server:
 
 database:
   # Secret with the key `url`: the database's URL, for example postgres://user:password@host:5432/kubelook.
-  # Empty: a database file on the volume of `persistence` (sqlite:///data/kubelook.db).
+  # Empty: the built-in database, which Kubelook creates on the volume of `persistence` by itself.
   existingSecret: ""
-  # Optional. Secret with the key `url`: credentials allowed to change the schema. When set, a hook Job runs
-  # `kubelook migrate` with them before every install and upgrade, and the server no longer migrates when it starts.
-  # The hook runs before the release's objects exist, so it needs a database server, not a file on the release's volume.
-  migrationSecret: ""
 
 auth:
   restrictSignIn: true
@@ -60,8 +56,6 @@ audit:
   retentionDays: 0
   cleanup:
     schedule: "17 3 * * *"
-    # Optional. Secret with the key `url`: credentials allowed to delete audit records. Empty: the database's URL.
-    credentialsSecret: ""
 
 maintenance:
   banner: ""

@@ -65,7 +65,7 @@ function mount(
 describe('FluxDetails', () => {
   it('shows the conditions, the revisions and the inventory with links to the views', async () => {
     mount(ks());
-    expect(screen.getByRole('table', { name: 'Conditions' })).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'Conditions' })).toHaveTextContent(
       'Applied revision main@sha1:abc',
     );
     expect(screen.getByText('Last applied revision')).toBeInTheDocument();

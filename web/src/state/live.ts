@@ -26,6 +26,8 @@ export interface LiveState {
   entries: Record<string, LiveEntry>;
   /** Starts (or joins) the live list; returns the function that leaves it. */
   subscribe(key: LiveKey): () => void;
+  /** Opens the lists of a cluster again that ended with an error: the user may see more now. */
+  retry(cluster: string): void;
 }
 
 export const loadingEntry: LiveEntry = { status: 'loading', items: [] };
@@ -42,6 +44,7 @@ function uidOf(o: K8sObject): string {
 }
 
 interface Sub {
+  key: LiveKey;
   refs: number;
   channel: Channel | null;
   pending: K8sObject[] | null; // frames of a snapshot that is still arriving
@@ -52,7 +55,7 @@ interface Sub {
 export function createLiveStore(socket: Socket) {
   const subs = new Map<string, Sub>();
 
-  const store = createStore<LiveState>()((set) => {
+  const store = createStore<LiveState>()((set, get) => {
     const update = (id: string, patch: (e: LiveEntry) => LiveEntry) =>
       set((s) => ({ entries: { ...s.entries, [id]: patch(s.entries[id] ?? loadingEntry) } }));
 
@@ -135,11 +138,15 @@ export function createLiveStore(socket: Socket) {
 
     return {
       entries: {},
+      retry(cluster) {
+        for (const [id, sub] of subs)
+          if (sub.key.cluster === cluster && get().entries[id]?.status === 'error') open(id, sub.key, sub);
+      },
       subscribe(key) {
         const id = keyId(key);
         let sub = subs.get(id);
         if (!sub) {
-          sub = { refs: 0, channel: null, pending: null, index: new Map() };
+          sub = { key, refs: 0, channel: null, pending: null, index: new Map() };
           subs.set(id, sub);
           open(id, key, sub);
         }

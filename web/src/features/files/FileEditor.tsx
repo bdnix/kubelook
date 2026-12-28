@@ -1,3 +1,4 @@
+import { Section, Toolbar } from '../../components/Page';
 import { useState } from 'react';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
@@ -35,13 +36,14 @@ export function FileEditor({
   const readOnly = content.truncated || !canWrite;
   const dirty = text !== original;
   return (
-    <section aria-label={`File ${path}`}>
-      <h3>{path}</h3>
-      <p>{`${humanSize(content.stat.size)}, modified ${content.stat.modified}`}</p>
+    <Section title={path} label={`File ${path}`} level={3} actions={<Button onClick={onClose}>Close</Button>}>
+      <p className="kl-dim">{`${humanSize(content.stat.size)}, modified ${content.stat.modified}`}</p>
       {notText ? (
         <>
           <p>Binary file</p>
-          <Button onClick={onDownload}>Download</Button>
+          <div>
+            <Button onClick={onDownload}>Download</Button>
+          </div>
         </>
       ) : (
         <>
@@ -59,15 +61,16 @@ export function FileEditor({
             readOnly={readOnly}
           />
           <ErrorText message={error} />
-          {!readOnly && (
-            <Button onClick={() => onSave(encodeUtf8(text))} disabled={!dirty || saving}>
-              Save
-            </Button>
-          )}
-          <Button onClick={onDownload}>Download</Button>
+          <Toolbar>
+            {!readOnly && (
+              <Button kind="primary" onClick={() => onSave(encodeUtf8(text))} disabled={!dirty || saving}>
+                Save
+              </Button>
+            )}
+            <Button onClick={onDownload}>Download</Button>
+          </Toolbar>
         </>
       )}
-      <Button onClick={onClose}>Close</Button>
-    </section>
+    </Section>
   );
 }

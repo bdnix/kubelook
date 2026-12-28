@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -36,9 +37,44 @@ func TestOpen_SQLite_EnablesForeignKeysAndWAL(t *testing.T) {
 	assert.Equal(t, 1, db.Stats().MaxOpenConnections)
 }
 
-func TestOpen_SQLite_UnwritablePath_ReturnsError(t *testing.T) {
-	_, err := store.Open(t.Context(), "sqlite:///nonexistent-dir/x/k.db")
-	assert.Error(t, err)
+func TestOpen_SQLite_CreatesTheFileAndItsDirectoryForItselfOnly(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data", "db")
+	path := filepath.Join(dir, "k.db")
+	mode := func(p string) os.FileMode {
+		t.Helper()
+		info, err := os.Stat(p)
+		require.NoError(t, err)
+		return info.Mode().Perm()
+	}
+	write := func() *store.DB {
+		t.Helper()
+		db, err := store.Open(t.Context(), "sqlite://"+path)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+		_, err = db.Exec(t.Context(), "CREATE TABLE IF NOT EXISTS a (id TEXT)")
+		require.NoError(t, err)
+		return db
+	}
+	db := write()
+	assert.Equal(t, os.FileMode(0o700), mode(dir))
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		assert.Equal(t, os.FileMode(0o600), mode(p), p)
+	}
+	require.NoError(t, db.Close())
+
+	require.NoError(t, os.Chmod(path, 0o644)) // as an earlier version left it
+	db = write()
+	assert.Equal(t, os.FileMode(0o600), mode(path))
+	assert.Equal(t, 1, count(t, db, "sqlite_master"), "an existing database is kept")
+}
+
+func TestOpen_SQLite_ImpossiblePath_ReturnsError(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	for _, path := range []string{file + "/k.db", filepath.Dir(file)} {
+		_, err := store.Open(t.Context(), "sqlite://"+path)
+		assert.Error(t, err, path)
+	}
 }
 
 func TestOpen_SQLite_RelativePath(t *testing.T) {

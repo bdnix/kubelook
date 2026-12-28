@@ -1,6 +1,16 @@
-import { Checkbox, TextInput } from '@mantine/core';
+import { textWidth } from '../lib/textWidth';
+import { useViewportHeight } from '../lib/useViewportHeight';
+import { Checkbox, Skeleton, TextInput, VisuallyHidden } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import type { Column, Status } from '../kinds/types';
 import { getString } from '../lib/path';
 import { visibleRange } from '../lib/window';
@@ -25,6 +35,14 @@ export interface TableProps {
   /** The height of the scroll area; measured when absent. */
   viewportHeight?: number;
   rowHeight?: number;
+  /** Controls beside the name filter. */
+  tools?: ReactNode;
+  /** The controls at the end of a row: its action menu. */
+  rowActions?: (row: K8sObject) => ReactNode;
+  /** Placeholder rows in place of the rows while the first ones load. */
+  loading?: boolean;
+  /** In place of the rows when there are none at all; a filter that matches nothing says so itself. */
+  empty?: ReactNode;
 }
 
 const OVERSCAN = 5;
@@ -35,11 +53,43 @@ type Sort = { id: string; dir: 'asc' | 'desc' } | null;
 /** Numbers and ages line up on the right, so their digits align. */
 const atEnd = (c: Column) => c.sort === 'number' || c.sort === 'age';
 
-/** The grid template: the select box, then a width per column type; the name gets the most room. */
-function template(columns: Column[]): string {
-  const width = (c: Column) =>
-    c.id === 'name' ? 'minmax(200px, 2.5fr)' : atEnd(c) ? 'minmax(64px, 0.6fr)' : 'minmax(96px, 1fr)';
-  return ['36px', ...columns.map(width)].join(' ');
+/** How much of a list is read to size its columns. */
+const SAMPLE = 200;
+/** The space around the text of a cell, and the icon before a status, in pixels. */
+const PADDING = 16;
+const ICON = 20;
+/** The titles and the names are semibold, a little wider than the other text. */
+const SEMIBOLD = 1.06;
+/** No column is narrower or wider than this; longer text ends in an ellipsis. */
+const NARROWEST = 44;
+const WIDEST = 220;
+/** What a long column gives up first when the table is short of room, and what the name keeps to tell pods apart. */
+const SHORTENED = 96;
+const NAME = 184;
+
+/** The room a column's longest text needs, in steps so that a live list does not twitch. */
+function needed(c: Column, rows: K8sObject[], now: number): number {
+  let longest = textWidth(c.title) * SEMIBOLD;
+  const icon = c.id === 'status' ? ICON : 0;
+  const weight = c.id === 'name' ? SEMIBOLD : 1;
+  for (const row of rows)
+    longest = Math.max(longest, textWidth(String(c.text?.(row, now) ?? c.value(row, now))) * weight + icon);
+  return Math.min(WIDEST, Math.max(NARROWEST, Math.ceil((longest + PADDING) / 4) * 4));
+}
+
+/** The grid template and the least width of a row. A status and a number are never shortened. */
+function template(columns: Column[], rows: K8sObject[], now: number, actions: boolean) {
+  const sample = rows.slice(0, SAMPLE);
+  let least = 36 + (actions ? 44 : 0);
+  const widths = columns.map((c) => {
+    const full = needed(c, sample, now);
+    const whole = c.id === 'status' || atEnd(c);
+    const min =
+      c.id === 'name' ? Math.min(NAME, Math.max(120, full)) : whole ? full : Math.min(SHORTENED, full);
+    least += min;
+    return `minmax(${min}px, ${c.id === 'name' ? '1fr' : `${full}px`})`;
+  });
+  return { columns: ['36px', ...widths, ...(actions ? ['44px'] : [])].join(' '), least };
 }
 
 function compare(col: Column, a: K8sObject, b: K8sObject, now: number): number {
@@ -56,21 +106,6 @@ function compare(col: Column, a: K8sObject, b: K8sObject, now: number): number {
   }
 }
 
-function useViewportHeight(
-  ref: React.RefObject<HTMLDivElement | null>,
-  override: number | undefined,
-): number {
-  const [measured, setMeasured] = useState(DEFAULT_VIEWPORT);
-  useEffect(() => {
-    const el = ref.current;
-    if (override !== undefined || !el || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => setMeasured(el.clientHeight || DEFAULT_VIEWPORT));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref, override]);
-  return override ?? measured;
-}
-
 /** A sortable, filterable, selectable list that renders only the rows in view. */
 export function Table({
   label,
@@ -84,6 +119,10 @@ export function Table({
   onShownChange,
   viewportHeight,
   rowHeight = 32,
+  tools,
+  rowActions,
+  loading = false,
+  empty,
 }: TableProps) {
   const [sort, setSort] = useState<Sort>(null);
   const [filter, setFilter] = useState('');
@@ -92,7 +131,8 @@ export function Table({
   const [active, setActive] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
-  const height = useViewportHeight(scroller, viewportHeight);
+  const header = useRef<HTMLDivElement>(null);
+  const height = useViewportHeight(scroller, viewportHeight, DEFAULT_VIEWPORT);
 
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -160,7 +200,23 @@ export function Table({
     }
   };
 
+  const grid = useMemo(
+    () => template(columns, rows, now, rowActions !== undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a passing minute does not change the widths
+    [columns, rows, rowActions === undefined],
+  );
+
+  // One box for all the rows in view: it selects them, or clears the selection when all are selected.
+  const chosen = shown.filter((r) => selected.has(getKey(r))).length;
+  const all = shown.length > 0 && chosen === shown.length;
+  const toggleAll = () => {
+    setAnchor(null);
+    changeSelection(all ? new Set() : new Set(shown.map(getKey)));
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
+    // A control inside a row or the header handles its own keys.
+    if (e.target !== e.currentTarget) return;
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
@@ -194,22 +250,42 @@ export function Table({
   const text = (c: Column, row: K8sObject) => (c.text ? c.text(row, now) : String(c.value(row, now)));
   const cell = (c: Column, row: K8sObject) => {
     if (c.id === 'status' && statusOf) return <StatusBadge status={statusOf(row)} />;
-    return c.id === 'name' ? <strong style={{ fontWeight: 500 }}>{text(c, row)}</strong> : text(c, row);
+    if (c.id !== 'name') return text(c, row);
+    // Out of the tab order: the grid is one stop, and Enter opens its active row.
+    return onOpen ? (
+      <button
+        type="button"
+        tabIndex={-1}
+        className="kl-table-open"
+        onClick={(e) => {
+          // The grid keeps the focus, so Escape in the details comes back to the row.
+          e.currentTarget.closest<HTMLElement>('[role="grid"]')?.focus();
+          onOpen(row);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        {text(c, row)}
+      </button>
+    ) : (
+      <strong style={{ fontWeight: 500 }}>{text(c, row)}</strong>
+    );
   };
 
   return (
     <div className="table">
-      <TextInput
-        type="search"
-        size="sm"
-        w={240}
-        mb="sm"
-        aria-label={`Filter ${label}`}
-        placeholder="Filter"
-        leftSection={<IconSearch size={14} />}
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      />
+      <div className="kl-table-tools">
+        <TextInput
+          type="search"
+          size="sm"
+          w={240}
+          aria-label={`Filter ${label}`}
+          placeholder="Filter"
+          leftSection={<IconSearch size={14} />}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        {tools}
+      </div>
       <div
         role="grid"
         aria-label={label}
@@ -218,36 +294,53 @@ export function Table({
         tabIndex={0}
         onKeyDown={onKeyDown}
         className="kl-table-grid"
-        style={{ '--kl-cols': template(columns) } as CSSProperties}
+        style={{ '--kl-cols': grid.columns, '--kl-least': `${grid.least}px` } as CSSProperties}
       >
-        <div role="row" className="kl-table-head">
-          <span role="columnheader" className="kl-table-check" />
-          {columns.map((c) => {
-            const dir = sort?.id === c.id ? sort.dir : undefined;
-            const Arrow = dir === 'asc' ? IconArrowUp : IconArrowDown;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="columnheader"
-                className="kl-table-sort"
-                data-end={atEnd(c) || undefined}
-                aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}
-                onClick={() => sortBy(c.id)}
-              >
-                {c.title}
-                {dir && <Arrow size={12} aria-hidden />}
-              </button>
-            );
-          })}
+        <div role="presentation" ref={header} className="kl-table-top">
+          <div role="row" className="kl-table-head">
+            <span role="columnheader" className="kl-table-check">
+              <Checkbox
+                size="xs"
+                aria-label={`Select all ${label}`}
+                checked={all}
+                indeterminate={chosen > 0 && !all}
+                disabled={shown.length === 0}
+                onChange={toggleAll}
+              />
+            </span>
+            {columns.map((c) => {
+              const dir = sort?.id === c.id ? sort.dir : undefined;
+              const Arrow = dir === 'asc' ? IconArrowUp : IconArrowDown;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="columnheader"
+                  className="kl-table-sort"
+                  data-end={atEnd(c) || undefined}
+                  aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}
+                  onClick={() => sortBy(c.id)}
+                >
+                  {c.title}
+                  {dir && <Arrow size={12} aria-hidden />}
+                </button>
+              );
+            })}
+            {rowActions && <span role="columnheader" aria-label="Actions" className="kl-table-actions" />}
+          </div>
         </div>
         <div
           ref={scroller}
           role="rowgroup"
-          style={{ height, overflowY: 'auto' }}
-          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          className="kl-table-scroll"
+          style={viewportHeight === undefined ? undefined : { height }}
+          onScroll={(e) => {
+            setScrollTop(e.currentTarget.scrollTop);
+            // The header follows the rows sideways.
+            if (header.current) header.current.scrollLeft = e.currentTarget.scrollLeft;
+          }}
         >
-          <div style={{ height: shown.length * rowHeight, position: 'relative' }}>
+          <div className="kl-table-rows" style={{ height: shown.length * rowHeight }}>
             {shown.slice(start, end).map((row, offset) => {
               const index = start + offset;
               const key = getKey(row);
@@ -291,12 +384,33 @@ export function Table({
                       {cell(c, row)}
                     </span>
                   ))}
+                  {rowActions && (
+                    <span
+                      role="gridcell"
+                      className="kl-table-actions"
+                      onDoubleClick={(e) => e.stopPropagation()}
+                    >
+                      {rowActions(row)}
+                    </span>
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
       </div>
+      {loading && (
+        <div role="status" className="kl-table-loading">
+          <VisuallyHidden>Loading…</VisuallyHidden>
+          {Array.from({ length: 8 }, (_, i) => (
+            <Skeleton key={i} h={10} w={`${40 + ((i * 17) % 35)}%`} radius="xl" />
+          ))}
+        </div>
+      )}
+      {!loading && rows.length === 0 && empty}
+      {!loading && rows.length > 0 && shown.length === 0 && (
+        <p className="kl-table-none">{`Nothing in the list contains “${filter.trim()}”.`}</p>
+      )}
     </div>
   );
 }

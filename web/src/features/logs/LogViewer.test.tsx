@@ -218,6 +218,7 @@ describe('LogViewer', () => {
     send('lines', { lines: [ln(1), ln(2)] });
     send('dropped', { count: 3 });
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'As text' }));
     await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
     const [name, blob] = saveFile.mock.calls[0] as [string, Blob];
     expect(name).toBe('web-1-app.log');

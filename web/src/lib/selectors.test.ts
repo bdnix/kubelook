@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchExpressions, matchLabels, matchSelector } from './selectors';
+import { matchExpressions, matchLabels, matchSelector, selectorText } from './selectors';
 
 const labels = { app: 'web', tier: 'front' };
 
@@ -73,5 +73,25 @@ describe('matchSelector', () => {
       ),
     ).toBe(false);
     expect(matchSelector(undefined, labels)).toBe(true);
+  });
+});
+
+describe('selectorText', () => {
+  it('says what a selector asks for', () => {
+    expect(
+      selectorText({
+        matchLabels: { app: 'web' },
+        matchExpressions: [
+          { key: 'tier', operator: 'In', values: ['a', 'b'] },
+          { key: 'env', operator: 'NotIn', values: ['dev'] },
+          { key: 'team', operator: 'Exists' },
+          { key: 'old', operator: 'DoesNotExist' },
+        ],
+      }),
+    ).toBe('app=web, tier is a or b, env is not dev, has team, has no old');
+  });
+  it('is empty for one that matches everything', () => {
+    expect(selectorText({})).toBe('');
+    expect(selectorText(undefined)).toBe('');
   });
 });

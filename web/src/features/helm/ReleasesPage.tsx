@@ -1,3 +1,9 @@
+import { EmptyState } from '../../components/EmptyState';
+import { Loading } from '../../components/Loading';
+import { StatusBadge } from '../../components/StatusBadge';
+import { releaseSeverity } from './status';
+import { IconPackage, IconPlus } from '@tabler/icons-react';
+import { DataTable, PageHeader } from '../../components/Page';
 import { useState } from 'react';
 import { useFeatures } from '../../api/me';
 import { Banner } from '../../components/Banner';
@@ -36,7 +42,7 @@ function HelmJobs({ cluster }: { cluster: string }) {
   };
   return (
     <section aria-label="Helm jobs">
-      <ul>
+      <ul className="kl-rows">
         {list.map((j) => (
           <JobRow key={j.id} job={j} busy={retry.isPending || start.busy} onOffer={offer} />
         ))}
@@ -55,51 +61,70 @@ export function ReleasesPage({ cluster }: { cluster: string }) {
   const helmVersion = features?.helmVersion ?? 4;
   return (
     <>
-      <h1>Helm</h1>
-      <p>{`This console uses Helm ${helmVersion}. Releases made by Helm 3 can be managed here too.`}</p>
-      <Button onClick={() => setInstalling(true)}>Install a chart</Button>
-      {installing && <InstallDialog cluster={cluster} onClose={() => setInstalling(false)} />}
-      <HelmJobs cluster={cluster} />
-      {releases.isError && <Banner kind="error">{releases.error.message}</Banner>}
-      {releases.data && releases.data.length === 0 && <p>There are no Helm releases in this cluster.</p>}
-      {releases.data && releases.data.length > 0 && (
-        <table aria-label="Releases">
-          <thead>
-            <tr>
-              {COLUMNS.map((c) => (
-                <th key={c}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {releases.data.map((r) => (
-              <tr key={`${r.namespace}/${r.name}`}>
-                <td>
-                  <button type="button" onClick={() => setSelected({ namespace: r.namespace, name: r.name })}>
-                    {r.name}
-                  </button>
-                </td>
-                <td>{r.namespace}</td>
-                <td>{r.status}</td>
-                <td>{`${r.chart} ${r.chartVersion}`}</td>
-                <td>{r.appVersion}</td>
-                <td>{r.revision}</td>
-                <td>{formatAge(r.updated, now)}</td>
+      <PageHeader
+        title="Helm"
+        count={releases.data?.length}
+        note={`This console uses Helm ${helmVersion}. Releases made by Helm 3 can be managed here too.`}
+      >
+        <Button kind="primary" icon={<IconPlus size={14} />} onClick={() => setInstalling(true)}>
+          Install a chart
+        </Button>
+      </PageHeader>
+      <div className="kl-stack">
+        {installing && <InstallDialog cluster={cluster} onClose={() => setInstalling(false)} />}
+        <HelmJobs cluster={cluster} />
+        {releases.isError && <Banner kind="error">{releases.error.message}</Banner>}
+        {releases.isPending && <Loading lines={6} />}
+        {releases.data && releases.data.length === 0 && (
+          <EmptyState title="There are no Helm releases in this cluster." icon={<IconPackage size={24} />}>
+            Install a chart from a repository or an OCI registry to see it here.
+          </EmptyState>
+        )}
+        {releases.data && releases.data.length > 0 && (
+          <DataTable label="Releases">
+            <thead>
+              <tr>
+                {COLUMNS.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {selected && (
-        <ReleaseDetails
-          key={`${selected.namespace}/${selected.name}`}
-          cluster={cluster}
-          namespace={selected.namespace}
-          name={selected.name}
-          onClose={() => setSelected(undefined)}
-        />
-      )}
-      <RepositoriesPanel cluster={cluster} />
+            </thead>
+            <tbody>
+              {releases.data.map((r) => (
+                <tr key={`${r.namespace}/${r.name}`}>
+                  <td>
+                    <button
+                      type="button"
+                      className="kl-link"
+                      onClick={() => setSelected({ namespace: r.namespace, name: r.name })}
+                    >
+                      {r.name}
+                    </button>
+                  </td>
+                  <td>{r.namespace}</td>
+                  <td>
+                    <StatusBadge status={{ text: r.status, severity: releaseSeverity(r.status) }} />
+                  </td>
+                  <td>{`${r.chart} ${r.chartVersion}`}</td>
+                  <td>{r.appVersion}</td>
+                  <td>{r.revision}</td>
+                  <td>{formatAge(r.updated, now)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+        {selected && (
+          <ReleaseDetails
+            key={`${selected.namespace}/${selected.name}`}
+            cluster={cluster}
+            namespace={selected.namespace}
+            name={selected.name}
+            onClose={() => setSelected(undefined)}
+          />
+        )}
+        <RepositoriesPanel cluster={cluster} />
+      </div>
     </>
   );
 }

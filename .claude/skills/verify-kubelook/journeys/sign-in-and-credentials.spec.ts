@@ -13,28 +13,34 @@ test("alice signs in with GitHub, adds her Vault token and sees demo with both r
   await signIn(page, "alice");
   await expect(page.getByRole("heading", { name: "Add your credentials" })).toBeVisible();
   await proof(page, info, "1-signed-in-no-credentials");
+  await page.getByRole("button", { name: "Vault token", exact: true }).click();
   await page.getByLabel("Vault token", { exact: true }).fill(demo("token", "alice"));
   await page.getByRole("button", { name: "Add Vault token" }).click();
   const rail = clusterRail(page);
   await expect(rail.getByRole("link", { name: "demo" })).toBeVisible();
-  const role = rail.getByLabel("Role for demo");
-  await expect(role.locator("option")).toHaveText(["devops-role", "viewer-role"]);
   await openDemo(page);
   await expect(page.getByRole("status").filter({ hasText: "Opening the cluster" })).toHaveCount(0, { timeout: 30_000 });
+  // Kubelook asks for the role only the first time, and an earlier run may have answered: the menu shows both.
+  await page.getByRole("button", { name: /^Role: demo · / }).click();
+  for (const role of ["devops-role", "viewer-role"])
+    await expect(page.getByRole("menuitem", { name: role })).toBeVisible();
+  await page.keyboard.press("Escape");
   await proof(page, info, "2-demo-open");
 });
 
-test("bob's token allows only viewer-role, so the rail offers no role choice", async ({ page }, info) => {
+test("bob's token allows only viewer-role, so demo opens without asking", async ({ page }, info) => {
   await signInWithToken(page, "bob");
-  await expect(clusterRail(page).getByLabel("Role for demo")).toHaveCount(0);
-  await proof(page, info, "rail-of-bob");
+  await clusterRail(page).getByRole("link", { name: "demo" }).click();
+  await expect(page.getByText("demo · viewer-role")).toBeVisible();
+  await proof(page, info, "demo-of-bob");
 });
 
 test("a reload keeps the session; after sign-out and sign-in the saved token copy restores demo", async ({ page }, info) => {
   await signInWithToken(page, "alice");
   await page.reload();
   await expect(clusterRail(page).getByRole("link", { name: "demo" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: /^Account: / }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
   await expect(clusterRail(page)).toHaveCount(0);
   await proof(page, info, "1-signed-out");
@@ -46,6 +52,7 @@ test("a reload keeps the session; after sign-out and sign-in the saved token cop
 
 test("an uploaded kubeconfig adds a cluster that opens", async ({ page }, info) => {
   await signIn(page, "alice");
+  await page.getByRole("button", { name: "Kubeconfig", exact: true }).click();
   const form = page.getByRole("form", { name: "Add a kubeconfig" });
   await form.getByLabel("Label").fill("verify-kc");
   await form.getByLabel("Kubeconfig", { exact: true }).fill(demo("kubeconfig"));

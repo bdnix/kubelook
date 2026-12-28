@@ -109,6 +109,21 @@ describe('ConsumersPanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
     expect(await screen.findByText('Not allowed.')).toBeInTheDocument();
   });
+
+  it('restarts nothing when the confirmation is cancelled', async () => {
+    const fetch = vi.fn(() => Promise.resolve(jsonResponse({})));
+    renderApp(<ConsumersPanel cluster="c" consumers={consumers} />, { client: createClient({ fetch }) });
+    for (const close of [
+      () => userEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+      () => userEvent.keyboard('{Escape}'),
+    ]) {
+      await userEvent.click(screen.getByRole('button', { name: 'Restart consumers' }));
+      await screen.findByRole('dialog', { name: 'Restart 2 workloads' });
+      await close();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe('SecretOperatorBanner', () => {

@@ -1,5 +1,5 @@
 import { render } from '../../test/render';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -118,5 +118,15 @@ describe('FilterBar', () => {
   it('rows are unavailable while the query does not parse', async () => {
     render(<Harness initial="a =" />);
     expect(screen.getByRole('button', { name: 'Edit as rows' })).toBeDisabled();
+  });
+
+  it('a condition with "in" takes a list of values, separated by commas', async () => {
+    const onChange = vi.fn();
+    render(<Harness initial="a = 1" onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit as rows' }));
+    const row = within(screen.getByRole('group', { name: 'Condition 1' }));
+    await userEvent.selectOptions(row.getByLabelText('Operator'), 'in');
+    fireEvent.change(row.getByLabelText('Value'), { target: { value: 'x, y,' } });
+    expect(onChange).toHaveBeenLastCalledWith('a in (x, y)');
   });
 });

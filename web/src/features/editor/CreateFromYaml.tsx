@@ -1,7 +1,10 @@
+import { DialogActions } from '../../components/Dialog';
+import { Section } from '../../components/Page';
 import { useState } from 'react';
 import { ApiError } from '../../api/client';
 import { useApi } from '../../api/context';
 import { Button } from '../../components/Button';
+import { toast } from '../../components/Toasts';
 import { ErrorText } from '../../components/ErrorText';
 import { splitDocuments } from '../../lib/yaml';
 import { YamlEditor } from './lazyEditors';
@@ -15,6 +18,10 @@ interface ApplyResult {
   error?: string;
 }
 
+/** What was done, or in a dry run would be done, with one document. */
+const describe = (r: ApplyResult, dryRun: boolean) =>
+  `${r.kind} ${r.namespace ? `${r.namespace}/` : ''}${r.name}: ${dryRun ? 'would be ' : ''}${r.action ?? ''}`;
+
 type Phase = 'idle' | 'running';
 
 const TEMPLATE =
@@ -26,9 +33,12 @@ const TEMPLATE =
  */
 export function CreateFromYaml({
   cluster,
+  onCreated,
   initialText = TEMPLATE,
 }: {
   cluster: string;
+  /** Called when every document was created; what was done is in a notice then. */
+  onCreated?: () => void;
   initialText?: string;
 }) {
   const api = useApi();
@@ -52,6 +62,10 @@ export function CreateFromYaml({
       }
       setResults(r);
       setDryRun(preview);
+      if (!preview && onCreated && r.every((x) => x.error === undefined)) {
+        toast({ title: r.map((x) => describe(x, false)).join(', ') });
+        onCreated();
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
     } finally {
@@ -61,29 +75,28 @@ export function CreateFromYaml({
 
   const disabled = phase === 'running' || documents.length === 0;
   return (
-    <section aria-label="Create from YAML">
-      <h2>Create from YAML</h2>
+    <Section card title="Create from YAML">
       <YamlEditor label="YAML to create" value={text} onChange={setText} />
       <ErrorText message={error} />
-      <div>
+      <DialogActions>
         <Button onClick={() => void run(false)} disabled={disabled}>
           Preview
         </Button>
-        <Button onClick={() => void run(true)} disabled={disabled}>
+        <Button kind="primary" onClick={() => void run(true)} disabled={disabled}>
           Create
         </Button>
-      </div>
+      </DialogActions>
       {results.length > 0 && (
-        <ul aria-label="Results">
+        <ul className="kl-rows" aria-label="Results">
           {results.map((r) => (
             <li key={`${r.index}-${r.kind}-${r.name}`}>
               {r.error !== undefined
                 ? `Document ${r.index + 1}${r.kind ? ` (${r.kind}${r.name ? ` ${r.name}` : ''})` : ''}: ${r.error}`
-                : `${r.kind} ${r.namespace ? `${r.namespace}/` : ''}${r.name}: ${dryRun ? `would be ${r.action ?? ''}` : (r.action ?? '')}`}
+                : describe(r, dryRun)}
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }

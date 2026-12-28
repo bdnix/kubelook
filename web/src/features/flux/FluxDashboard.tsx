@@ -1,3 +1,4 @@
+import { DataTable, Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { clusterPath } from '../../lib/paths';
 import type { Controller, ServedFluxKind, Summary } from './summary';
@@ -20,22 +21,26 @@ export function FluxDashboardView({
   const version = controllers.find((c) => c.version !== '')?.version;
   return (
     <>
-      <h2>{version ? `Flux ${version}` : 'Flux'}</h2>
-      {controllers.length === 0 ? (
-        <p>No Flux controllers were found (Deployments labelled app.kubernetes.io/part-of=flux).</p>
-      ) : (
-        <ul aria-label="Controllers">
-          {controllers.map((c) => (
-            <li key={c.name}>
-              <strong>{c.name}</strong> {c.ready ? 'healthy' : `${c.available} of ${c.desired} available`}
-            </li>
-          ))}
-        </ul>
-      )}
+      <Section title={version ? `Flux ${version}` : 'Flux'}>
+        {controllers.length === 0 ? (
+          <p>No Flux controllers were found (Deployments labelled app.kubernetes.io/part-of=flux).</p>
+        ) : (
+          <ul className="kl-chips" aria-label="Controllers">
+            {controllers.map((c) => (
+              <li key={c.name}>
+                <strong>{c.name}</strong>{' '}
+                <span style={{ color: `var(--kl-status-${c.ready ? 'ok' : 'error'})` }}>
+                  {c.ready ? 'healthy' : `${c.available} of ${c.desired} available`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
       {rows.length === 0 ? (
         <p>This cluster serves no Flux kinds.</p>
       ) : (
-        <table aria-label="Flux objects">
+        <DataTable label="Flux objects">
           <thead>
             <tr>
               {['Kind', 'Total', 'Ready', 'Failed', 'In progress', 'Suspended'].map((h) => (
@@ -51,13 +56,15 @@ export function FluxDashboardView({
                 </td>
                 <td>{summary.total}</td>
                 <td>{summary.reportsStatus ? summary.ready : '–'}</td>
-                <td>{summary.reportsStatus ? summary.failed : '–'}</td>
+                <td style={summary.failed > 0 ? { color: 'var(--kl-status-error)' } : undefined}>
+                  {summary.reportsStatus ? summary.failed : '–'}
+                </td>
                 <td>{summary.reportsStatus ? summary.inProgress : '–'}</td>
                 <td>{summary.suspended}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
     </>
   );

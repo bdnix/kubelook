@@ -1,3 +1,5 @@
+import { Field } from '../../components/Field';
+import { Select } from '../../components/Select';
 import { Button } from '../../components/Button';
 import type { Operator, Row } from '../../lib/filter/parse';
 
@@ -21,59 +23,51 @@ export function FilterRows({ rows, listId, onChange }: FilterRowsProps) {
       {rows.map((r, i) => (
         <fieldset key={i} aria-label={`Condition ${i + 1}`}>
           {i > 0 && (
-            <label>
-              Join
-              <select value={r.join} onChange={(e) => set(i, { join: e.target.value as Row['join'] })}>
-                <option value="AND">AND</option>
-                <option value="OR">OR</option>
-              </select>
-            </label>
+            <Select
+              label="Join"
+              value={r.join}
+              options={['AND', 'OR']}
+              onChange={(v) => set(i, { join: v as Row['join'] })}
+            />
           )}
-          <label>
-            Field
-            <input list={listId} value={r.path} onChange={(e) => set(i, { path: e.target.value })} />
-          </label>
-          <label>
-            Operator
-            <select
-              value={r.op}
-              onChange={(e) => {
-                const op = e.target.value as Operator;
+          <Field
+            label="Field"
+            list={listId}
+            value={r.path}
+            onChange={(e) => set(i, { path: e.target.value })}
+          />
+          <Select
+            label="Operator"
+            value={r.op}
+            options={OPERATORS}
+            onChange={(v) => {
+              const op = v as Operator;
+              set(
+                i,
+                op === 'in'
+                  ? { op, values: r.value ? [r.value] : (r.values ?? []), value: undefined }
+                  : { op, value: r.value ?? (r.values ?? []).join(', ') },
+              );
+            }}
+          />
+          {r.op !== 'exists' && (
+            <Field
+              label="Value"
+              value={r.op === 'in' ? asList(r) : (r.value ?? '')}
+              onChange={(e) =>
                 set(
                   i,
-                  op === 'in'
-                    ? { op, values: r.value ? [r.value] : (r.values ?? []), value: undefined }
-                    : { op, value: r.value ?? (r.values ?? []).join(', ') },
-                );
-              }}
-            >
-              {OPERATORS.map((op) => (
-                <option key={op} value={op}>
-                  {op}
-                </option>
-              ))}
-            </select>
-          </label>
-          {r.op !== 'exists' && (
-            <label>
-              Value
-              <input
-                value={r.op === 'in' ? asList(r) : (r.value ?? '')}
-                onChange={(e) =>
-                  set(
-                    i,
-                    r.op === 'in'
-                      ? {
-                          values: e.target.value
-                            .split(',')
-                            .map((v) => v.trim())
-                            .filter((v) => v !== ''),
-                        }
-                      : { value: e.target.value },
-                  )
-                }
-              />
-            </label>
+                  r.op === 'in'
+                    ? {
+                        values: e.target.value
+                          .split(',')
+                          .map((v) => v.trim())
+                          .filter((v) => v !== ''),
+                      }
+                    : { value: e.target.value },
+                )
+              }
+            />
           )}
           <Button
             aria-label={`Remove condition ${i + 1}`}

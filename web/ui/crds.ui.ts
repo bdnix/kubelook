@@ -114,7 +114,8 @@ test('Create from YAML opens with a template of the kind, and a created object a
     .poll(() => editorText(page))
     .toContain('apiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: example\n  namespace: default');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Results' })).toContainText('Widget default/example: created');
+  // The list comes back with a notice of what was created.
+  await expect(page.getByText('Widget default/example: created')).toBeVisible();
 
   const channel = socket.received.find((m) => m.op === 'watch.open' && m.d?.resource === 'widgets')?.ch;
   expect(channel).toBeDefined();

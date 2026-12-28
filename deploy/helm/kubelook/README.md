@@ -1,7 +1,7 @@
 # Kubelook Helm chart
 
 Deploys the Kubelook console: one Deployment, its configuration, a Service, and optionally an Ingress, a
-PodDisruptionBudget, a NetworkPolicy, a migrate hook and an audit cleanup CronJob.
+PodDisruptionBudget, a NetworkPolicy and an audit cleanup CronJob.
 
 ```bash
 helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version <version> -n kubelook --create-namespace -f values.yaml
@@ -23,17 +23,12 @@ Every setting is described in [docs/configuration.md](../../../docs/configuratio
 
 By default the database is a file on the chart's volume (`persistence`), and nothing else is needed. To use a database
 server instead, set `database.existingSecret` (a Secret with the key `url`, for example
-`postgres://user:password@host:5432/kubelook`) and turn the volume off (`persistence.enabled: false`). Optionally:
-
-- `database.migrationSecret` (key `url`): credentials allowed to change the schema. A hook Job then migrates before every
-  install and upgrade, and the server no longer migrates when it starts.
-- `audit.cleanup.credentialsSecret` (key `url`): credentials allowed to delete audit records, for the cleanup CronJob.
-
-Kubelook needs no particular database roles. [docs/database.md](../../../docs/database.md) describes how to give it
-least-privilege credentials, if you want to.
+`postgres://user:password@host:5432/kubelook`) and turn the volume off (`persistence.enabled: false`).
+Kubelook creates and updates its tables by itself when it starts, at the first install and at every upgrade: see
+[docs/database.md](../../../docs/database.md).
 
 The chart refuses to install when the key Secret is not named, when the volume is combined with more than one replica,
-when there is neither the volume nor `database.existingSecret`, when a migration hook is combined with the volume, and
+when there is neither the volume nor `database.existingSecret`, and
 when `helm.version` is not 4. Secrets are never values of this chart: they are referenced by name.
 
 ## Notes

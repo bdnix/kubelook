@@ -13,7 +13,7 @@ function baseName(fileName: string): string {
 }
 
 /** Adds a kubeconfig from a file or pasted text. The server's rejection message is shown as it is. */
-export function KubeconfigForm() {
+export function KubeconfigForm({ onAdded }: { onAdded?: () => void } = {}) {
   const api = useApi();
   const store = useVaultStore();
   const queryClient = useQueryClient();
@@ -47,6 +47,7 @@ export function KubeconfigForm() {
       setContent('');
       setFileKey((k) => k + 1);
       await queryClient.invalidateQueries({ queryKey: ['clusters'] });
+      onAdded?.();
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -55,7 +56,7 @@ export function KubeconfigForm() {
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="Add a kubeconfig">
+    <form className="kl-form" onSubmit={(e) => void submit(e)} aria-label="Add a kubeconfig">
       <Field key={fileKey} label="Kubeconfig file" type="file" onChange={(e) => void onFile(e)} />
       <Field
         label="Label"
@@ -72,7 +73,7 @@ export function KubeconfigForm() {
         hint="Credentials must be inside the file as data. Exec plugins and file paths are not supported."
       />
       <ErrorText message={error} />
-      <Button type="submit" disabled={busy || label === '' || content === ''}>
+      <Button kind="primary" type="submit" disabled={busy || label === '' || content === ''}>
         Add kubeconfig
       </Button>
     </form>

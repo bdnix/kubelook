@@ -13,6 +13,9 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
     launchOptions: {
+      // Skia picks its drawing code by the CPU, and a pixel on an edge can differ between two models of CI machine.
+      // This holds it to the same code everywhere, and paints what changed whole instead of over what was there.
+      args: ['--disable-skia-runtime-opts', '--disable-partial-raster'],
       // Set where Chromium is installed outside Playwright's own cache.
       executablePath: process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE'] || undefined,
     },

@@ -1,3 +1,5 @@
+import { Dialog, DialogActions, DialogBody } from '../../components/Dialog';
+import { Select } from '../../components/Select';
 import { useState } from 'react';
 import { ApiError } from '../../api/client';
 import { useApi } from '../../api/context';
@@ -56,44 +58,24 @@ export function DebugDialog({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Debug ${name}`}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <h2>{`Debug ${name}`}</h2>
-      <p>
-        A debug container stays in the pod until the pod is deleted. Kubernetes doesn&apos;t allow removing
-        it.
-      </p>
-      <label>
-        Profile
-        <select value={profile} onChange={(e) => setProfile(e.target.value)}>
-          {PROFILES.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-      </label>
-      {containers.length > 1 && (
-        <label>
-          Target container
-          <select value={target} onChange={(e) => setTarget(e.target.value)}>
-            {containers.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <ErrorText message={error} />
-      <Button onClick={onClose}>Cancel</Button>
-      <Button onClick={() => void start()} disabled={busy}>
-        Add debug container
-      </Button>
-    </div>
+    <Dialog title={`Debug ${name}`} onClose={onClose}>
+      <DialogBody>
+        <p>
+          A debug container stays in the pod until the pod is deleted. Kubernetes doesn&apos;t allow removing
+          it.
+        </p>
+        <Select label="Profile" value={profile} onChange={setProfile} options={PROFILES} />
+        {containers.length > 1 && (
+          <Select label="Target container" value={target} onChange={setTarget} options={containers} />
+        )}
+        <ErrorText message={error} />
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="primary" onClick={() => void start()} disabled={busy}>
+            Add debug container
+          </Button>
+        </DialogActions>
+      </DialogBody>
+    </Dialog>
   );
 }

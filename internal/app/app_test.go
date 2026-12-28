@@ -24,7 +24,7 @@ func TestMain_Version_PrintsVersionAndReturns0(t *testing.T) {
 func TestMain_NoArgs_PrintsUsageAndReturns2(t *testing.T) {
 	code, _, errOut := run()
 	assert.Equal(t, 2, code)
-	assert.Contains(t, errOut, "usage: kubelook <serve|migrate|audit-cleanup|version>")
+	assert.Contains(t, errOut, "usage: kubelook <serve|audit-cleanup|version>")
 }
 
 func TestMain_UnknownCommand_PrintsUsageAndReturns2(t *testing.T) {

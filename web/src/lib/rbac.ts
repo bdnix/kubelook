@@ -3,6 +3,8 @@ export interface Rule {
   resources?: string[];
   verbs?: string[];
   resourceNames?: string[];
+  /** Paths of the API server itself, in place of resources. */
+  nonResourceURLs?: string[];
 }
 
 /** A Role or a ClusterRole; an aggregated ClusterRole already carries the rules the cluster put together. */
@@ -167,4 +169,25 @@ export function whoCan(q: Query, data: RbacData): WhoCanResult {
       a.name.localeCompare(b.name),
   );
   return { subjects, dangling };
+}
+
+const READING = ['get', 'list', 'watch'];
+
+/** What a role lets its holders do, in short. */
+export function reachOf(rules: Rule[]): {
+  power: 'everything' | 'change' | 'read' | 'nothing';
+  secrets: boolean;
+} {
+  const all = (list: string[] | undefined) => (list ?? []).includes('*');
+  const everything = rules.some((r) => all(r.verbs) && all(r.resources) && all(r.apiGroups));
+  const verbs = rules.flatMap((r) => r.verbs ?? []);
+  const secrets = rules.some(
+    (r) =>
+      has(r.apiGroups, '') &&
+      has(r.resources, 'secrets') &&
+      (r.verbs ?? []).some((v) => v === '*' || READING.includes(v)),
+  );
+  if (everything) return { power: 'everything', secrets };
+  if (verbs.some((v) => !READING.includes(v))) return { power: 'change', secrets };
+  return { power: verbs.length > 0 ? 'read' : 'nothing', secrets };
 }

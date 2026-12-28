@@ -1,3 +1,4 @@
+import { Select } from '../../components/Select';
 import { Field } from '../../components/Field';
 import type { ChartRef, HelmRepository } from './api';
 
@@ -33,18 +34,16 @@ export function ChartFields({
     onChange({ ...value, [k]: e.target.value });
   return (
     <>
-      <div className="field">
-        <label htmlFor="helm-source">Repository</label>
-        <select id="helm-source" value={value.source} onChange={set('source')}>
-          <option value="">Choose…</option>
-          {repositories.map((r) => (
-            <option key={r.name} value={r.name}>
-              {r.name}
-            </option>
-          ))}
-          <option value={OCI}>OCI reference</option>
-        </select>
-      </div>
+      <Select
+        label="Repository"
+        value={value.source}
+        onChange={(source) => onChange({ ...value, source })}
+        options={[
+          { value: '', label: 'Choose…' },
+          ...repositories.map((r) => r.name),
+          { value: OCI, label: 'OCI reference' },
+        ]}
+      />
       {value.source === OCI ? (
         <Field
           label="OCI reference"

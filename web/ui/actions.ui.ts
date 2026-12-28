@@ -24,7 +24,7 @@ test('Scale validates the number and posts the action with the right body', asyn
     { items },
   );
   await page.goto(url);
-  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: /Scale/ }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Scale Deployment web' });
@@ -59,7 +59,7 @@ test('an action the access check denies is disabled and says which permission is
     { items },
   );
   await page.goto(url);
-  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
   const scale = page.getByRole('menuitem', { name: /Scale/ });
   await expect(scale).toBeDisabled();
   await expect(scale).toHaveAttribute('title', /patch/);
@@ -68,7 +68,7 @@ test('an action the access check denies is disabled and says which permission is
 test('Delete asks for a confirmation that names the object', async ({ page }) => {
   await setup(page, {}, { items });
   await page.goto(url);
-  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: /Delete/ }).click();
   await expect(page.getByRole('dialog', { name: /Delete Deployment web/ })).toBeVisible();
 });

@@ -54,8 +54,6 @@ expose() {
 install() {
   local key="${1:-$KUBELOOK_ENCRYPTION_KEY}" n
   image
-  step "migrate"
-  kubelook "$key" --rm -- migrate >/dev/null
   for n in 1 2; do
     remove_container "kubelook-it-$n"
     local ports=(-p "127.0.0.1:1808$n:8080")

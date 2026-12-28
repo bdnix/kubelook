@@ -17,7 +17,7 @@ without a test says so.
 | Tunnels into the cluster network | Not offered: the product has no port-forward or TCP tunnel feature | No test; the absence of a feature cannot be tested. A search for port-forward in `internal/` finds none |
 | Cross-site request forgery | `SameSite` cookie, a CSRF token on every request that is not `GET`, `HEAD` or `OPTIONS`, and an `Origin` check on WebSocket upgrades (`internal/session/middleware.go`, `internal/ws/mux.go`) | `TestWS_UpgradeNeedsASessionAndAllowedOrigin`; integration `TestSignIn_MutatingCallsNeedTheCSRFToken` |
 | Secret exposure in the UI | The server masks Secret values in every response and sends them only through the audited reveal (`internal/redact`) | `TestApply_Property_NoOriginalValueSurvives`; integration `TestRedaction_SecretsAreMaskedEverywhereButTheAuditedReveal` |
-| Audit tampering | Every record is also written to standard output as a JSON line, which a log pipeline keeps outside the console's reach. Database-level protection (an insert-only audit table for the server's credentials) is the operator's choice, described in docs/database.md | `TestAudit_EveryMutationHasARequestedAndAnOutcomeRecordWithTheAccountAndTheVaultIdentity` (records reach the log); the database example in docs/database.md was checked on PostgreSQL 18 |
+| Audit tampering | Every record is also written to standard output as a JSON line, which a log pipeline keeps outside the console's reach. The database does not protect the records from the console: it uses one database user for everything (decision D25 of the plan). | `TestAudit_EveryMutationHasARequestedAndAnOutcomeRecordWithTheAccountAndTheVaultIdentity` (records reach the log); the database example in docs/database.md was checked on PostgreSQL 18 |
 
 ## The content security policy
 
@@ -28,6 +28,13 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 `style-src` allows inline styles; `script-src` is `'self'`, so scripts are never inline. The other response
 headers are `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cache-Control: no-store` on
 `/api/`, and `Strict-Transport-Security` when the public URL is `https`.
+
+## Usage charts from Prometheus
+
+The console reads a cluster's Prometheus without the user's identity, so the answer is not limited by the user's rights by itself. For
+every request the server first asks the cluster (`SelfSubjectAccessReview`) whether the user may list pods in the namespace, in the whole
+cluster, or nodes, and answers 403 otherwise. The browser never sends PromQL: it names one of three metrics and a grouping, and the server
+fills fixed queries with escaped names.
 
 ## What the egress guard does not cover
 

@@ -43,7 +43,37 @@ path "kubernetes/beta/creds/devops-role"  { capabilities = ["update"] }
   Both settings are global, so every role on every cluster must fit them.
 - Kubelook asks for `ttl` equal to `vault.tokenTTL`. Vault caps it at the role's `token_max_ttl`. Kubernetes refuses service account
   tokens shorter than 10 minutes.
-- The roles to try are listed in `vault.candidateRoles`, in order of preference.
+- The roles to try are listed in `vault.candidateRoles`, in order of preference. A role that is not in the list is never offered.
+
+## Several roles on one cluster
+
+A user may have more than one role on a cluster, for example one to change things and one to look. Create both on the cluster's mount:
+
+```sh
+vault write kubernetes/prod/roles/admin-role allowed_kubernetes_namespaces="*" \
+  kubernetes_role_type=ClusterRole kubernetes_role_name=cluster-admin token_default_ttl=10m token_max_ttl=1h
+vault write kubernetes/prod/roles/viewer-role allowed_kubernetes_namespaces="*" \
+  kubernetes_role_type=ClusterRole kubernetes_role_name=view token_default_ttl=10m token_max_ttl=1h
+```
+
+Allow the user both in their policy:
+
+```hcl
+path "kubernetes/prod/config"            { capabilities = ["read"] }
+path "kubernetes/prod/creds/admin-role"  { capabilities = ["update"] }
+path "kubernetes/prod/creds/viewer-role" { capabilities = ["update"] }
+```
+
+List both in Kubelook's settings:
+
+```yaml
+vault:
+  candidateRoles: [admin-role, viewer-role]
+```
+
+Kubelook then asks for the role the first time the user opens the cluster and remembers it for good. The menu in the top bar switches it.
+A user who may use only one of the roles is not asked. In a kubeconfig, each context is a cluster of its own in the list, so there is no
+role to choose.
 
 The integration environment sets up exactly this on Vault 2.2.2 (`hack/vault-setup.sh`).
 

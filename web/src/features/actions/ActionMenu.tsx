@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { toast } from '../../components/Toasts';
 import { useAccess, type AccessCheck } from '../../api/access';
-import { Menu } from '../../components/Menu';
+import { Menu, type MenuItem } from '../../components/Menu';
 import { ACTIONS, missingPermission } from '../../kinds/actions';
 import { getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
@@ -29,7 +30,34 @@ export interface ActionMenuProps {
   /** The Deployment's earlier revisions for the rollback dialog. */
   revisions?: Revision[];
   clipboard?: Clipboard;
+  /** Items in front of the actions, such as "View logs" in the menu of a row. */
+  extra?: MenuItem[];
+  /** The accessible name of the button; with an icon the button shows only that. */
+  label?: string;
+  icon?: ReactNode;
+  defaultOpened?: boolean;
 }
+
+/** What the toast says when an action has been accepted. */
+const DONE: Record<string, string> = {
+  scale: 'Scaled',
+  restart: 'Restarted',
+  setImage: 'Image set',
+  rollback: 'Rolled back',
+  delete: 'Deleted',
+  evict: 'Evicted',
+  cordon: 'Cordoned',
+  uncordon: 'Uncordoned',
+  drain: 'Drain started',
+  taintAdd: 'Taint added',
+  taintRemove: 'Taint removed',
+  expandPVC: 'Expansion requested',
+  cronjobTrigger: 'Job started',
+  cronjobSuspend: 'Suspended',
+  cronjobResume: 'Resumed',
+  pause: 'Rollout paused',
+  resume: 'Rollout resumed',
+};
 
 function containerChoices(o: K8sObject): ContainerChoice[] {
   const pick = (path: string, init: boolean) =>
@@ -52,6 +80,10 @@ export function ActionMenu({
   disabled = false,
   revisions = [],
   clipboard,
+  extra = [],
+  label = 'Actions',
+  icon,
+  defaultOpened,
 }: ActionMenuProps) {
   const [active, setActive] = useState<string>();
   const { run, busy, error, reset } = useAction(cluster);
@@ -62,7 +94,7 @@ export function ActionMenu({
   const target = { group, resource, namespace, name };
   const checks: AccessCheck[] = known.map((a) => (ACTIONS[a] as (typeof ACTIONS)[string]).access(target));
   const access = useAccess(cluster, checks, known.length > 0);
-  if (known.length === 0) return null;
+  if (known.length === 0 && extra.length === 0) return null;
 
   const ref = { group, version, resource, namespace, name };
   const close = () => {
@@ -72,6 +104,7 @@ export function ActionMenu({
   const exec = async (action: string, params?: unknown) => {
     if (await run(action, ref, params)) {
       close();
+      toast({ title: `${DONE[action] ?? 'Done'}: ${kind} ${name}` });
       if (action === 'drain') void refreshJobs();
     }
   };
@@ -95,18 +128,23 @@ export function ActionMenu({
   return (
     <>
       <Menu
-        label="Actions"
+        label={label}
+        icon={icon}
+        defaultOpened={defaultOpened}
         disabled={disabled}
-        items={known.map((id, i) => {
-          const denied = access.data?.[i]?.allowed === false;
-          return {
-            label: (ACTIONS[id] as (typeof ACTIONS)[string]).label,
-            onClick: () => choose(id),
-            disabled: denied,
-            title: denied ? missingPermission(checks[i] as AccessCheck) : undefined,
-            danger: id === 'delete',
-          };
-        })}
+        items={[
+          ...extra,
+          ...known.map((id, i) => {
+            const denied = access.data?.[i]?.allowed === false;
+            return {
+              label: (ACTIONS[id] as (typeof ACTIONS)[string]).label,
+              onClick: () => choose(id),
+              disabled: denied,
+              title: denied ? missingPermission(checks[i] as AccessCheck) : undefined,
+              danger: id === 'delete',
+            };
+          }),
+        ]}
       />
       {active === 'scale' && (
         <ScaleDialog

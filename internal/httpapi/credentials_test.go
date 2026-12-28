@@ -58,7 +58,7 @@ func newCredEnv(t *testing.T) *credEnv {
 	cache := cluster.NewDiscoveryCache(h.fake, mgr.Registry())
 	vc := vault.NewClient(fv.URL(), fv.Client())
 	h.deps.Credentials = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(h.db), Sealer: sealer, Vault: vc, Clock: h.fake, Config: cfg,
+		Sessions: store.NewSessions(h.db), Roles: store.NewClusterRoles(h.db, h.fake), Sealer: sealer, Vault: vc, Clock: h.fake, Config: cfg,
 		Audit: audit.NewRecorder(h.db, h.fake, e.auditOut, func() string { return "audit-id" }), Registry: mgr.Registry(), Ender: mgr, Log: h.deps.Log,
 		Cache: cache,
 	})

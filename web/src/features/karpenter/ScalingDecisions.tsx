@@ -29,8 +29,8 @@ export function ScalingDecisions({ events, now }: { events: K8sObject[]; now: nu
   const shown = [...(groups.get(tab) ?? [])].sort((a, b) => Date.parse(when(b)) - Date.parse(when(a)));
   const label = TABS.find(([d]) => d === tab)?.[1] ?? '';
   return (
-    <>
-      <p>
+    <div className="kl-stack">
+      <p className="kl-dim">
         Kubernetes keeps events for a short time only, so this lists only the events the cluster still holds.
       </p>
       <Tabs
@@ -39,7 +39,8 @@ export function ScalingDecisions({ events, now }: { events: K8sObject[]; now: nu
         value={tab}
         onChange={setTab}
       >
-        <ul aria-label={label}>
+        {shown.length === 0 && <p className="kl-dim">No events.</p>}
+        <ul className="kl-rows" aria-label={label}>
           {shown.map((e, i) => (
             <li key={i}>
               <strong>{getString(e, 'reason')}</strong> {getString(e, 'message') || getString(e, 'note')}{' '}
@@ -48,6 +49,6 @@ export function ScalingDecisions({ events, now }: { events: K8sObject[]; now: nu
           ))}
         </ul>
       </Tabs>
-    </>
+    </div>
   );
 }

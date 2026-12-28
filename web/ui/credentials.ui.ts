@@ -36,27 +36,26 @@ test('adding a kubeconfig shows its clusters, saves a copy in this browser and r
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Add your credentials' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Kubeconfig', exact: true }).click();
   await page.getByLabel('Label').fill('work');
   await page.getByLabel('Kubeconfig', { exact: true }).fill(kubeconfig);
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();
 
   const rail = page.getByRole('navigation', { name: 'Clusters' });
-  await expect(rail.getByRole('heading', { name: 'work' })).toBeVisible();
   await expect(rail.getByRole('link', { name: 'prod' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Choose a cluster' })).toBeVisible();
-
-  await rail.getByRole('link', { name: 'prod' }).click();
+  // The only cluster opens by itself.
   await expect(page).toHaveURL(/\/c\/k(:|%3A)work%2Fprod$/);
 
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Saved credentials' })).toBeVisible();
   await expect(page.getByText('Kubeconfig', { exact: true }).last()).toBeVisible();
 
-  // Every full page load keeps the encrypted copy in IndexedDB and sends it back to the server.
+  // Every full page load keeps the encrypted copy in IndexedDB and sends it back to the server: first this one
+  // (a reload before that would cancel it), then the reload.
+  await expect.poll(() => restoreBodies.length).toBe(1);
   await page.reload();
   await expect(rail.getByRole('link', { name: 'prod' })).toBeVisible();
-  // Each full page load (/settings, then the reload) sends the saved copy; only the content matters.
-  await expect.poll(() => restoreBodies.length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => restoreBodies.length).toBe(2);
   for (const body of restoreBodies) expect(body).toEqual({ items: [{ sealed: 'v1.k.sealed.copy' }] });
 });
 
@@ -68,6 +67,7 @@ test('a server that rejects the kubeconfig has its message shown as text', async
     'POST /credentials/kubeconfig': (r) => r.fulfill(json({ error: { code: 'bad_request', message } }, 400)),
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Kubeconfig', exact: true }).click();
   await page.getByLabel('Label').fill('work');
   await page.getByLabel('Kubeconfig', { exact: true }).fill('x: y');
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();
@@ -87,6 +87,7 @@ test('after a key change the saved copies are dropped and the user is told', asy
     },
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Kubeconfig', exact: true }).click();
   await page.getByLabel('Label').fill('work');
   await page.getByLabel('Kubeconfig', { exact: true }).fill('x: y');
   await page.getByRole('button', { name: 'Add kubeconfig' }).click();

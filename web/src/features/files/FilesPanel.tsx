@@ -148,7 +148,7 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
   };
 
   return (
-    <div>
+    <div className="kl-section">
       {files.status === 'lost' && (
         <Banner kind="error" action={{ label: 'Reconnect', onClick: files.reconnect }}>
           The server connection was lost.

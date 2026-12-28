@@ -1,3 +1,4 @@
+import '../filter/filter.css';
 import { useState } from 'react';
 import { ApiError } from '../../api/client';
 import { useApi } from '../../api/context';

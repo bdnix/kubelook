@@ -21,7 +21,7 @@ describe('Graph', () => {
       '0',
     );
     expect(screen.getByRole('button', { name: 'Kustomization apps, failed' })).toBeInTheDocument();
-    expect(document.querySelectorAll('line')).toHaveLength(1);
+    expect(document.querySelectorAll('.graph-edge')).toHaveLength(1);
   });
 
   it('opens a node on click, Enter and Space', async () => {
@@ -101,5 +101,25 @@ describe('Graph', () => {
     );
     expect(screen.getByRole('button', { name: /<img src=x/ })).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('zooms out with its button and goes back to the whole graph', async () => {
+    render(<Graph label="g" nodes={nodes} edges={edges} onOpen={vi.fn()} />);
+    const whole = transform();
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(transform()).not.toBe(whole);
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reset the view' }));
+    expect(transform()).toBe(whole);
+  });
+
+  it('draws an edge that points back to the left', () => {
+    render(<Graph label="g" nodes={nodes} edges={[...edges, { from: 'ks', to: 'git' }]} onOpen={vi.fn()} />);
+    const starts = [...document.querySelectorAll('.graph-edge')].map((p) =>
+      Number(/^M(-?[\d.]+)/.exec(p.getAttribute('d') ?? '')?.[1]),
+    );
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toBeGreaterThan(starts[0] as number);
   });
 });

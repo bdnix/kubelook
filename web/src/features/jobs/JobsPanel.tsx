@@ -19,7 +19,7 @@ export function JobsPanel({ onOffer }: JobsPanelProps) {
   };
   return (
     <section className="jobs" aria-label="Jobs">
-      <ul>
+      <ul className="kl-rows">
         {list.map((job) => (
           <JobRow key={job.id} job={job} busy={retry.isPending} onOffer={handle} />
         ))}

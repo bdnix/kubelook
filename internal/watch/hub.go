@@ -278,6 +278,22 @@ func (h *Hub) stopSession(hash string) {
 	}
 }
 
+// Relist makes the session's watches of the cluster list again: it was opened with another role, and what is on the
+// screen must be what that role may see.
+func (h *Hub) Relist(sess session.Session, cluster string) {
+	h.mu.Lock()
+	var mine []*upstream
+	for _, u := range h.order {
+		if u.key.UserID == sess.UserID && u.key.Cluster == cluster {
+			mine = append(mine, u)
+		}
+	}
+	h.mu.Unlock()
+	for _, u := range mine {
+		u.send(command{kind: cmdRelist})
+	}
+}
+
 // Stats counts the hub's current watches, subscribers and cached objects.
 func (h *Hub) Stats() Stats {
 	h.mu.Lock()

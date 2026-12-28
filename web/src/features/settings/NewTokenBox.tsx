@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { VaultTokenForm } from '../credentials/VaultTokenForm';
 
 /**
@@ -6,14 +7,13 @@ import { VaultTokenForm } from '../credentials/VaultTokenForm';
  */
 export function NewTokenBox() {
   return (
-    <section aria-label="Replace the Vault token">
-      <h2>Replace the Vault token</h2>
+    <Section card title="Replace the Vault token">
       <p>Open terminals, logs and editors are not closed.</p>
       <VaultTokenForm
         label="Paste a new Vault token"
         submitLabel="Replace Vault token"
         formLabel="Replace the Vault token"
       />
-    </section>
+    </Section>
   );
 }

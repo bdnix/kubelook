@@ -1,4 +1,4 @@
-import { Modal } from '@mantine/core';
+import { Group, Modal, Stack } from '@mantine/core';
 import { useEffect, useState, type ReactNode } from 'react';
 
 /**
@@ -46,5 +46,19 @@ export function Dialog({
     >
       {children}
     </Modal>
+  );
+}
+
+/** The content of a dialog, evenly spaced. */
+export function DialogBody({ children }: { children: ReactNode }) {
+  return <Stack gap="md">{children}</Stack>;
+}
+
+/** The buttons of a dialog, at its end: Cancel first, the action last. */
+export function DialogActions({ children }: { children: ReactNode }) {
+  return (
+    <Group justify="flex-end" gap="sm">
+      {children}
+    </Group>
   );
 }

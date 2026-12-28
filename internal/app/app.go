@@ -2,7 +2,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -19,7 +18,7 @@ import (
 	"github.com/bdnix/kubelook/internal/version"
 )
 
-const usage = "usage: kubelook <serve|migrate|audit-cleanup|version>"
+const usage = "usage: kubelook <serve|audit-cleanup|version>"
 
 // Main is the whole program. args excludes the program name. It returns the exit code.
 func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -44,8 +43,6 @@ func mainWithContext(ctx context.Context, args []string, stdout, stderr io.Write
 		return 0
 	case "serve":
 		return serve(ctx, stdout, stderr, getenv)
-	case "migrate":
-		return migrate(ctx, stdout, stderr, getenv)
 	case "audit-cleanup":
 		return auditCleanup(ctx, stdout, stderr, getenv)
 	default:
@@ -64,16 +61,14 @@ func loadConfig(getenv func(string) string) (*config.Config, error) {
 	return config.Load(path, getenv)
 }
 
-// auditCleanup deletes audit records older than audit.retentionDays. It connects with KUBELOOK_AUDIT_CLEANUP_DATABASE_URL
-// when that is set (credentials allowed to delete audit records, for deployments that give the server fewer rights),
-// and otherwise with the server's database URL.
+// auditCleanup deletes audit records older than audit.retentionDays.
 func auditCleanup(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) int {
 	cfg, err := loadConfig(getenv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "audit-cleanup: %v\n", err)
 		return 1
 	}
-	db, err := store.Open(ctx, cmp.Or(getenv("KUBELOOK_AUDIT_CLEANUP_DATABASE_URL"), cfg.DatabaseURL))
+	db, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "audit-cleanup: %v\n", err)
 		return 1
@@ -114,28 +109,5 @@ func serve(ctx context.Context, stdout, stderr io.Writer, getenv func(string) st
 		_, _ = fmt.Fprintf(stderr, "serve: %v\n", err)
 		return 1
 	}
-	return 0
-}
-
-// migrate applies the embedded migrations. It connects with KUBELOOK_MIGRATE_DATABASE_URL when that is set (credentials
-// allowed to change the schema, for deployments that give the server fewer rights), and otherwise with the server's
-// database URL.
-func migrate(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) int {
-	cfg, err := loadConfig(getenv)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
-		return 1
-	}
-	db, err := store.Open(ctx, cmp.Or(getenv("KUBELOOK_MIGRATE_DATABASE_URL"), cfg.DatabaseURL))
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
-		return 1
-	}
-	defer func() { _ = db.Close() }()
-	if err := store.Migrate(ctx, db, store.Migrations()); err != nil {
-		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
-		return 1
-	}
-	_, _ = fmt.Fprintln(stdout, "migrate: schema is up to date")
 	return 0
 }

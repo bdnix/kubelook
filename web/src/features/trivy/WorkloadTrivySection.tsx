@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { Link } from 'react-router';
 import { getString } from '../../lib/path';
 import { resourcePath } from '../../lib/paths';
@@ -7,9 +8,8 @@ import type { ReportRef } from './TrivyOverview';
 export function WorkloadTrivySection({ cluster, reports }: { cluster: string; reports: ReportRef[] }) {
   if (reports.length === 0) return null;
   return (
-    <section aria-label="Trivy">
-      <h3>Trivy</h3>
-      <ul>
+    <Section title="Trivy" level={3}>
+      <ul className="kl-rows">
         {reports.map((r) => {
           const s = (r.object.report as { summary?: Record<string, number> } | undefined)?.summary ?? {};
           const name = getString(r.object, 'metadata.name');
@@ -32,6 +32,6 @@ export function WorkloadTrivySection({ cluster, reports }: { cluster: string; re
           );
         })}
       </ul>
-    </section>
+    </Section>
   );
 }

@@ -124,7 +124,7 @@ export function BulkConfirm({
           />
         </>
       )}
-      <ul className="bulk-names">
+      <ul className="kl-rows bulk-names">
         {names.map((name) => (
           <li key={name}>{name}</li>
         ))}

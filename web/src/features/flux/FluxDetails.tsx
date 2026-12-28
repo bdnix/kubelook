@@ -1,3 +1,4 @@
+import { DataTable, Facts, Section, Toolbar } from '../../components/Page';
 import { Loading } from '../../components/Loading';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -16,16 +17,6 @@ import type { InventoryEntry } from './graph';
 
 const WITH_INVENTORY = ['Kustomization', 'HelmRelease'];
 const RESUME_FIRST = 'Resume the object before reconciling.';
-
-function Row({ label, value }: { label: string; value: string }) {
-  if (value === '') return null;
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </>
-  );
-}
 
 function Inventory({
   cluster,
@@ -57,10 +48,9 @@ function Inventory({
     );
   if (!query.data) return <Loading label="Loading the inventory…" />;
   return (
-    <section aria-label="Inventory">
-      <h3>Inventory</h3>
+    <Section title="Inventory" level={3}>
       {query.data.note && <p>{query.data.note}</p>}
-      <ul aria-label="Inventory">
+      <ul className="kl-rows" aria-label="Inventory">
         {query.data.entries.map((e) => (
           <li key={`${e.group}/${e.kind}/${e.namespace}/${e.name}`}>
             <Link
@@ -75,7 +65,7 @@ function Inventory({
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -100,9 +90,8 @@ export function FluxDetails({ cluster, group, version, resource, kind, object, n
   const target = { group, version, resource, namespace, name };
   const history = getArray(object, 'status.history');
   return (
-    <section aria-label="Flux">
-      <h3>Flux</h3>
-      <div>
+    <Section title="Flux" level={3}>
+      <Toolbar>
         <Button
           disabled={suspended || busy}
           title={suspended ? RESUME_FIRST : undefined}
@@ -120,19 +109,21 @@ export function FluxDetails({ cluster, group, version, resource, kind, object, n
             </Button>
           </>
         )}
-      </div>
+      </Toolbar>
       <ErrorText message={error} />
-      <dl>
-        <Row label="Last applied revision" value={getString(object, 'status.lastAppliedRevision')} />
-        <Row label="Last attempted revision" value={getString(object, 'status.lastAttemptedRevision')} />
-        <Row label="Artifact revision" value={getString(object, 'status.artifact.revision')} />
-      </dl>
+      <Facts
+        items={[
+          ['Last applied revision', getString(object, 'status.lastAppliedRevision')],
+          ['Last attempted revision', getString(object, 'status.lastAttemptedRevision')],
+          ['Artifact revision', getString(object, 'status.artifact.revision')],
+        ]}
+      />
       <Conditions conditions={getArray(object, 'status.conditions')} now={now} />
       {WITH_INVENTORY.includes(kind) && (
         <Inventory cluster={cluster} group={group} kind={kind} namespace={namespace} name={name} />
       )}
       {kind === 'HelmRelease' && history.length > 0 && (
-        <table aria-label="History">
+        <DataTable label="History">
           <thead>
             <tr>
               <th>Chart</th>
@@ -151,8 +142,8 @@ export function FluxDetails({ cluster, group, version, resource, kind, object, n
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
-    </section>
+    </Section>
   );
 }

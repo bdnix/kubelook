@@ -1,9 +1,16 @@
+import { useMe } from '../../api/me';
+import { podStatus } from '../../kinds/core/pods';
+import { LogViewer } from '../logs/LogViewer';
+import { IconX } from '@tabler/icons-react';
+import { EmptyState } from '../../components/EmptyState';
+import './details.css';
+import { Toolbar } from '../../components/Page';
 import { Tabs } from '../../components/Tabs';
 import { Loading } from '../../components/Loading';
 import { useEffect, useState } from 'react';
 import { useAccess } from '../../api/access';
 import { Banner } from '../../components/Banner';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
 import { StatusBadge } from '../../components/StatusBadge';
 import { getKind } from '../../kinds/registry';
 import { useNow } from '../../lib/clock';
@@ -21,7 +28,7 @@ import { ContainerPicker, runningContainers } from '../shell/ContainerPicker';
 import { OpenShell } from '../shell/OpenShell';
 import { EventsTab } from './EventsTab';
 import { MetricsPanel } from '../metrics/MetricsPanel';
-import { OverviewTab } from './OverviewTab';
+import { OverviewTab, PodProblem } from './OverviewTab';
 import { RelatedTab } from './RelatedTab';
 import { RelatedMap } from '../resourcemap/RelatedMap';
 import { useFocusReturn, useKindItems, useObject, useOwnerChain, useResourceInfo } from './useDetails';
@@ -40,6 +47,8 @@ export interface DrawerProps {
   namespace: string;
   name: string;
   onClose: () => void;
+  /** The tab shown first; a list's row menu can ask for the YAML. */
+  initialTab?: TabId | undefined;
 }
 
 /** The kinds whose details have a map of the objects linked to them. */
@@ -83,9 +92,9 @@ function PodFiles({ cluster, pod }: { cluster: string; pod: K8sObject }) {
   const containers = runningContainers(pod);
   const [chosen, setChosen] = useState<string>();
   const container = containers.some((c) => c.name === chosen) ? (chosen ?? '') : (containers[0]?.name ?? '');
-  if (containers.length === 0) return <p>No container of this pod is running.</p>;
+  if (containers.length === 0) return <EmptyState title="No container of this pod is running." />;
   return (
-    <div>
+    <div className="kl-stack">
       <ContainerPicker containers={containers} value={container} onChange={setChosen} />
       <FilesPanel
         target={{
@@ -97,6 +106,14 @@ function PodFiles({ cluster, pod }: { cluster: string; pod: K8sObject }) {
       />
     </div>
   );
+}
+
+/** The names of a pod's containers; one empty name, the default container, when there are none. */
+function containersOf(pod: K8sObject): string[] {
+  const names = getArray(pod, 'spec.containers')
+    .map((c) => getString(c, 'name'))
+    .filter((n) => n !== '');
+  return names.length > 0 ? names : [''];
 }
 
 function LogsTab({
@@ -111,39 +128,60 @@ function LogsTab({
   pods: K8sObject[];
 }) {
   const open = useDock().open;
+  const me = useMe();
+  const maxLines = me.state === 'signedIn' ? me.me.limits.logsLiveBufferLines : 10000;
   const targets = kind === 'Pod' ? [object] : podsOfWorkload(object, pods);
-  if (targets.length === 0) return <p>No pods to show logs for.</p>;
+  if (targets.length === 0) return <EmptyState title="No pods to show logs for." />;
+  const only = kind === 'Pod' ? object : undefined;
   return (
-    <ul>
-      {targets.map((p) => {
-        const name = getString(p, 'metadata.name');
-        const containers = getArray(p, 'spec.containers')
-          .map((c) => getString(c, 'name'))
-          .filter((n) => n !== '');
-        return (
-          <li key={getString(p, 'metadata.uid') || name}>
-            <Button
-              onClick={() =>
-                open(
-                  logTab({
-                    cluster,
-                    namespace: getString(p, 'metadata.namespace'),
-                    pod: name,
-                    containers: containers.length > 0 ? containers : [''],
-                  }),
-                )
-              }
-            >{`Open logs for ${name}`}</Button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="kl-stack">
+      <ul className="kl-rows">
+        {targets.map((p) => {
+          const name = getString(p, 'metadata.name');
+          return (
+            <li key={getString(p, 'metadata.uid') || name}>
+              <Button
+                onClick={() =>
+                  open(
+                    logTab({
+                      cluster,
+                      namespace: getString(p, 'metadata.namespace'),
+                      pod: name,
+                      containers: containersOf(p),
+                    }),
+                  )
+                }
+              >{`Open logs for ${name}`}</Button>
+              {!only && <span className="kl-dim">{podStatus(p)}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {only && (
+        <LogViewer
+          key={getString(only, 'metadata.uid')}
+          cluster={cluster}
+          namespace={getString(only, 'metadata.namespace')}
+          pod={getString(only, 'metadata.name')}
+          containers={containersOf(only)}
+          maxLines={maxLines}
+        />
+      )}
+    </div>
   );
 }
 
 /** The right-hand drawer of one object: Overview, YAML, Events, Logs, Files and Related. */
-export function DetailsDrawer({ cluster, group, kind, namespace, name, onClose }: DrawerProps) {
-  const [tab, setTab] = useState<TabId>('overview');
+export function DetailsDrawer({
+  cluster,
+  group,
+  kind,
+  namespace,
+  name,
+  onClose,
+  initialTab = 'overview',
+}: DrawerProps) {
+  const [tab, setTab] = useState<TabId>(initialTab);
   const state = useObject(cluster, group, kind, namespace, name);
   const object = state.state === 'found' || state.state === 'deleted' ? state.object : undefined;
   const now = useNow(MINUTE);
@@ -177,7 +215,9 @@ export function DetailsDrawer({ cluster, group, kind, namespace, name, onClose }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Escape in a menu, a list or a dialog in front of the drawer closes that alone.
+      const inFront = e.target instanceof Element && e.target.closest('[role="menu"], [role="dialog"]');
+      if (e.key === 'Escape' && !inFront) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -196,48 +236,62 @@ export function DetailsDrawer({ cluster, group, kind, namespace, name, onClose }
       role="region"
       className="details"
     >
-      <header>
-        <h2>{name}</h2>
-        <span>{descriptor.title === kind ? kind : kind}</span>
-        {object && descriptor.status && <StatusBadge status={descriptor.status(object)} />}
-        {object && isCore && kind === 'Pod' && <OpenShell cluster={cluster} pod={object} />}
-        {object && isCore && kind === 'Pod' && <DebugButton cluster={cluster} pod={object} />}
-        {object && isCore && kind === 'Node' && <NodeShellButton cluster={cluster} node={object} />}
-        {object && info && (
-          <ActionMenu
-            cluster={cluster}
-            object={object}
-            group={info.group}
-            version={info.version}
-            resource={info.resource}
-            kind={kind}
-            actions={descriptor.actions ?? []}
-            disabled={state.state === 'deleted'}
-            revisions={kind === 'Deployment' ? revisionsOf(object, childrenOf(uid, replicaSets)) : []}
-          />
+      <header className="details-head">
+        <div className="details-title">
+          <h2>{name}</h2>
+          {object && info && (
+            <ActionMenu
+              cluster={cluster}
+              object={object}
+              group={info.group}
+              version={info.version}
+              resource={info.resource}
+              kind={kind}
+              actions={descriptor.actions ?? []}
+              disabled={state.state === 'deleted'}
+              revisions={kind === 'Deployment' ? revisionsOf(object, childrenOf(uid, replicaSets)) : []}
+            />
+          )}
+          <IconButton label="Close details" icon={<IconX size={16} />} onClick={onClose} />
+        </div>
+        <div className="details-meta">
+          <span>{kind}</span>
+          {namespace !== '' && <span>{namespace}</span>}
+          {object && descriptor.status && <StatusBadge status={descriptor.status(object)} />}
+        </div>
+        {object && isCore && (kind === 'Pod' || kind === 'Node') && (
+          <Toolbar>
+            {kind === 'Pod' && <OpenShell cluster={cluster} pod={object} />}
+            {kind === 'Pod' && <DebugButton cluster={cluster} pod={object} />}
+            {kind === 'Node' && <NodeShellButton cluster={cluster} node={object} />}
+          </Toolbar>
         )}
-        <Button aria-label="Close details" onClick={onClose}>
-          ×
-        </Button>
       </header>
       {state.state === 'deleted' && <Banner kind="warning">This object was deleted.</Banner>}
       {state.state === 'error' && <Banner kind="error">{state.message}</Banner>}
-      {state.state === 'missing' && <p>{`${kind} ${name} was not found.`}</p>}
+      {state.state === 'missing' && (
+        <EmptyState title={`${kind} ${name} was not found.`}>
+          It may have been deleted, or the link points at another namespace.
+        </EmptyState>
+      )}
       {state.state === 'loading' && <Loading />}
       {object && (
         <>
           <Tabs label="Details" tabs={tabs} value={tab} onChange={setTab}>
-            {tab === 'overview' && <MetricsPanel cluster={cluster} kind={kind} object={object} />}
             {tab === 'overview' && (
-              <OverviewTab
-                cluster={cluster}
-                group={group}
-                kind={kind}
-                object={object}
-                now={now}
-                chain={chain}
-                pods={pods}
-              />
+              <div className="kl-stack">
+                {isCore && kind === 'Pod' && <PodProblem pod={object} />}
+                <MetricsPanel cluster={cluster} kind={kind} object={object} />
+                <OverviewTab
+                  cluster={cluster}
+                  group={group}
+                  kind={kind}
+                  object={object}
+                  now={now}
+                  chain={chain}
+                  pods={pods}
+                />
+              </div>
             )}
             {tab === 'yaml' && info && (
               <EditorTab

@@ -1,3 +1,5 @@
+import { IconBox } from '@tabler/icons-react';
+import { Select } from '../../components/Select';
 import { getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 
@@ -38,15 +40,13 @@ export function ContainerPicker({
   onChange: (name: string) => void;
 }) {
   return (
-    <label>
-      Container
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {containers.map((c) => (
-          <option key={`${c.kind}-${c.name}`} value={c.name}>
-            {`${c.name}${SUFFIX[c.kind]}`}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label="Container"
+      hideLabel
+      value={value}
+      onChange={onChange}
+      icon={<IconBox size={14} />}
+      options={containers.map((c) => ({ value: c.name, label: `${c.name}${SUFFIX[c.kind]}` }))}
+    />
   );
 }

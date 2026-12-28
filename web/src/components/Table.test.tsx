@@ -200,4 +200,43 @@ describe('Table', () => {
     expect(disconnect).toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+
+  it('one box selects every row in view and clears them again', async () => {
+    const onSelectionChange = vi.fn();
+    renderTable([obj(1), obj(2)], { onSelectionChange });
+    const all = screen.getByRole('checkbox', { name: 'Select all Pods' });
+    await userEvent.click(all);
+    expect(onSelectionChange).toHaveBeenLastCalledWith(['uid-1', 'uid-2']);
+    expect(all).toBeChecked();
+    await userEvent.click(all);
+    expect(onSelectionChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it('a click on the name opens the row once, and a double click on it does not open it again', async () => {
+    const onOpen = vi.fn();
+    renderTable([obj(1)], { onOpen });
+    await userEvent.click(screen.getByRole('button', { name: 'pod-001' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('keys pressed on a control inside the grid are left to that control', () => {
+    const onOpen = vi.fn();
+    renderTable([obj(1)], { onOpen, rowActions: () => <button type="button">Menu</button> });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Menu' }), { key: 'Enter' });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('shows placeholders while loading, then the empty state, or that the name filter matches nothing', async () => {
+    const { unmount } = renderTable([], { loading: true, empty: <p>No pods here</p> });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    expect(screen.queryByText('No pods here')).toBeNull();
+    unmount();
+    const second = renderTable([], { empty: <p>No pods here</p> });
+    expect(screen.getByText('No pods here')).toBeInTheDocument();
+    second.unmount();
+    renderTable([obj(1)], { empty: <p>No pods here</p> });
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz');
+    expect(await screen.findByText(/Nothing in the list contains “zzz”/)).toBeInTheDocument();
+    expect(screen.queryByText('No pods here')).toBeNull();
+  });
 });

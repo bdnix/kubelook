@@ -179,4 +179,24 @@ describe('live store', () => {
   it('keyId treats an empty group as core', () => {
     expect(keyId({ ...key, group: '' })).toBe(keyId(key));
   });
+
+  it('opens the lists of a cluster again that ended with an error, and leaves the others', () => {
+    const { store, entry } = setup();
+    const nodes: LiveKey = { ...key, resource: 'nodes' };
+    const elsewhere: LiveKey = { ...key, cluster: 'v:dev' };
+    for (const k of [key, nodes, elsewhere]) store.getState().subscribe(k);
+    FakeWebSocket.last.serverOpen();
+    const refuse = (ch: number) =>
+      FakeWebSocket.last.serverSend({ ch, t: 'error', d: { code: 'forbidden', message: 'no' } });
+    refuse(1);
+    FakeWebSocket.last.serverSend({ ch: 2, t: 'snapshot', d: { items: [pod('1', 'n1')], more: false } });
+    refuse(3);
+    store.getState().retry('v:prod');
+    expect(entry()?.status).toBe('loading');
+    expect(entry(nodes)?.items).toHaveLength(1);
+    expect(entry(elsewhere)?.status).toBe('error');
+    const opened = FakeWebSocket.last.frames.filter((f) => f.op === 'watch.open');
+    expect(opened).toHaveLength(4);
+    expect((opened[3]?.d as LiveKey).resource).toBe('pods');
+  });
 });

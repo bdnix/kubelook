@@ -16,6 +16,8 @@ export function Select({
   onChange,
   icon,
   disabled,
+  title,
+  size = 'sm',
   w,
 }: {
   label: string;
@@ -25,11 +27,15 @@ export function Select({
   onChange: (value: string) => void;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Why it is disabled, shown on hover. */
+  title?: string | undefined;
+  size?: 'xs' | 'sm';
   w?: number | string;
 }) {
   return (
     <NativeSelect
-      size="sm"
+      size={size}
+      title={title}
       w={w}
       label={hideLabel ? undefined : label}
       aria-label={hideLabel ? label : undefined}

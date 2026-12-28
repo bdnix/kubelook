@@ -16,10 +16,10 @@ without pasting them again.
 ## How to get to it (user POV)
 
 - Open `http://localhost:8080` and choose `Sign in with GitHub`.
-- On `Add your credentials`, paste a token into `Vault token` and choose `Add Vault token`.
-- On the same page, in the form `Add a kubeconfig`, fill `Label` and `Kubeconfig` (or pick a `Kubeconfig file`) and choose
+- On `Add your credentials`, choose the type `Vault token`, then paste a token into `Vault token` and choose `Add Vault token`.
+- On the same page, choose the type `Kubeconfig`; in the form `Add a kubeconfig`, fill `Label` and `Kubeconfig` (or pick a `Kubeconfig file`) and choose
   `Add kubeconfig`.
-- Choose `Sign out` at the top of any page.
+- Open the user menu (the round button at the top right of any page) and choose `Sign out`.
 
 ## Driving it with Playwright
 
@@ -29,17 +29,18 @@ Preconditions:
 - The stand-in signs in the user `signIn` announces: `scripts/demo.sh signin-as alice|bob`.
 
 - **Sign in.** `signIn(page, "alice")`. The heading `Add your credentials` appears.
-- **Add a token.** Fill `getByLabel("Vault token", { exact: true })` with `demo("token", "alice")` and choose the button
+- **Add a token.** Choose the button `Vault token`, fill `getByLabel("Vault token", { exact: true })` with `demo("token", "alice")` and choose the button
   `Add Vault token`. The `navigation` named `Clusters` has the link `demo`.
-- **Roles.** For alice, the select `Role for demo` has the options `devops-role` and `viewer-role`. For bob there is no such
-  select.
+- **Roles.** The first time alice opens `demo`, it asks `Open demo as` with the buttons `devops-role` and `viewer-role`, and
+  remembers the answer for good, also in the next session. The menu in the top bar shows the role and changes it. For bob
+  it opens without asking.
 - **Open.** `openDemo(page)`. The URL matches `/c/v%3Ademo` and no `Opening the cluster…` status stays.
-- **Kubeconfig.** In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
+- **Kubeconfig.** Choose the button `Kubeconfig`. In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
   (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has a group `verify-kc` with the link
   `kind-kubelook-demo`. Opening it shows no `alert`.
-- **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out`: `Sign in with GitHub` shows and the rail is
+- **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out` in the user menu: `Sign in with GitHub` shows and the rail is
   gone. Sign in again without pasting: `demo` is back.
-- **Proof.** `proof()` on the empty credentials page, the opened cluster, bob's rail, the signed-out page and the restored
+- **Proof.** `proof()` on the empty credentials page, the opened cluster, bob's cluster, the signed-out page and the restored
   rail. Run: `scripts/drive.sh journeys/sign-in-and-credentials.spec.ts`.
 
 ## Gotchas

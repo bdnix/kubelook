@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test/render';
@@ -21,8 +21,7 @@ describe('ClusterRail favourites', () => {
   it('a star button per cluster says whether it is a favourite and toggles it', async () => {
     const onToggle = vi.fn();
     renderApp(<ClusterRail sources={sources} favourites={['v:b']} onToggleFavourite={onToggle} />);
-    const fav = screen.getByRole('group', { name: 'Favourites' });
-    const pinned = within(fav).getByRole('button', { name: 'Remove b from favourites' });
+    const pinned = screen.getByRole('button', { name: 'Remove b from favourites' });
     expect(pinned).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(pinned);
     expect(onToggle).toHaveBeenLastCalledWith('v:b', false);

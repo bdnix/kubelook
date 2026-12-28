@@ -155,8 +155,8 @@ describe('DetailsDrawer', () => {
       'Related',
       'Resources',
     ]);
-    expect(screen.getByRole('img', { name: 'healthy' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Containers' })).toBeInTheDocument();
+    expect(screen.getAllByText('Running')[0]).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Containers' })).toHaveTextContent('nginx');
   });
 
   it('follows the owner chain with plain reads', async () => {
@@ -315,6 +315,17 @@ describe('DetailsDrawer', () => {
         name: 'ReplicaSet/web-abc',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('has no files to show while no container of the pod runs, and still offers its logs', async () => {
+    mount();
+    await connected();
+    snapshot(1, [{ ...pod, spec: {}, status: { phase: 'Pending' } }]);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Files' }));
+    expect(screen.getByText('No container of this pod is running.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Logs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open logs for web-1' }));
+    expect(dockStore.getState().tabs[0]?.props).toMatchObject({ pod: 'web-1', containers: [''] });
   });
 
   it('a Deployment lists its ReplicaSets as children', async () => {

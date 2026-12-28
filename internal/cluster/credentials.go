@@ -58,6 +58,8 @@ type Ender interface {
 // Deps are the dependencies of Credentials.
 type Deps struct {
 	Sessions *store.Sessions
+	// Roles are the roles the user chose for clusters, in any session.
+	Roles    *store.ClusterRoles
 	Sealer   *crypto.Sealer
 	Vault    vault.API
 	Clock    clock.Clock
@@ -249,6 +251,11 @@ func (c *Credentials) openedRoles(ctx context.Context, sess session.Session) (ma
 		roles[r.Ref] = string(pt)
 	}
 	return roles, nil
+}
+
+// chosenRoles returns the roles the user chose, in this session or an earlier one, by cluster ID.
+func (c *Credentials) chosenRoles(ctx context.Context, sess session.Session) (map[string]string, error) {
+	return c.d.Roles.List(ctx, sess.UserID)
 }
 
 func (c *Credentials) invalidateDiscovery(sess session.Session) {

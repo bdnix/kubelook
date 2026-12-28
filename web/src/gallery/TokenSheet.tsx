@@ -101,7 +101,7 @@ export function TokenSheet() {
         </Stack>
         <Stack gap="md">
           <Stack gap={2}>
-            <Title order={1}>Heading 1, Inter</Title>
+            <Title order={1}>Heading 1, Figtree</Title>
             <Title order={2}>Heading 2</Title>
             <Title order={3}>Heading 3</Title>
             {SIZES.map((size) => (

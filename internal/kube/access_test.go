@@ -219,3 +219,22 @@ func TestCanAll_OrderAndLimit(t *testing.T) {
 	_, err = e.access.CanAll(t.Context(), sessA, "c", []kube.Check{{Verb: "get", Resource: "x"}})
 	require.Error(t, err)
 }
+
+func TestForget_AsksAgainOnThatClusterOnly(t *testing.T) {
+	e := newAccessEnv()
+	for _, id := range []string{"c", "d"} {
+		_, _, err := e.access.Can(t.Context(), sessA, id, listPods)
+		require.NoError(t, err)
+	}
+	require.EqualValues(t, 2, e.ssarCalls.Load())
+	e.ssar = func(*authv1.ResourceAttributes) (bool, error) { return true, nil }
+
+	e.access.Forget(sessA, "c")
+
+	ok, _ := e.can(t, listPods)
+	assert.True(t, ok, "the answer of the new role")
+	ok, _, err := e.access.Can(t.Context(), sessA, "d", listPods)
+	require.NoError(t, err)
+	assert.False(t, ok, "still the known answer")
+	assert.EqualValues(t, 3, e.ssarCalls.Load())
+}

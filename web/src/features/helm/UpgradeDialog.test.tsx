@@ -102,6 +102,25 @@ describe('UpgradeDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText('The repository has no chart web.')).toBeInTheDocument();
   });
+
+  it('closes on Escape without starting anything', async () => {
+    const { api, onClose } = mount();
+    await screen.findByRole('textbox', { name: 'Values (YAML)' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.calls.some((c) => c.path.endsWith('/jobs'))).toBe(false);
+  });
+
+  it('says what is wrong with values that are not YAML, and offers no preview', async () => {
+    mount();
+    const editor = await screen.findByRole('textbox', { name: 'Values (YAML)' });
+    await waitFor(() => expect(editor).toHaveValue('replicas: 3\n'));
+    await userEvent.clear(editor);
+    await userEvent.click(editor);
+    await userEvent.paste('a: [1');
+    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  });
 });
 
 describe('InstallDialog', () => {
@@ -151,5 +170,16 @@ describe('InstallDialog', () => {
   it('keeps Install off until the form is complete', async () => {
     mount();
     expect(await screen.findByRole('button', { name: 'Install' })).toBeDisabled();
+  });
+
+  it('says what is wrong with values that are not YAML, and closes on Escape', async () => {
+    const onClose = vi.fn();
+    renderApp(<InstallDialog cluster="c" onClose={onClose} />, { client: helmApi().client });
+    await userEvent.click(await screen.findByRole('textbox', { name: 'Values (YAML)' }));
+    await userEvent.paste('a: [1');
+    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });

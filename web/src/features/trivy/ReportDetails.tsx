@@ -1,3 +1,6 @@
+import { StatusBadge } from '../../components/StatusBadge';
+import type { Severity } from '../../kinds/types';
+import { DataTable, Section, Toolbar } from '../../components/Page';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { encodeUtf8 } from '../../lib/bytes';
@@ -9,6 +12,11 @@ import { useAction } from '../actions/useAction';
 import { exportFindings } from './exportFindings';
 import { findingsOf } from './findings';
 import { rescanConfirmed } from '../../kinds/trivy';
+
+function findingSeverity(s: string): Severity {
+  if (s === 'CRITICAL' || s === 'HIGH') return 'error';
+  return s === 'MEDIUM' ? 'warning' : 'unknown';
+}
 
 export interface ReportDetailsProps {
   cluster: string;
@@ -38,17 +46,16 @@ export function ReportDetails({
   const save = (format: 'csv' | 'json') =>
     saveFile(`${name}-findings.${format}`, encodeUtf8(exportFindings(format, findings)));
   return (
-    <section aria-label="Findings">
-      <h3>Findings</h3>
-      <div>
+    <Section title="Findings" level={3}>
+      <Toolbar>
         <Button onClick={() => setAsking(true)}>Rescan</Button>
         <Button onClick={() => save('csv')}>Export CSV</Button>
         <Button onClick={() => save('json')}>Export JSON</Button>
-      </div>
+      </Toolbar>
       {findings.length === 0 ? (
         <p>This report has no findings.</p>
       ) : (
-        <table aria-label="Findings">
+        <DataTable label="Findings">
           <thead>
             <tr>
               {['ID', 'Subject', 'Detail', 'Severity', 'Title'].map((h) => (
@@ -62,12 +69,14 @@ export function ReportDetails({
                 <td>{f.id}</td>
                 <td>{f.subject}</td>
                 <td>{f.detail}</td>
-                <td>{f.severity}</td>
+                <td>
+                  <StatusBadge status={{ text: f.severity, severity: findingSeverity(f.severity) }} />
+                </td>
                 <td>{f.title}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
       {asking && (
         <ConfirmDialog
@@ -91,6 +100,6 @@ export function ReportDetails({
           </p>
         </ConfirmDialog>
       )}
-    </section>
+    </Section>
   );
 }

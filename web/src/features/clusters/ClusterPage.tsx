@@ -1,7 +1,11 @@
+import { EmptyState } from '../../components/EmptyState';
+import { Loading } from '../../components/Loading';
+import { clusterPath } from '../../lib/paths';
 import { Route, Routes, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { useOpenCluster } from '../../api/open';
 import { Banner } from '../../components/Banner';
+import { ChooseRole, useUndecided } from './Roles';
 import { useClusters } from './useClusters';
 import { NoAccessPage } from '../shell/NoAccessPage';
 import { PodFilesPage } from '../files/PodFilesPage';
@@ -24,17 +28,30 @@ export function ClusterPage() {
   const clusters = useClusters();
   const known = !clusters.data || clusters.data.some((s) => s.clusters.some((c) => c.id === cluster));
   // Every page of the cluster needs it open: this is the one place that opens it.
-  const opened = useOpenCluster(cluster, known);
+  const undecided = useUndecided(cluster);
+  const opened = useOpenCluster(cluster, known && !undecided);
   // A link to a cluster that is not in the session (a kubeconfig that was never uploaded, or one that is gone).
   if (clusters.data && !clusters.data.some((s) => s.clusters.some((c) => c.id === cluster))) {
     return <NoAccessPage reason="unknown" />;
   }
+  if (undecided) return <ChooseRole cluster={undecided} />;
   if (opened.status === 'error') {
+    const entry = clusters.data?.flatMap((s) => s.clusters).find((c) => c.id === cluster);
+    // The role may be the reason, so another one can be tried.
+    if (entry && (entry.roles?.length ?? 0) > 1)
+      return (
+        <>
+          <Banner kind="error" title={`${entry.name} did not open`}>
+            {opened.error.message}
+          </Banner>
+          <ChooseRole cluster={entry} />
+        </>
+      );
     if (opened.error instanceof ApiError && opened.error.code === 'forbidden')
       return <NoAccessPage reason="forbidden" />;
     return <Banner kind="error">{opened.error.message}</Banner>;
   }
-  if (opened.status === 'opening') return <p role="status">Opening the cluster…</p>;
+  if (opened.status === 'opening') return <Loading label="Opening the cluster…" lines={8} />;
   return (
     <Routes>
       {/* Absolute: a relative link would encode the already encoded ID a second time. */}
@@ -49,7 +66,15 @@ export function ClusterPage() {
       {/* The details drawer is its own route in the layout; the list stays behind it. */}
       <Route path=":group/:kind/:name" element={<ListRoute cluster={cluster} />} />
       <Route path="ns/:namespace/:group/:kind/:name" element={<ListRoute cluster={cluster} />} />
-      <Route path="*" element={<p>Page not found</p>} />
+      <Route
+        path="*"
+        element={
+          <EmptyState
+            title="Page not found"
+            actions={[{ label: 'Cluster overview', to: clusterPath(cluster) }]}
+          />
+        }
+      />
     </Routes>
   );
 }

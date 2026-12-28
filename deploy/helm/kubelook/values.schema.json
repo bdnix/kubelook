@@ -12,8 +12,7 @@
     "database": {
       "type": "object",
       "properties": {
-        "existingSecret": { "type": "string" },
-        "migrationSecret": { "type": "string" }
+        "existingSecret": { "type": "string" }
       }
     },
     "persistence": {
@@ -40,11 +39,6 @@
       "$comment": "Without the volume there is no database file: the database's URL is required.",
       "if": { "properties": { "persistence": { "properties": { "enabled": { "const": false } } } } },
       "then": { "properties": { "database": { "required": ["existingSecret"], "properties": { "existingSecret": { "minLength": 1 } } } } }
-    },
-    {
-      "$comment": "The migration hook runs before the release's volume exists, so it needs a database server.",
-      "if": { "properties": { "database": { "required": ["migrationSecret"], "properties": { "migrationSecret": { "minLength": 1 } } } } },
-      "then": { "properties": { "persistence": { "properties": { "enabled": { "const": false } } } } }
     }
   ]
 }

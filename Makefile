@@ -72,6 +72,7 @@ coverage: coverage-backend coverage-frontend
 build-frontend:
 	cd web && npm run build
 	@! test -e web/dist/gallery.html || { echo "the production build contains the gallery"; exit 1; }
+	@! test -e web/dist/demo.html || { echo "the production build contains the demo"; exit 1; }
 	mkdir -p internal/webui/dist
 	find internal/webui/dist -mindepth 1 ! -name placeholder.txt -delete
 	cp -R web/dist/. internal/webui/dist/

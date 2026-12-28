@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter } from 'react-router';
 import { ApiError, type ApiClient } from './api/client';
 import { ApiContext, appClient } from './api/context';
@@ -18,15 +18,22 @@ function newQueryClient(): QueryClient {
   });
 }
 
-export function App({ client }: { client?: ApiClient }) {
+export function App({
+  client,
+  router: Router = BrowserRouter,
+}: {
+  client?: ApiClient;
+  /** The demo page keeps its address to itself. */
+  router?: ComponentType<{ children: ReactNode }>;
+}) {
   const [queryClient] = useState(newQueryClient);
   const [defaultClient] = useState(() => appClient());
   return (
     <QueryClientProvider client={queryClient}>
       <ApiContext.Provider value={client ?? defaultClient}>
-        <BrowserRouter>
+        <Router>
           <AppRoutes />
-        </BrowserRouter>
+        </Router>
       </ApiContext.Provider>
     </QueryClientProvider>
   );

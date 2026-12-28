@@ -1,3 +1,5 @@
+import { IconLock } from '@tabler/icons-react';
+import { EmptyState } from '../../components/EmptyState';
 export type NoAccessReason = 'unknown' | 'forbidden';
 
 const MESSAGES: Record<NoAccessReason, { title: string; text: string }> = {
@@ -12,9 +14,12 @@ const MESSAGES: Record<NoAccessReason, { title: string; text: string }> = {
 export function NoAccessPage({ reason }: { reason: NoAccessReason }) {
   const { title, text } = MESSAGES[reason];
   return (
-    <>
-      <h1>{title}</h1>
-      <p>{text}</p>
-    </>
+    <EmptyState
+      title={title}
+      icon={<IconLock size={24} stroke={1.5} />}
+      actions={[{ label: 'All clusters', to: '/' }]}
+    >
+      {text}
+    </EmptyState>
   );
 }

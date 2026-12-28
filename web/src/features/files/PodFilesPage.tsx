@@ -1,3 +1,7 @@
+import { IconFolder } from '@tabler/icons-react';
+import { EmptyState } from '../../components/EmptyState';
+import { PageHeader } from '../../components/Page';
+import { Select } from '../../components/Select';
 import { useState } from 'react';
 import { getString } from '../../lib/path';
 import { useKindItems } from '../details/useDetails';
@@ -20,38 +24,32 @@ export function PodFilesPage({ cluster, saveFile }: { cluster: string; saveFile?
   const names = (items: Record<string, unknown>[]) => items.map((i) => getString(i, 'metadata.name')).sort();
 
   return (
-    <div>
-      <h1>Pod Files</h1>
-      <label>
-        Namespace
-        <select
+    <div className="kl-stack">
+      <PageHeader title="Pod Files">
+        <Select
+          label="Namespace"
           value={namespace}
-          onChange={(e) => {
-            setNamespace(e.target.value);
+          onChange={(v) => {
+            setNamespace(v);
             setPodName('');
           }}
-        >
-          <option value="">Choose a namespace</option>
-          {names(namespaces).map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Pod
-        <select value={podName} onChange={(e) => setPodName(e.target.value)} disabled={namespace === ''}>
-          <option value="">Choose a pod</option>
-          {names(pods).map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      {containers.length > 0 && (
-        <ContainerPicker containers={containers} value={container} onChange={setContainerName} />
+          options={[{ value: '', label: 'Choose a namespace' }, ...names(namespaces)]}
+        />
+        <Select
+          label="Pod"
+          value={podName}
+          onChange={setPodName}
+          disabled={namespace === ''}
+          options={[{ value: '', label: 'Choose a pod' }, ...names(pods)]}
+        />
+        {containers.length > 0 && (
+          <ContainerPicker containers={containers} value={container} onChange={setContainerName} />
+        )}
+      </PageHeader>
+      {!pod && (
+        <EmptyState title="Choose a pod" icon={<IconFolder size={24} stroke={1.5} />}>
+          Pick a namespace and a running pod to browse the files of its containers.
+        </EmptyState>
       )}
       {pod && container !== '' && (
         <FilesPanel target={{ cluster, namespace, pod: podName, container }} saveFile={saveFile} />

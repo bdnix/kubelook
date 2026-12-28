@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '../test/render';
@@ -24,6 +24,18 @@ describe('Menu', () => {
       'Port forward',
       'Delete',
     ]);
+  });
+
+  it('closes on Escape before the focus has moved into it, and nothing behind it sees the key', async () => {
+    const behind = vi.fn();
+    document.addEventListener('keydown', behind);
+    render(<Menu label="Actions" items={items()} />);
+    const button = screen.getByRole('button', { name: 'Actions' });
+    await userEvent.click(button);
+    fireEvent.keyDown(button, { key: 'Escape' });
+    document.removeEventListener('keydown', behind);
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(behind).not.toHaveBeenCalled();
   });
 
   it('runs the chosen item and closes', async () => {

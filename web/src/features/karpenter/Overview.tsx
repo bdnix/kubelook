@@ -1,3 +1,8 @@
+import { EmptyState } from '../../components/EmptyState';
+import { Field } from '../../components/Field';
+import { Select } from '../../components/Select';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Cards, Facts, Section, Stats } from '../../components/Page';
 import { useMemo, useState } from 'react';
 import { conditionStatus } from '../../kinds/columns';
 import { getString } from '../../lib/path';
@@ -14,8 +19,8 @@ const nodeReady = (n: K8sObject) => conditionStatus('Ready')(n) === 'True';
 function Usage({ label, bar, format }: { label: string; bar: Bar; format: (n: number) => string }) {
   const max = bar.limit ?? Math.max(bar.used, 1);
   return (
-    <p>
-      {`${label}: ${format(bar.used)}${bar.limit !== undefined ? ` of ${format(bar.limit)}` : ' (no limit)'} `}
+    <p className="kl-row">
+      <span className="kl-grow">{`${label}: ${format(bar.used)}${bar.limit !== undefined ? ` of ${format(bar.limit)}` : ' (no limit)'} `}</span>
       <progress
         role="progressbar"
         aria-label={label}
@@ -28,6 +33,12 @@ function Usage({ label, bar, format }: { label: string; bar: Bar; format: (n: nu
     </p>
   );
 }
+
+const READINESS = [
+  { value: '', label: 'All' },
+  { value: 'ready', label: 'Ready' },
+  { value: 'notReady', label: 'Not ready' },
+];
 
 const cores = (n: number) => `${Math.round(n * 100) / 100} cores`;
 const gib = (n: number) => `${Math.round((n / 1024 ** 3) * 10) / 10} GiB`;
@@ -53,25 +64,31 @@ function PoolCard({ pool, nodes, overlays }: { pool: K8sObject; nodes: K8sObject
   const rejected = applies.filter((o) => conditionStatus('Ready')(o) === 'False');
   const accepted = applies.filter((o) => conditionStatus('Ready')(o) !== 'False');
   return (
-    <section aria-label={`NodePool ${name}`}>
-      <h3>{name}</h3>
-      <p>{isReady ? 'ready' : 'not ready'}</p>
-      <dl>
-        <dt>NodeClass</dt>
-        <dd>{getString(pool, 'spec.template.spec.nodeClassRef.name')}</dd>
-        <dt>Nodes</dt>
-        <dd>{nodes.length}</dd>
-        <dt>Instance types</dt>
-        <dd>{types.join(', ') || 'none'}</dd>
-        <dt>Expire after</dt>
-        <dd>{getString(pool, 'spec.template.spec.expireAfter') || 'never'}</dd>
-      </dl>
+    <Section
+      card
+      title={name}
+      label={`NodePool ${name}`}
+      level={3}
+      actions={
+        <StatusBadge status={{ text: isReady ? 'ready' : 'not ready', severity: isReady ? 'ok' : 'error' }} />
+      }
+    >
+      <Facts
+        items={[
+          ['NodeClass', getString(pool, 'spec.template.spec.nodeClassRef.name')],
+          ['Nodes', nodes.length],
+          ['Instance types', types.join(', ') || 'none'],
+          ['Expire after', getString(pool, 'spec.template.spec.expireAfter') || 'never'],
+        ]}
+      />
       <Usage label="CPU" bar={usage.cpu} format={cores} />
       <Usage label="Memory" bar={usage.memory} format={gib} />
       {(accepted.length > 0 || rejected.length > 0) && (
         <>
-          <h4>NodeOverlays</h4>
-          <ul>
+          <h4 className="kl-stat-label" style={{ margin: 0 }}>
+            NodeOverlays
+          </h4>
+          <ul className="kl-rows">
             {accepted.map((o) => (
               <li key={getString(o, 'metadata.name')}>{getString(o, 'metadata.name')}</li>
             ))}
@@ -90,7 +107,7 @@ function PoolCard({ pool, nodes, overlays }: { pool: K8sObject; nodes: K8sObject
           </ul>
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -125,64 +142,50 @@ export function KarpenterOverview({ nodes, pools, claims, overlays }: OverviewPr
     return true;
   });
   return (
-    <>
-      <section aria-label="Totals">
-        <ul>
-          <li>
-            Nodes <strong>{nodes.length}</strong>
-          </li>
-          <li>
-            Managed by Karpenter <strong>{managedCount}</strong>
-          </li>
-          <li>
-            Other nodes <strong>{nodes.length - managedCount}</strong>
-          </li>
-          <li>
-            NodePools ready <strong>{`${readyPools} of ${pools.length}`}</strong>
-          </li>
-          <li>
-            NodeClaims without a node <strong>{unbound}</strong>
-          </li>
-        </ul>
-      </section>
-      <div role="search" aria-label="Filters">
-        <label>
-          Filter by name
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Filter by instance type
-          <input type="text" value={instanceType} onChange={(e) => setInstanceType(e.target.value)} />
-        </label>
-        <label>
-          Pool status
-          <select value={poolStatus} onChange={(e) => setPoolStatus(e.target.value)}>
-            <option value="">All</option>
-            <option value="ready">Ready</option>
-            <option value="notReady">Not ready</option>
-          </select>
-        </label>
-        <label>
-          Node status
-          <select value={nodeStatus} onChange={(e) => setNodeStatus(e.target.value)}>
-            <option value="">All</option>
-            <option value="ready">Ready</option>
-            <option value="notReady">Not ready</option>
-          </select>
-        </label>
+    <div className="kl-stack">
+      <Section card title="Totals">
+        <Stats
+          items={[
+            { label: 'Nodes', value: nodes.length },
+            { label: 'Managed by Karpenter', value: managedCount },
+            { label: 'Other nodes', value: nodes.length - managedCount },
+            {
+              label: 'NodePools ready',
+              value: `${readyPools} of ${pools.length}`,
+              tone: readyPools < pools.length ? 'warning' : undefined,
+            },
+            {
+              label: 'NodeClaims without a node',
+              value: unbound,
+              tone: unbound > 0 ? 'warning' : undefined,
+            },
+          ]}
+        />
+      </Section>
+      <div role="search" aria-label="Filters" className="kl-toolbar">
+        <Field label="Filter by name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Field
+          label="Filter by instance type"
+          value={instanceType}
+          onChange={(e) => setInstanceType(e.target.value)}
+        />
+        <Select label="Pool status" value={poolStatus} onChange={setPoolStatus} options={READINESS} />
+        <Select label="Node status" value={nodeStatus} onChange={setNodeStatus} options={READINESS} />
       </div>
       {pools.length === 0 ? (
-        <p>There are no NodePools.</p>
+        <EmptyState title="There are no NodePools." />
       ) : (
-        shown.map((p) => (
-          <PoolCard
-            key={getString(p, 'metadata.name')}
-            pool={p}
-            nodes={poolNodes.get(getString(p, 'metadata.name')) ?? []}
-            overlays={overlays}
-          />
-        ))
+        <Cards>
+          {shown.map((p) => (
+            <PoolCard
+              key={getString(p, 'metadata.name')}
+              pool={p}
+              nodes={poolNodes.get(getString(p, 'metadata.name')) ?? []}
+              overlays={overlays}
+            />
+          ))}
+        </Cards>
       )}
-    </>
+    </div>
   );
 }

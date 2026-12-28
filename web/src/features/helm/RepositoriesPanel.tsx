@@ -1,3 +1,4 @@
+import { Section } from '../../components/Page';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
@@ -16,15 +17,17 @@ export function RepositoriesPanel({ cluster }: { cluster: string }) {
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   return (
-    <section aria-label="Chart repositories">
-      <h2>Chart repositories</h2>
-      <ul aria-label="Repositories">
+    <Section card title="Chart repositories">
+      <ul className="kl-rows" aria-label="Repositories">
         {(repos.data ?? []).map((r) => (
-          <li key={r.name}>
-            <strong>{r.name}</strong> {r.url}{' '}
-            <span>{r.scope === 'org' ? '(organisation)' : '(this session)'}</span>
+          <li key={r.name} className="kl-row">
+            <span className="kl-grow">
+              <strong>{r.name}</strong> {r.url}{' '}
+              <span className="kl-dim">{r.scope === 'org' ? '(organisation)' : '(this session)'}</span>
+            </span>
             {r.scope === 'session' && (
               <Button
+                kind="subtle"
                 aria-label={`Remove ${r.name}`}
                 onClick={() => remove.mutate(r.name, { onSuccess: () => void refresh() })}
               >
@@ -35,6 +38,7 @@ export function RepositoriesPanel({ cluster }: { cluster: string }) {
         ))}
       </ul>
       <form
+        className="kl-form-row"
         onSubmit={(e) => {
           e.preventDefault();
           add.mutate(form, {
@@ -54,6 +58,6 @@ export function RepositoriesPanel({ cluster }: { cluster: string }) {
         </Button>
       </form>
       <ErrorText message={add.error?.message ?? remove.error?.message} />
-    </section>
+    </Section>
   );
 }

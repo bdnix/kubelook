@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cluster, pod, setup } from './fixtures';
+import { cluster, discovery, pod, resource, setup } from './fixtures';
 import { installGuard } from './guard';
 import { json } from './helpers';
 
@@ -43,6 +43,13 @@ const items = (d: Record<string, unknown>) =>
         : [];
 
 const routes = {
+  [`GET /clusters/${cluster.path}/discovery`]: (r: import('@playwright/test').Route) =>
+    r.fulfill(
+      json({
+        ...discovery,
+        resources: [...discovery.resources, resource('events.k8s.io', 'events', 'Event')],
+      }),
+    ),
   [`GET /clusters/${cluster.path}/modules`]: (r: import('@playwright/test').Route) =>
     r.fulfill(json({ modules: [{ name: 'permissions', active: true, kinds: [] }] })),
   [`GET /clusters/${cluster.path}/helm/releases`]: (r: import('@playwright/test').Route) =>
@@ -56,20 +63,20 @@ const routes = {
     ),
 };
 
-test('the triage sections render from the lists, and a count opens the filtered list', async ({ page }) => {
+test('the overview shows what is wrong, and a state of the pods opens the filtered list', async ({
+  page,
+}) => {
   await setup(page, routes, { items });
   await page.goto(`/c/${cluster.path}`);
 
-  const nodes = page.getByRole('region', { name: 'Nodes' });
-  await expect(nodes).toContainText('Not ready 1');
-  await expect(nodes).toContainText('Cordoned 1');
-  const failing = page.getByRole('region', { name: 'Failing pods' });
-  await expect(failing).toContainText('crashy');
-  await expect(failing).toContainText('CrashLoopBackOff');
-  await expect(page.getByRole('region', { name: 'Pending pods' })).toContainText('0/2 nodes are available');
-  await expect(page.getByRole('region', { name: 'Failures' })).toContainText('1 failed Helm release');
+  const wrong = page.getByRole('list', { name: 'Needs attention' });
+  await expect(wrong.getByRole('listitem')).toHaveCount(3);
+  for (const text of ['n2', 'crashy', 'CrashLoopBackOff', '0/2 nodes are available'])
+    await expect(wrong).toContainText(text);
+  await expect(page.getByRole('list', { name: 'Platform' })).toContainText('1 of 2 releases healthy');
+  await expect(page.getByRole('link', { name: /^Nodes 1 of 2 ready/ })).toBeVisible();
 
-  await page.getByRole('link', { name: '1 pending' }).click();
+  await page.getByRole('region', { name: 'Pods by state' }).getByRole('link', { name: 'Pending' }).click();
   await expect(page).toHaveURL(/\/core\/Pod\?filter=status\.phase/);
   await expect(page.getByRole('combobox', { name: 'Field filter' })).toHaveValue('status.phase = Pending');
   await expect(page.getByRole('grid', { name: 'Pods' }).getByText('stuck')).toBeVisible();
@@ -82,7 +89,7 @@ test('leaving the page closes the watches it opened', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Nodes' })).toBeVisible();
   const opens = () => socket.received.filter((m) => m.op === 'watch.open').length;
   const closes = () => socket.received.filter((m) => m.op === 'watch.close').length;
-  expect(opens()).toBe(3);
+  await expect.poll(opens).toBe(4);
   await page.getByRole('link', { name: 'Who can…' }).click();
   await expect(page).toHaveURL(/who-can$/);
   await expect.poll(closes).toBe(opens());

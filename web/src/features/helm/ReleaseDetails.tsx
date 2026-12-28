@@ -1,3 +1,7 @@
+import { Select } from '../../components/Select';
+import { StatusBadge } from '../../components/StatusBadge';
+import { releaseSeverity } from './status';
+import { DataTable, Section, Toolbar } from '../../components/Page';
 import { Tabs } from '../../components/Tabs';
 import { useState } from 'react';
 import { useAccess } from '../../api/access';
@@ -18,7 +22,7 @@ const MINUTE = 60_000;
 function History({ detail }: { detail: HelmDetail }) {
   const now = useNow(MINUTE);
   return (
-    <table aria-label="History">
+    <DataTable label="History">
       <thead>
         <tr>
           <th>Revision</th>
@@ -32,14 +36,16 @@ function History({ detail }: { detail: HelmDetail }) {
         {detail.history.map((h) => (
           <tr key={h.revision}>
             <td>{h.revision}</td>
-            <td>{h.status}</td>
+            <td>
+              <StatusBadge status={{ text: h.status, severity: releaseSeverity(h.status) }} />
+            </td>
             <td>{h.chartVersion}</td>
             <td>{h.description}</td>
             <td>{formatAge(h.updated, now)}</td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }
 
@@ -62,7 +68,7 @@ function Body({ cluster, detail, tab }: { cluster: string; detail: HelmDetail; t
       return detail.hooks.length === 0 ? (
         <p>This release has no hooks.</p>
       ) : (
-        <ul aria-label="Hooks">
+        <ul className="kl-rows" aria-label="Hooks">
           {detail.hooks.map((h) => (
             <li key={h.name}>
               <strong>{h.name}</strong> {h.kind} ({h.events.join(', ')})
@@ -103,16 +109,14 @@ export function ReleaseDetails({
     if (await job.start(body)) close();
   };
   return (
-    <section aria-label={`Release ${name}`}>
-      <h2>{name}</h2>
-      <Button onClick={onClose}>Close</Button>
+    <Section card title={name} label={`Release ${name}`} actions={<Button onClick={onClose}>Close</Button>}>
       {query.isError && <Banner kind="error">{query.error.message}</Banner>}
       {!allowed && (
         <p>{`You may not create Secrets in ${namespace}, so you cannot change this release (Helm keeps its releases in Secrets).`}</p>
       )}
       {detail && (
         <>
-          <div>
+          <Toolbar>
             <Button disabled={!allowed} onClick={() => setDialog('upgrade')}>
               Upgrade
             </Button>
@@ -122,10 +126,10 @@ export function ReleaseDetails({
             <Button disabled={!allowed} onClick={() => setDialog('test')}>
               Test
             </Button>
-            <Button disabled={!allowed} onClick={() => setDialog('uninstall')}>
+            <Button kind="danger" disabled={!allowed} onClick={() => setDialog('uninstall')}>
               Uninstall
             </Button>
-          </div>
+          </Toolbar>
           <Tabs label="Release" tabs={TABS.map((t) => ({ id: t, title: t }))} value={tab} onChange={setTab}>
             <Body cluster={cluster} detail={detail} tab={tab} />
           </Tabs>
@@ -142,17 +146,20 @@ export function ReleaseDetails({
               onCancel={close}
               onConfirm={() => void run({ action: 'rollback', namespace, name, revision: Number(revision) })}
             >
-              <label htmlFor="helm-revision">Revision</label>
-              <select id="helm-revision" value={revision} onChange={(e) => setRevision(e.target.value)}>
-                <option value="">Choose…</option>
-                {detail.history
-                  .filter((h) => h.revision !== detail.revision)
-                  .map((h) => (
-                    <option key={h.revision} value={h.revision}>
-                      {h.revision}
-                    </option>
-                  ))}
-              </select>
+              <Select
+                label="Revision"
+                value={revision}
+                onChange={setRevision}
+                options={[
+                  { value: '', label: 'Choose…' },
+                  ...detail.history
+                    .filter((h) => h.revision !== detail.revision)
+                    .map((h) => ({
+                      value: String(h.revision),
+                      label: `${h.revision}: ${h.chartVersion}, ${h.status}`,
+                    })),
+                ]}
+              />
             </ConfirmDialog>
           )}
           {dialog === 'uninstall' && (
@@ -186,6 +193,6 @@ export function ReleaseDetails({
           )}
         </>
       )}
-    </section>
+    </Section>
   );
 }

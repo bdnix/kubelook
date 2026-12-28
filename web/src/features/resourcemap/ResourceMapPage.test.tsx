@@ -58,7 +58,7 @@ describe('ResourceMapPage', () => {
     expect(await screen.findByRole('button', { name: 'Pod web-1, failed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Deployment web' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Service web' })).toBeInTheDocument();
-    expect(document.querySelectorAll('line')).toHaveLength(2);
+    expect(document.querySelectorAll('.graph-edge')).toHaveLength(2);
     expect(screen.getByRole('region', { name: 'Legend' })).toBeInTheDocument();
     expect(FakeWebSocket.last.frames.find((f) => f.op === 'map.open')?.d).toEqual({
       cluster: 'c',

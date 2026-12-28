@@ -33,7 +33,8 @@ type Entry struct {
 	ID    string   `json:"id"`
 	Name  string   `json:"name"`
 	Roles []string `json:"roles,omitempty"`
-	// SelectedRole is the role the session last opened the cluster with; empty → the first of Roles is the default.
+	// SelectedRole is the role the open cluster uses, and for a closed one the role the user chose for it, in this
+	// session or an earlier one; empty → never chosen, or no longer allowed.
 	SelectedRole string `json:"selectedRole,omitempty"`
 	State        string `json:"state"`
 	Server       string `json:"server,omitempty"`
@@ -130,12 +131,23 @@ func (r *Registry) vaultSource(ctx context.Context, sess session.Session) (*Sour
 	if err != nil {
 		return nil, err
 	}
+	chosen, err := r.d.Credentials.chosenRoles(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
 	src := &Source{Type: SourceVault, Label: "Vault", Status: status, Clusters: make([]Entry, len(clusters))}
 	for i, cl := range clusters {
 		id := vaultClusterPrefix + cl.Name
 		src.Clusters[i] = Entry{ID: id, Name: cl.Name, Roles: cl.Roles, State: r.stateOf(ctx, sess, id, state)}
-		if role := opened[id]; slices.Contains(cl.Roles, role) {
-			src.Clusters[i].SelectedRole = role
+		candidates := []string{chosen[id], opened[id]}
+		if src.Clusters[i].State == StateOpen {
+			candidates = []string{opened[id]}
+		}
+		for _, role := range candidates {
+			if slices.Contains(cl.Roles, role) {
+				src.Clusters[i].SelectedRole = role
+				break
+			}
 		}
 	}
 	return src, nil

@@ -1,5 +1,8 @@
+import { Field } from '../../components/Field';
+import './filter.css';
 import { useState } from 'react';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
+import { IconPencil, IconTrash } from '@tabler/icons-react';
 
 export interface FilterSet {
   name: string;
@@ -29,15 +32,12 @@ export function SavedFilters({ kind, sets, query, onLoad, onSave, onRename, onDe
   return (
     <div className="saved-filters">
       {mine.length > 0 && (
-        <ul aria-label="Saved filters">
+        <ul className="kl-rows" aria-label="Saved filters">
           {mine.map((s) => (
-            <li key={s.name}>
+            <li key={s.name} className="kl-row">
               {renaming === s.name ? (
                 <>
-                  <label>
-                    New name
-                    <input value={newName} onChange={(e) => setNewName(e.target.value)} />
-                  </label>
+                  <Field label="New name" value={newName} onChange={(e) => setNewName(e.target.value)} />
                   <Button
                     disabled={newName.trim() === '' || taken(newName, s.name)}
                     onClick={() => {
@@ -51,31 +51,36 @@ export function SavedFilters({ kind, sets, query, onLoad, onSave, onRename, onDe
                 </>
               ) : (
                 <>
-                  <Button aria-label={`Load ${s.name}`} onClick={() => onLoad(s.query)}>
+                  <button
+                    type="button"
+                    className="kl-link kl-grow"
+                    title={s.query}
+                    aria-label={`Load ${s.name}`}
+                    onClick={() => onLoad(s.query)}
+                  >
                     {s.name}
-                  </Button>
-                  <Button
-                    aria-label={`Rename ${s.name}`}
+                  </button>
+                  <IconButton
+                    icon={<IconPencil size={16} />}
+                    label={`Rename ${s.name}`}
                     onClick={() => {
                       setRenaming(s.name);
                       setNewName(s.name);
                     }}
-                  >
-                    Rename
-                  </Button>
-                  <Button aria-label={`Delete ${s.name}`} onClick={() => onDelete(s.name)}>
-                    Delete
-                  </Button>
+                  />
+                  <IconButton
+                    kind="danger"
+                    icon={<IconTrash size={16} />}
+                    label={`Delete ${s.name}`}
+                    onClick={() => onDelete(s.name)}
+                  />
                 </>
               )}
             </li>
           ))}
         </ul>
       )}
-      <label>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
+      <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       {clash && <p role="status">A filter with this name exists.</p>}
       <Button
         disabled={query.trim() === '' || name.trim() === '' || clash}

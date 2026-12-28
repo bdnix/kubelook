@@ -1,3 +1,8 @@
+import { TextInput } from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
+import { Menu } from '../../components/Menu';
+import { Checkbox, Select } from '../../components/Select';
+import { useViewportHeight } from '../../lib/useViewportHeight';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '../../api/context';
 import { Button } from '../../components/Button';
@@ -78,7 +83,7 @@ export function LogViewer({
   containers,
   maxLines,
   saveFile = browserSaveFile,
-  viewportHeight = 360,
+  viewportHeight: givenHeight,
 }: LogViewerProps) {
   const api = useApi();
   const [source, setSource] = useState<LogSources>({ pod, container: containers[0] ?? '' });
@@ -90,11 +95,12 @@ export function LogViewer({
   const [query, setQuery] = useState('');
   const [regex, setRegex] = useState(false);
   const [filter, setFilter] = useState<LineFilter>({});
-  const [format, setFormat] = useState<ExportFormat>('text');
   const [exportError, setExportError] = useState<string>();
   const [scrollTop, setScrollTop] = useState(0);
   const [atBottom, setAtBottom] = useState(true);
   const list = useRef<HTMLDivElement>(null);
+  const viewportHeight = useViewportHeight(list, givenHeight, 360);
+  const [filtering, setFiltering] = useState(false);
 
   const single = source.pod !== undefined && source.container !== undefined && !source.allContainers;
   const container = single ? (source.container ?? '') : '';
@@ -138,7 +144,7 @@ export function LogViewer({
     }
   }, [visible.length, follow, atBottom]);
 
-  const download = async () => {
+  const download = async (format: ExportFormat) => {
     setExportError(undefined);
     try {
       await exportLogs({
@@ -161,63 +167,71 @@ export function LogViewer({
     <div className="log-viewer">
       <div className="log-controls">
         <MultiSourcePicker pod={pod} containers={containers} value={source} onChange={setSource} />
-        <label>
-          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow
-        </label>
-        <label>
-          <input type="checkbox" checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)} />{' '}
-          Timestamps
-        </label>
-        <label>
-          Tail
-          <select value={tail} onChange={(e) => setTail(Number(e.target.value))}>
-            {TAILS.map((n) => (
-              <option key={n} value={n}>
-                {n} lines
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Since
-          <select value={since} onChange={(e) => setSince(Number(e.target.value))}>
-            {SINCE.map(([label, seconds]) => (
-              <option key={seconds} value={seconds}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input type="checkbox" checked={previous} onChange={(e) => setPrevious(e.target.checked)} />{' '}
-          Previous instance
-        </label>
-        <label>
-          Search
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <label>
-          <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} /> Regex
-        </label>
-        {regexError && <span role="alert">Invalid regular expression</span>}
-        <Button onClick={stream.paused ? stream.resume : stream.pause}>
-          {stream.paused ? 'Resume' : 'Pause'}
-        </Button>
-        <label>
-          Download as
-          <select value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)}>
-            <option value="text">Text</option>
-            <option value="ndjson">NDJSON</option>
-          </select>
-        </label>
-        <Button onClick={() => void download()}>Download</Button>
+        <Select
+          label="Tail"
+          hideLabel
+          size="xs"
+          value={String(tail)}
+          onChange={(v) => setTail(Number(v))}
+          options={TAILS.map((n) => ({ value: String(n), label: `Last ${n} lines` }))}
+        />
+        <Select
+          label="Since"
+          hideLabel
+          size="xs"
+          value={String(since)}
+          onChange={(v) => setSince(Number(v))}
+          options={SINCE.map(([label, seconds]) => ({ value: String(seconds), label }))}
+        />
+        <TextInput
+          type="search"
+          size="xs"
+          w={180}
+          aria-label="Search"
+          placeholder="Search"
+          leftSection={<IconSearch size={12} />}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          error={regexError ? <span role="alert">Invalid regular expression</span> : undefined}
+        />
+        <Checkbox label="Regex" checked={regex} onChange={setRegex} />
+        <Checkbox label="Follow" checked={follow} onChange={setFollow} />
+        <Checkbox label="Timestamps" checked={timestamps} onChange={setTimestamps} />
+        <Checkbox label="Previous instance" checked={previous} onChange={setPrevious} />
+        <div className="log-actions">
+          <Button aria-expanded={filtering} onClick={() => setFiltering(!filtering)}>
+            Levels and fields
+          </Button>
+          <Button onClick={stream.paused ? stream.resume : stream.pause}>
+            {stream.paused ? 'Resume' : 'Pause'}
+          </Button>
+          <Menu
+            label="Download"
+            items={[
+              { label: 'As text', onClick: () => void download('text') },
+              { label: 'As NDJSON', onClick: () => void download('ndjson') },
+            ]}
+          />
+        </div>
       </div>
-      <FieldFilter value={filter} onChange={setFilter} />
+      {filtering && <FieldFilter value={filter} onChange={setFilter} />}
       {exportError && <p role="alert">{exportError}</p>}
-      {stream.status === 'connecting' && <p role="status">Connecting…</p>}
-      {stream.status === 'ended' && <p role="status">The log ended.</p>}
+      {stream.status === 'connecting' && (
+        <p role="status" className="log-note">
+          Connecting…
+        </p>
+      )}
+      {stream.status === 'ended' && (
+        <p role="status" className="log-note">
+          The log ended.
+        </p>
+      )}
       {stream.status === 'error' && <p role="alert">{stream.error}</p>}
-      {stream.notice && <p role="status">{stream.notice}</p>}
+      {stream.notice && (
+        <p role="status" className="log-note">
+          {stream.notice}
+        </p>
+      )}
       {stream.historyEnd === 'start' && <p className="log-note">Beginning of the available log</p>}
       {stream.historyEnd === 'cap' && <p className="log-note">No more lines can be loaded.</p>}
       <div
@@ -225,7 +239,7 @@ export function LogViewer({
         className="log-lines"
         role="log"
         aria-label={`Logs of ${pod}`}
-        style={{ height: viewportHeight, overflowY: 'auto' }}
+        style={givenHeight === undefined ? undefined : { height: givenHeight }}
         onScroll={(e) => {
           const el = e.currentTarget;
           setScrollTop(el.scrollTop);

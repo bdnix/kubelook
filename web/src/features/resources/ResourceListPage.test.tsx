@@ -1,3 +1,4 @@
+import { createClient } from '../../api/client';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -174,10 +175,79 @@ describe('ResourceListPage', () => {
     act(() =>
       FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [pod('1', 'web-1')], more: false } }),
     );
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved filters' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Load Pending' }));
     expect(screen.getByRole('combobox', { name: 'Field filter' })).toHaveValue('status.phase = Pending');
     await userEvent.type(screen.getByLabelText('Name'), 'Mine');
     expect(screen.getByRole('button', { name: 'Save filter' })).toBeEnabled();
+  });
+
+  it('saving, renaming and deleting a filter change the user settings, and leave other kinds alone', async () => {
+    const nodes = { name: 'Mine', kind: 'Node', query: 'a = 1' };
+    let doc: Record<string, unknown> = {
+      favouriteClusters: [],
+      namespaceFilters: {},
+      columnPresets: {},
+      filterSets: [nodes],
+      watchIdleSeconds: 30,
+      theme: 'system',
+    };
+    const routes: Record<string, () => Response> = {
+      'GET /clusters': () => jsonResponse(clusters('open')),
+      'GET /clusters/v%3Aprod/discovery': () => jsonResponse(discovery),
+      'GET /settings': () => jsonResponse(doc),
+    };
+    const client = createClient({
+      fetch: (input, init) => {
+        const key = `${init?.method ?? 'GET'} ${String(input).replace('/api/v1', '')}`;
+        if (key === 'PUT /settings') {
+          doc = JSON.parse(String(init?.body)) as typeof doc;
+          return Promise.resolve(jsonResponse(doc));
+        }
+        return Promise.resolve(
+          routes[key]?.() ?? jsonResponse({ error: { code: 'not_found', message: key } }, 404),
+        );
+      },
+    });
+    renderApp(
+      <LiveContext.Provider value={makeLiveStore()}>
+        <ResourceListPage cluster="v:prod" group="core" kind="Pod" />
+      </LiveContext.Provider>,
+      { client },
+    );
+    await connected();
+    act(() =>
+      FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [pod('1', 'web-1')], more: false } }),
+    );
+    const query = 'status.phase = Running';
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Field filter' }), query);
+    await userEvent.click(screen.getByRole('button', { name: 'Saved filters' }));
+    await userEvent.type(await screen.findByLabelText('Name'), 'Mine');
+    await userEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    await waitFor(() => expect(doc['filterSets']).toEqual([nodes, { name: 'Mine', kind: 'Pod', query }]));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename Mine' }));
+    await userEvent.type(screen.getByLabelText('New name'), ' too');
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    await waitFor(() => expect(doc['filterSets']).toEqual([nodes, { name: 'Mine too', kind: 'Pod', query }]));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Mine too' }));
+    await waitFor(() => expect(doc['filterSets']).toEqual([nodes]));
+  });
+
+  it('says what is missing when there is nothing, and when the field filter hides everything', async () => {
+    mount();
+    await connected();
+    act(() => FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [], more: false } }));
+    expect(await screen.findByRole('heading', { name: 'No Pods' })).toBeInTheDocument();
+    act(() =>
+      FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [pod('1', 'web-1')], more: false } }),
+    );
+    await screen.findByText('web-1');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Field filter' }), 'metadata.name = other');
+    expect(await screen.findByRole('heading', { name: 'Nothing matches the filter' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+    expect(await screen.findByText('web-1')).toBeInTheDocument();
   });
 
   it('watches each selected namespace once, or all namespaces when none is selected', async () => {

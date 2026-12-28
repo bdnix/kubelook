@@ -8,44 +8,21 @@ import { ConfirmDialog } from '../features/actions/ConfirmDialog';
 import type { Severity } from '../kinds/types';
 import { ButtonSheet } from './ButtonSheet';
 import { FormSheet } from './FormSheet';
-import { PodsScreen } from './PodsScreen';
 import { StatesSheet } from './StatesSheet';
 import { TableSheet } from './TableSheet';
 import { TabsSheet } from './TabsSheet';
 import { ToastSheet } from './ToastSheet';
 import { TokenSheet } from './TokenSheet';
 
-const severities: Severity[] = ['ok', 'warning', 'error', 'unknown'];
+const severities: Severity[] = ['ok', 'warning', 'error', 'pending', 'unknown'];
 const ignore = () => undefined;
 
 /**
  * The sections of the gallery, in the order the owner approves them (PLAN.md §3.4). `gallery.html?section=<id>`
  * shows one section, which is what a screenshot test takes.
  */
-const sections: { id: string; title: string; content: ReactNode; screen?: boolean }[] = [
+const sections: { id: string; title: string; content: ReactNode }[] = [
   { id: 'tokens', title: 'Tokens', content: <TokenSheet /> },
-  // A whole screen, shown full size without the gallery's heading.
-  { id: 'screen-pods', title: 'Pods screen', content: <PodsScreen />, screen: true },
-  {
-    id: 'screen-pods-details',
-    title: 'Pod details',
-    content: <PodsScreen variant="details" />,
-    screen: true,
-  },
-  { id: 'screen-pods-menu', title: 'Row menu', content: <PodsScreen variant="menu" />, screen: true },
-  {
-    id: 'screen-pods-confirm',
-    title: 'Delete confirmation',
-    content: <PodsScreen variant="confirm" />,
-    screen: true,
-  },
-  {
-    id: 'screen-pods-empty',
-    title: 'Empty namespace',
-    content: <PodsScreen variant="empty" />,
-    screen: true,
-  },
-  { id: 'screen-pods-loading', title: 'Loading', content: <PodsScreen variant="loading" />, screen: true },
   { id: 'button', title: 'Button', content: <ButtonSheet /> },
   { id: 'form', title: 'Form fields', content: <FormSheet /> },
   { id: 'states', title: 'Empty, loading and usage', content: <StatesSheet /> },
@@ -120,13 +97,6 @@ const sections: { id: string; title: string; content: ReactNode; screen?: boolea
 export function Gallery() {
   const only = new URLSearchParams(window.location.search).get('section');
   const shown = only ? sections.filter((s) => s.id === only) : sections;
-  const screen = shown.length === 1 && shown[0]?.screen ? shown[0] : undefined;
-  if (screen)
-    return (
-      <section id={screen.id} aria-label={screen.title}>
-        {screen.content}
-      </section>
-    );
   return (
     <Container size={1360} py="lg">
       <Title order={1} mb="lg">

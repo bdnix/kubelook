@@ -1,3 +1,5 @@
+import { Select } from '../../components/Select';
+import { PageHeader, Section } from '../../components/Page';
 import { useSettings } from '../../api/settings';
 import type { Me } from '../../api/me';
 import { ErrorText } from '../../components/ErrorText';
@@ -17,40 +19,42 @@ export function SettingsPage({ me }: { me: Me }) {
   };
   return (
     <>
-      <h1>Settings</h1>
-      <ErrorText message={error} />
-      {settings && (
-        <>
-          <section aria-label="Appearance">
-            <h2>Appearance</h2>
-            <label>
-              Theme
-              <select value={settings.theme} onChange={(e) => setTheme(e.target.value as Theme)}>
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </label>
-          </section>
-          <section aria-label="Live updates">
-            <h2>Live updates</h2>
-            <WatchIdleSetting
-              seconds={settings.watchIdleSeconds}
-              onChange={(watchIdleSeconds) => void update((s) => ({ ...s, watchIdleSeconds }))}
-            />
-          </section>
-          <section aria-label="Columns">
-            <h2>Columns</h2>
-            <ColumnPresets
-              presets={settings.columnPresets}
-              onChange={(columnPresets) => void update((s) => ({ ...s, columnPresets }))}
-            />
-          </section>
-        </>
-      )}
-      {me.features.vault && <NewTokenBox />}
-      <AddCredentials features={me.features} />
-      <SavedCredentials />
+      <PageHeader title="Settings" />
+      <div className="kl-stack kl-narrow">
+        <ErrorText message={error} />
+        {settings && (
+          <>
+            <Section card title="Appearance">
+              <Select
+                label="Theme"
+                w={220}
+                value={settings.theme}
+                onChange={(v) => setTheme(v as Theme)}
+                options={[
+                  { value: 'system', label: 'System' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'dark', label: 'Dark' },
+                ]}
+              />
+            </Section>
+            <Section card title="Live updates">
+              <WatchIdleSetting
+                seconds={settings.watchIdleSeconds}
+                onChange={(watchIdleSeconds) => void update((s) => ({ ...s, watchIdleSeconds }))}
+              />
+            </Section>
+            <Section card title="Columns">
+              <ColumnPresets
+                presets={settings.columnPresets}
+                onChange={(columnPresets) => void update((s) => ({ ...s, columnPresets }))}
+              />
+            </Section>
+          </>
+        )}
+        {me.features.vault && <NewTokenBox />}
+        <AddCredentials features={me.features} />
+        <SavedCredentials />
+      </div>
     </>
   );
 }

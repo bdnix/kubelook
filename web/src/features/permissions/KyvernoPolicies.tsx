@@ -1,3 +1,4 @@
+import { DataTable, Section } from '../../components/Page';
 import { conditionStatus } from '../../kinds/columns';
 import { getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
@@ -23,13 +24,12 @@ export interface PolicyRef {
 export function KyvernoPolicies({ policies, reports }: { policies: PolicyRef[]; reports: K8sObject[] }) {
   const violations = kyvernoViolations(reports);
   return (
-    <section aria-label="Kyverno">
-      <h2>Kyverno</h2>
+    <Section title="Kyverno">
       <p>
-        The violations come from the policy reports (wgpolicyk8s.io); this source is unconfirmed until the
-        spike finding is recorded.
+        The violations come from the policy reports in wgpolicyk8s.io. Reports that Kyverno keeps elsewhere
+        are not counted here.
       </p>
-      <table aria-label="Kyverno policies">
+      <DataTable label="Kyverno policies">
         <thead>
           <tr>
             <th>Policy</th>
@@ -59,7 +59,7 @@ export function KyvernoPolicies({ policies, reports }: { policies: PolicyRef[]; 
               );
             })}
         </tbody>
-      </table>
-    </section>
+      </DataTable>
+    </Section>
   );
 }

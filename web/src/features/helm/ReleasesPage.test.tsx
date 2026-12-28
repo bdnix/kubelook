@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,5 +73,21 @@ describe('ReleasesPage', () => {
   it('shows the release the server lists next to a failed one', async () => {
     mount(helmApi({ releases: [release(), release({ name: 'broken', status: 'failed' })] }));
     expect(await screen.findByText('failed')).toBeInTheDocument();
+  });
+
+  it('opens the install dialog and closes it again', async () => {
+    mount();
+    await userEvent.click(await screen.findByRole('button', { name: 'Install a chart' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Install a chart' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes the details of a release', async () => {
+    mount();
+    await userEvent.click(await screen.findByRole('button', { name: 'web' }));
+    const details = await screen.findByRole('region', { name: 'Release web' });
+    await userEvent.click(within(details).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'Release web' })).toBeNull();
   });
 });

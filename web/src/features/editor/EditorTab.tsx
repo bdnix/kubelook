@@ -1,3 +1,4 @@
+import { Toolbar } from '../../components/Page';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { ErrorText } from '../../components/ErrorText';
@@ -53,7 +54,7 @@ export function EditorTab({ target, kind, object, canEdit }: EditorTabProps) {
   const showError = phase === 'error' && error !== undefined && !previewUnsupported;
 
   return (
-    <div>
+    <div className="kl-stack">
       {phase === 'conflict' ? (
         <ConflictBanner kind="save" onReload={s.reload} onDiff={() => s.setShowDiff(true)} />
       ) : (
@@ -65,7 +66,9 @@ export function EditorTab({ target, kind, object, canEdit }: EditorTabProps) {
       {s.showDiff ? (
         <>
           <DiffViewer original={s.latestText} modified={s.text} label={`Live ${kind} against your changes`} />
-          <Button onClick={() => s.setShowDiff(false)}>Back to the editor</Button>
+          <div>
+            <Button onClick={() => s.setShowDiff(false)}>Back to the editor</Button>
+          </div>
         </>
       ) : (
         <YamlEditor
@@ -78,18 +81,20 @@ export function EditorTab({ target, kind, object, canEdit }: EditorTabProps) {
         />
       )}
       {canEdit && masked.length > 0 && (
-        <section aria-label="Secret values">
+        <section aria-label="Secret values" className="kl-section">
           <p>
             Secret values show as ******** and are kept as they are. Reveal a key to change it (each reveal is
             audited).
           </p>
-          {masked.map((k) => (
-            <Button
-              key={k}
-              onClick={() => void revealForEditing(k)}
-              disabled={reveal.busy}
-            >{`Reveal ${k} for editing`}</Button>
-          ))}
+          <Toolbar>
+            {masked.map((k) => (
+              <Button
+                key={k}
+                onClick={() => void revealForEditing(k)}
+                disabled={reveal.busy}
+              >{`Reveal ${k} for editing`}</Button>
+            ))}
+          </Toolbar>
           <ErrorText message={reveal.error} />
         </section>
       )}
@@ -99,20 +104,20 @@ export function EditorTab({ target, kind, object, canEdit }: EditorTabProps) {
       {previewUnsupported && <p role="status">A preview isn&apos;t available for this object.</p>}
       {phase === 'saved' && <p role="status">Saved.</p>}
       {s.previewDiff && <SavePreview diff={s.previewDiff} />}
-      <div>
+      <div className="kl-savebar">
+        <p className="kl-dim">
+          Equivalent: <code>{kubectlCommand({ type: 'replace', namespace: target.namespace })}</code>
+        </p>
         <Button onClick={() => void s.preview()} disabled={!ready || previewUnsupported}>
           Preview
         </Button>
-        <Button onClick={() => void s.commit()} disabled={!ready}>
+        <Button kind="primary" onClick={() => void s.commit()} disabled={!ready}>
           {previewUnsupported ? 'Save without preview' : 'Save'}
         </Button>
         <Button onClick={s.reload} disabled={!s.dirty}>
           Discard changes
         </Button>
       </div>
-      <p>
-        Equivalent: <code>{kubectlCommand({ type: 'replace', namespace: target.namespace })}</code>
-      </p>
     </div>
   );
 }

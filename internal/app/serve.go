@@ -137,18 +137,15 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		}
 	}
 
-	if cfg.Database.MigrateOnStart() {
-		if err := store.Migrate(ctx, db, store.Migrations()); err != nil {
-			return fail(err)
-		}
-	} else {
-		pending, err := store.Pending(ctx, db, store.Migrations())
-		if err != nil {
-			return fail(err)
-		}
-		if len(pending) > 0 {
-			return fail(errors.New(`database schema is not up to date; run "kubelook migrate"`))
-		}
+	pending, err := store.Pending(ctx, db, store.Migrations())
+	if err != nil {
+		return fail(err)
+	}
+	if len(pending) > 0 {
+		log.InfoContext(ctx, "updating the database schema", "migrations", pending)
+	}
+	if err := store.Migrate(ctx, db, store.Migrations()); err != nil {
+		return fail(err)
 	}
 
 	sealer, err := crypto.NewSealer(cfg.EncryptionKey, o.Rand)
@@ -180,7 +177,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	vaultClient := vault.Instrument(c.vaultMonitor.Wrap(rawVault), o.Clock, c.metrics.ObserveVault)
 	cache := cluster.NewDiscoveryCache(o.Clock, mgr.Registry())
 	creds := cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(db), Sealer: sealer, Vault: vaultClient,
+		Sessions: store.NewSessions(db), Roles: store.NewClusterRoles(db, o.Clock), Sealer: sealer, Vault: vaultClient,
 		Clock: o.Clock, Config: cfg, Audit: c.audit, Registry: mgr.Registry(), Ender: mgr, Log: log, Cache: cache,
 	})
 	clusters := cluster.NewRegistry(cluster.RegistryDeps{
@@ -208,6 +205,11 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 			}
 			return st.WatchIdleSeconds
 		},
+	})
+	access := kube.NewAccess(kubeClients, o.Clock, mgr.Registry())
+	opener.OnRoleChange(func(sess session.Session, clusterID string) {
+		access.Forget(sess, clusterID)
+		c.hub.Relist(sess, clusterID)
 	})
 	c.jobs = jobs.NewRunner(jobs.Deps{
 		Store: store.NewJobs(db), Clock: o.Clock, Sealer: sealer, Log: log, ReplicaID: store.NewID(), NewID: store.NewID,
@@ -243,7 +245,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	}
 	c.ws = ws.NewMux(ws.Deps{Clock: o.Clock, Log: log, Sessions: mgr, PublicHost: publicURL.Host, Fail: httpapi.ErrorWriter(log), Metrics: c.metrics})
 	c.ws.Register("watch.open", c.hub.Factory())
-	c.ws.Register("map.open", resourcemap.Factory(resourcemap.Deps{Source: c.hub, Clients: kubeClients, Access: kube.NewAccess(kubeClients, o.Clock, mgr.Registry()), Clock: o.Clock}))
+	c.ws.Register("map.open", resourcemap.Factory(resourcemap.Deps{Source: c.hub, Clients: kubeClients, Access: access, Clock: o.Clock}))
 	c.ws.Register("logs.open", logs.NewFactory(logs.Deps{
 		Source: logs.NewKubeSource(kubeClients), Resolver: logs.NewKubeResolver(kubeClients), Clock: o.Clock, Audit: c.audit,
 		MaxLinesPerSecond: cfg.Logs.MaxLinesPerSecond, HistoryMaxLines: cfg.Logs.HistoryMaxLines,
@@ -259,8 +261,8 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	}))
 	c.handler = httpapi.New(httpapi.Deps{
 		Config: cfg, Clock: o.Clock, Log: log, WebFS: webui.FS(), Sessions: mgr, Users: c.users,
-		Auth: authHandlers, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
-		Metrics:  metrics.New(metrics.Deps{Clients: kubeClients, Clock: o.Clock, Prometheus: cfg.Prometheus}),
+		Auth: authHandlers, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
+		Metrics:  metrics.New(metrics.Deps{Clients: kubeClients, Access: access, Clock: o.Clock, Prometheus: cfg.Prometheus}),
 		Debugger: execs.NewDebugger(execs.DebuggerDeps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit, Rand: o.Rand, Debug: cfg.Debug, NodeShell: cfg.NodeShell}), VaultMonitor: c.vaultMonitor, KeyID: sealer.KeyID(),
 		Ready:     func(ctx context.Context) error { return db.PingContext(ctx) },
 		Telemetry: c.metrics, Tracer: tracing.Tracer(),

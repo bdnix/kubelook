@@ -37,7 +37,6 @@ has "$TMP/s-deploy" 'replicas: 1$' "minimal: one replica"
 has "$TMP/s-deploy" 'mountPath: /data\}' "minimal: the volume is mounted where the default database file is"
 lacks "$TMP/s-deploy" 'KUBELOOK_DATABASE_URL' "minimal: no database URL (the default file is used)"
 [ "$(count PersistentVolumeClaim < "$S")" = 1 ] || fail "minimal: expected a PersistentVolumeClaim"
-[ "$(count Job < "$S")" = 0 ] || fail "minimal: no migrate Job"
 [ "$(count CronJob < "$S")" = 0 ] || fail "minimal: no CronJob when retentionDays is 0"
 [ "$(count PodDisruptionBudget < "$S")" = 0 ] || fail "minimal: no PodDisruptionBudget for one replica"
 # The debug image is pinned to a digest by hack/pin-netshoot.sh (Step 8.1).
@@ -48,25 +47,20 @@ has "$S" 'image: "?ghcr\.io/bdnix/kubelook-netshoot@sha256:[0-9a-f]{64}"?$' "the
 docs CronJob < <(render "$CI/minimal-values.yaml" --set audit.retentionDays=7) > "$TMP/s-cron"
 has "$TMP/s-cron" 'claimName: kubelook-data' "minimal: the CronJob mounts the PersistentVolumeClaim"
 has "$TMP/s-cron" 'podAffinity:' "minimal: the CronJob runs on the node of the console"
-lacks "$TMP/s-cron" 'KUBELOOK_AUDIT_CLEANUP_DATABASE_URL' "minimal: no separate cleanup URL"
 
-# --- External database: a server reached by its URL, two replicas, migrations by hook, cleanup with its own credentials.
+# --- External database: a server reached by its URL, two replicas, one URL for everything.
 P="$TMP/external-database-values.yaml"
 docs Deployment < "$P" > "$TMP/p-deploy"
-docs Job < "$P" > "$TMP/p-job"
 docs CronJob < "$P" > "$TMP/p-cron"
-docs ConfigMap < "$P" > "$TMP/p-config"
 has "$TMP/p-deploy" 'replicas: 2$' "external database: two replicas"
 has "$TMP/p-deploy" 'type: RollingUpdate' "external database: RollingUpdate"
 has "$TMP/p-deploy" 'name: KUBELOOK_DATABASE_URL' "external database: the Deployment gets the database URL"
 lacks "$TMP/p-deploy" 'mountPath: /data' "external database: no data volume"
-has "$TMP/p-config" 'migrateOnStart: false' "external database: the server does not migrate when the hook does"
 [ "$(count PodDisruptionBudget < "$P")" = 1 ] || fail "external database: expected a PodDisruptionBudget"
 [ "$(count PersistentVolumeClaim < "$P")" = 0 ] || fail "external database: no PersistentVolumeClaim"
-has "$TMP/p-job" 'helm.sh/hook: pre-install,pre-upgrade' "external database: migrate hook"
-has "$TMP/p-job" 'helm.sh/hook-delete-policy' "external database: migrate hook delete policy"
-has "$TMP/p-job" 'name: KUBELOOK_MIGRATE_DATABASE_URL' "external database: the migrate Job gets the migration URL"
-has "$TMP/p-cron" 'name: KUBELOOK_AUDIT_CLEANUP_DATABASE_URL' "external database: the CronJob gets the cleanup URL"
+has "$TMP/p-cron" 'name: KUBELOOK_DATABASE_URL' "external database: the CronJob gets the same URL"
+[ "$(count Job < "$P")" = 0 ] || fail "external database: no Job, the server updates the schema"
+has "$TMP/p-deploy" 'startupProbe:' "external database: time to update the schema"
 lacks "$TMP/p-cron" 'podAffinity:' "external database: the CronJob may run on any node"
 
 # --- Full values: every setting reaches the configuration the application loads.
@@ -96,7 +90,6 @@ expect_fail() {
 expect_fail "empty encryption.keySecret" "$CI/minimal-values.yaml" --set-string encryption.keySecret=
 expect_fail "replicaCount > 1 with the volume" "$CI/minimal-values.yaml" --set replicaCount=2
 expect_fail "no volume and no database URL" "$CI/minimal-values.yaml" --set persistence.enabled=false
-expect_fail "a migration hook with the volume" "$CI/minimal-values.yaml" --set-string database.migrationSecret=x
 expect_fail "helm.version 3" "$CI/minimal-values.yaml" --set helm.version=3
 
 # --- Every rendered manifest

@@ -1,3 +1,137 @@
 body {
   margin: 0;
 }
+
+/* Text without a class of its own, in the pages, the drawer, the dock and dialogs. */
+:where(p:not([class])) {
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+:where(a:not([class])) {
+  color: var(--mantine-color-anchor);
+  text-decoration: none;
+}
+:where(a:not([class])):hover {
+  text-decoration: underline;
+}
+:where(small:not([class])) {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+:where(pre:not([class]), pre.diff) {
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.55;
+}
+:where(code:not([class])) {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  overflow-wrap: anywhere;
+}
+progress {
+  appearance: none;
+  overflow: hidden;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--mantine-color-default-border) 45%, transparent);
+}
+progress::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--mantine-color-default-border) 45%, transparent);
+}
+progress::-webkit-progress-value {
+  background: var(--mantine-primary-color-filled);
+}
+progress::-moz-progress-bar {
+  background: var(--mantine-primary-color-filled);
+}
+input[type='range'] {
+  accent-color: var(--mantine-primary-color-filled);
+}
+::file-selector-button {
+  margin-inline-end: 10px;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--mantine-primary-color-filled) 32%, transparent);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mantine-primary-color-light);
+  color: var(--kl-tint-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type='file'] {
+  padding: 4px;
+  line-height: 26px;
+  cursor: pointer;
+}
+
+/* A button keeps its words, and one that is off still looks like a button. */
+.mantine-Button-root {
+  flex-shrink: 0;
+}
+.mantine-Button-root:disabled {
+  border: 1px solid var(--mantine-color-default-border);
+}
+/* It answers the pointer: it lifts under it and goes down when pressed. */
+.mantine-Button-root:not(:disabled, [data-disabled], [data-loading]) {
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.mantine-Button-root:not([data-variant='subtle'], :disabled, [data-disabled], [data-loading]):hover {
+  transform: translateY(-1px);
+}
+.mantine-Button-root:not(:disabled, [data-disabled], [data-loading]):active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.mantine-Button-root[data-variant='light']:not(:disabled, [data-disabled]) {
+  background-color: var(--mantine-primary-color-light);
+  color: var(--kl-tint-text);
+  border: 1px solid color-mix(in srgb, var(--mantine-primary-color-filled) 32%, transparent);
+}
+.mantine-Button-root[data-variant='light']:not(:disabled, [data-disabled]):hover {
+  background-color: var(--mantine-primary-color-light-hover);
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--mantine-primary-color-filled) 22%, transparent);
+}
+/* The filled ones are lit from above. The lighter end still carries white text at AA. */
+.mantine-Button-root[data-variant='filled']:not(:disabled, [data-disabled]) {
+  background-image: linear-gradient(rgb(255 255 255 / 0.07), rgb(0 0 0 / 0.1));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 1px 3px color-mix(in srgb, var(--button-bg) 55%, transparent);
+}
+.mantine-Button-root[data-variant='filled']:not(:disabled, [data-disabled], :active):hover {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 4px 14px color-mix(in srgb, var(--button-bg) 45%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mantine-Button-root:not(#_):is(:hover, :active) {
+    transform: none;
+  }
+}
+:where(.kl-rows, .kl-card, .job) p {
+  margin: 0;
+}
+.diff-add {
+  color: var(--kl-status-ok);
+}
+.diff-del {
+  color: var(--kl-status-error);
+}
+
+:where(p[class^='kl-']) {
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+}
