@@ -1,11 +1,24 @@
-import { configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { installMatchMedia } from './media';
 
-// Vitest globals are off, so Testing Library cannot register its own cleanup.
-afterEach(cleanup);
+/** Three are enough today: without any, 81 pieces of work were left over; after one, 2; after three, none. */
+const TURNS = 10;
+
+// Kept from here: a test may put fake timers in their place.
+const { setTimeout: later } = globalThis;
+
+/**
+ * Closes what a test rendered (Vitest globals are off, so Testing Library cannot register its own cleanup), and lets what
+ * is still under way finish: late data, React's queue, the browser's storage. After the last test of a file jsdom goes
+ * away, and whatever runs then fails with "window is not defined", outside of any test. That work takes a number of turns
+ * of the event loop, not a time, so counting turns is as safe on a busy machine.
+ */
+afterEach(async () => {
+  cleanup();
+  for (let turn = 0; turn < TURNS; turn++) await new Promise((done) => later(done, 0));
+});
 
 installMatchMedia();
 
