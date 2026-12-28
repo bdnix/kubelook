@@ -76,14 +76,17 @@ export function isSuspended(kind: FluxKindDef, o: K8sObject): boolean {
   return false;
 }
 
-/** The Ready condition decides: True → Ready, False → Failed, Unknown or Reconciling=True → Reconciling. */
+/**
+ * Ready=False → Failed, also with Reconciling=True: Flux keeps that condition while it retries what failed. Otherwise
+ * Reconciling=True or Ready=Unknown → Reconciling, and Ready=True → Ready.
+ */
 export function fluxStatus(o: K8sObject): Status {
+  const ready = conditionStatus('Ready')(o);
+  if (ready === 'False') return { text: 'Failed', severity: 'error' };
   if (conditionStatus('Reconciling')(o) === 'True') return { text: 'Reconciling', severity: 'warning' };
-  switch (conditionStatus('Ready')(o)) {
+  switch (ready) {
     case 'True':
       return { text: 'Ready', severity: 'ok' };
-    case 'False':
-      return { text: 'Failed', severity: 'error' };
     case 'Unknown':
       return { text: 'Reconciling', severity: 'warning' };
     default:

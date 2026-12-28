@@ -49,7 +49,9 @@ describe('fluxStatus', () => {
   });
 
   it('is Failed while Flux keeps retrying: a failed reconciliation leaves Reconciling=True (ProgressingWithRetry)', () => {
-    const retrying = ready('False', [{ type: 'Reconciling', status: 'True', reason: 'ProgressingWithRetry' }]);
+    const retrying = ready('False', [
+      { type: 'Reconciling', status: 'True', reason: 'ProgressingWithRetry' },
+    ]);
     expect(fluxStatus(retrying)).toEqual({ text: 'Failed', severity: 'error' });
   });
 });

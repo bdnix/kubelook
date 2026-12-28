@@ -16,7 +16,8 @@ export interface Summary {
 
 /**
  * Counts the objects of a kind. Each object is counted once: a suspended object only as suspended; otherwise
- * `Reconciling=True` or `Ready=Unknown` is in progress, `Ready=False` failed and `Ready=True` ready.
+ * `Ready=False` is failed (Flux keeps `Reconciling=True` while it retries), `Reconciling=True` or `Ready=Unknown` in
+ * progress and `Ready=True` ready.
  */
 export function summarize(kind: FluxKindDef, objects: K8sObject[]): Summary {
   const s: Summary = {
@@ -30,11 +31,10 @@ export function summarize(kind: FluxKindDef, objects: K8sObject[]): Summary {
   for (const o of objects) {
     if (isSuspended(kind, o)) s.suspended++;
     else if (!s.reportsStatus) continue;
-    else if (conditionStatus('Reconciling')(o) === 'True') s.inProgress++;
     else {
       const ready = conditionStatus('Ready')(o);
-      if (ready === 'True') s.ready++;
-      else if (ready === 'False') s.failed++;
+      if (ready === 'False') s.failed++;
+      else if (ready === 'True' && conditionStatus('Reconciling')(o) !== 'True') s.ready++;
       else s.inProgress++;
     }
   }
