@@ -19,17 +19,35 @@ Written answers to the spec's "To confirm in the spike" list. Each section has t
 
 ## Trivy rescans after report deletion
 
-- **Result:** confirmed in the source of the Trivy Operator (`main` branch, not a pinned release) for eight kinds: `VulnerabilityReport` and `ExposedSecretReport` (the workload controller owns them, checks for reports of the current pod-spec hash and images, and submits a scan job when they are missing and no scan job is active; the exposed-secret check runs only when the secret scanner is enabled), and `ConfigAuditReport`, `RbacAssessmentReport`, `InfraAssessmentReport`, `ClusterConfigAuditReport`, `ClusterRbacAssessmentReport` and `ClusterInfraAssessmentReport` (the resource and node controllers own them and check for a report before scanning). Not confirmed: `SbomReport`, `ClusterSbomReport`, `ClusterVulnerabilityReport` and `ClusterComplianceReport`, whose controllers were not read. `ClusterExposedSecretReport` is not a kind of the operator (not in its registered types, no CRD), so it is not offered.
-- **How it was checked:** read from `aquasecurity/trivy-operator` (`pkg/vulnerabilityreport/controller/workload.go`, `pkg/configauditreport/controller/{resource,node}.go`, the registered types and the CRDs). Not run against a cluster.
-- **Date:** 2026-11-20
-- **Consequence for the plan:** the Rescan action works for every report kind; the dialog says "read in the operator source" for the eight kinds and "Not confirmed for this kind" for the other four.
+- **Result:** answered for all twelve kinds from the source of the Trivy Operator v0.37.0. Deleting a report makes the operator scan again for nine of them, and not for three.
+
+  | Kind | Scanned again after a delete? | Why |
+  | --- | --- | --- |
+  | `VulnerabilityReport`, `ExposedSecretReport` | yes | The workload controller owns them, looks for reports of the current pod spec and submits a scan job when one is missing and none is running (the exposed-secret check only when that scanner is on) |
+  | `ConfigAuditReport`, `RbacAssessmentReport`, `InfraAssessmentReport`, `ClusterConfigAuditReport`, `ClusterRbacAssessmentReport`, `ClusterInfraAssessmentReport` | yes | The resource and node controllers own them and look for a report before scanning (read on 2026-11-20 from the `main` branch) |
+  | `ClusterVulnerabilityReport` | yes, while the cluster's SBOM report exists | The operator's cluster controller owns it through the `ClusterSbomReport` of the cluster, finds it missing and submits a scan job (`pkg/operator/cluster.go`, `reconcileKbom`) |
+  | `SbomReport` | no | The workload controller owns it, so a delete wakes it, but it looks only for vulnerability and exposed-secret reports and stops when it finds them (`pkg/vulnerabilityreport/controller/workload.go`). The SBOM comes back with the workload's next vulnerability scan |
+  | `ClusterSbomReport` | no | A missing one is ignored. That of the cluster comes back when a node or a core component changes or the operator restarts; one of an image with the next scan that writes it |
+  | `ClusterComplianceReport` | no | A missing one is ignored (`pkg/compliance/clustercompliancereport.go`). The object also holds the benchmark's definition (`spec`), so a delete removes that too, until the operator's manifests or chart are applied again |
+
+  `ClusterExposedSecretReport` is not a kind of the operator, so it is not offered.
+- **How it was checked:** read from `aquasecurity/trivy-operator`: v0.37.0 on 2026-12-28, for the kinds of the first row and the last four; `main` on 2026-11-20 for the other six. No rescan was watched in a cluster: the scan jobs need the vulnerability database.
+- **Date:** 2026-12-28
+- **Consequence for the plan:** the dialog's "Not confirmed for this kind: the operator may not create the report again." is right for three kinds and too careful for `ClusterVulnerabilityReport`. Open for the owner: Rescan should not be offered for `ClusterComplianceReport`, because it deletes the benchmark's definition.
 
 ## Where Kyverno reports violations
 
-- **Result:** unconfirmed (A24).
-- **How it was checked:** not checkable.
-- **Date:** 2026-11-11
-- **Consequence for the plan:** stays unconfirmed; UI note in Step 5.14.
+- **Result:** in `PolicyReport` and `ClusterPolicyReport` of `wgpolicyk8s.io/v1alpha2`, as the console assumes (A24): one report per object, named by the object's UID, with the policy's name in `results[].policy` and `result: fail`. The same with Kyverno 1.19.2 (`ClusterPolicy` of `kyverno.io`) and 1.20.0 (`ValidatingPolicy` of `policies.kyverno.io`).
+- **How it was checked:** both versions ran in a kind cluster with one policy that a pod violates, and the reports were read back. Those of 1.19.2 are the fixtures of `test/integration/testdata/ecosystem/kyverno`, which `TestPolicies_KyvernoAndGatekeeperViolations` and the browser suite read.
+- **Date:** 2026-12-28
+- **Consequence for the plan:** the violations are right. But Kyverno 1.20 no longer executes the policies of `kyverno.io` and refuses to create them, and the console lists only those. On a cluster with Kyverno 1.20 the Permissions and policy page shows no policies. Open for the owner: list the kinds of `policies.kyverno.io` too.
+
+## Flux: a failed object is also reconciling
+
+- **Result:** when a reconciliation fails, Flux's controllers set `Ready=False` and leave `Reconciling=True` with the reason `ProgressingWithRetry` until a retry succeeds.
+- **How it was checked:** source-controller and kustomize-controller v1.10.3 run in the integration cluster with an OCIRepository and a Kustomization that fail (`test/integration/testdata/ecosystem/flux/reconciled.yaml`).
+- **Date:** 2026-12-28
+- **Consequence for the plan:** a bug was fixed: such objects were shown as Reconciling, and the dashboard counted them as in progress, never as failed.
 
 ## Open watch or shell after credential expiry
 
@@ -58,7 +76,7 @@ Written answers to the spec's "To confirm in the spike" list. Each section has t
 
 ## OCI install
 
-- **Result:** OCI install: unit-tested option mapping only.
-- **How it was checked:** unit tests of the option mapping in `internal/helm/helm4`. No registry container is started in the integration suite, so a pull from a real OCI registry is not exercised.
-- **Date:** 2026-11-20
-- **Consequence for the plan:** none; an install from an OCI reference is not proven on a real cluster.
+- **Result:** works. Kubelook installs a chart from an OCI registry (`oci://…` and a version) as a job; a version the registry does not have fails the job and installs nothing.
+- **How it was checked:** `TestHelm_InstallFromAnOCIRegistry` against the registry container of the integration environment (Distribution 3.1.5, https with a CA that Kubelook's containers trust). Registries that need a login are not tested.
+- **Date:** 2026-12-28
+- **Consequence for the plan:** none. Helm speaks only https to a registry, so one with a private CA needs that CA in Kubelook's trust store (`SSL_CERT_DIR` or `SSL_CERT_FILE`).

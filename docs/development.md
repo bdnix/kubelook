@@ -122,14 +122,21 @@ PLAN.md              the current implementation plan, with the status of every s
 
 `make it-up` builds the image (or loads the archive named by `KUBELOOK_IMAGE_ARCHIVE`) and starts everything the product talks
 to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and two mounts of that cluster (`kubernetes/alpha` and
-`kubernetes/beta`, so Kubelook sees two clusters with different roles), a database server (PostgreSQL), and a stand-in for Google
-and GitHub sign-in. Kubelook runs next to them as two replicas sharing that database: replica 1 at `http://localhost:18080` and
+`kubernetes/beta`, so Kubelook sees two clusters with different roles), a database server (PostgreSQL), an OCI registry, and a
+stand-in for Google and GitHub sign-in. Kubelook runs next to them as two replicas sharing that database: replica 1 at `http://localhost:18080` and
 `:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` creates, restarts, stops and kills the
 replicas for the tests.
 Vault tokens for the test users are in `.it/tokens.env`; the Vault CLI runs inside the container `kubelook-it-vault`; the kubeconfig
 of the cluster is `.it/kubeconfig-alpha-host.yaml`. `make it-down` removes it all. The console of this environment
 admits the domain `corp.example` (Google) and the organisation `acme` (GitHub); the integration tests announce to the stand-in which
 account signs in next (`test/integration/it`).
+
+The cluster runs metrics-server and Flux's source-controller and kustomize-controller for real. The other ecosystem components
+are in `test/integration/testdata/ecosystem/`, one directory each: `crds.yaml` holds the definitions of a pinned release, written by
+`go run ./hack/ecosystem-crds` (never edited by hand), and `objects.yaml` and `reports.yaml` hold objects with the status their
+controller writes; the first lines of each file say which version they come from and how. To move a component to a new version, change
+it in `hack/ecosystem-crds/main.go`, run that, and check the objects against what the new version writes.
+`hack/it-ecosystem.sh` applies all of it and may be run again at any time.
 
 Run the browser suite before the Go suite (`make e2e && make it`), as CI does: the Go suite's drain test evicts every pod of the
 cluster.
