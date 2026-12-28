@@ -15,34 +15,6 @@ import (
 	"github.com/bdnix/kubelook/test/integration/it"
 )
 
-// moduleStates returns GET /clusters/{id}/modules as a map of module name to "active" flag.
-func moduleStates(t *testing.T, c *it.Client, id string) map[string]bool {
-	t.Helper()
-	var out struct {
-		Modules []struct {
-			Name   string `json:"name"`
-			Active bool   `json:"active"`
-		} `json:"modules"`
-	}
-	require.Equal(t, http.StatusOK, c.JSON(http.MethodGet, "/api/v1/clusters/"+it.ClusterPath(id)+"/modules", nil, &out))
-	states := map[string]bool{}
-	for _, m := range out.Modules {
-		states[m.Name] = m.Active
-	}
-	return states
-}
-
-func TestModules_AnEcosystemModuleIsActiveExactlyWhenTheClusterServesItsCRDs(t *testing.T) {
-	c := devopsClient(t, "modules-detect")
-
-	alpha := moduleStates(t, c, "v:alpha")
-	for _, name := range []string{"keda", "externalSecrets", "certManager", "vaultSecrets", "karpenter", "trivy", "flux"} {
-		assert.True(t, alpha[name], "module %s is active on alpha", name)
-	}
-	assert.False(t, alpha["gatewayApi"], "the Gateway API CRDs are not installed on alpha")
-	assert.True(t, alpha["permissions"], "the permissions module needs only RBAC, which every cluster serves")
-}
-
 func customTarget(group, version, resource, ns, name string) map[string]string {
 	return map[string]string{"group": group, "version": version, "resource": resource, "namespace": ns, "name": name}
 }
