@@ -18,17 +18,37 @@ export function token(name: string): string {
   throw new Error(`${name} is not in .it/tokens.env`);
 }
 
-/** Runs kubectl against a kind cluster ("alpha" or "beta") and returns its output. */
-export function kubectl(cluster: string, ...args: string[]): string {
+/** Runs one of the pinned tools in bin/ against a kind cluster and returns its output. */
+function tool(
+  name: string,
+  cluster: string,
+  args: string[],
+  input?: string,
+): string {
+  const kubeconfig = join(root, ".it", `kubeconfig-${cluster}-host.yaml`);
   return execFileSync(
-    join(root, "bin", "kubectl"),
-    [
-      "--kubeconfig",
-      join(root, ".it", `kubeconfig-${cluster}-host.yaml`),
-      ...args,
-    ],
-    { encoding: "utf8" },
+    join(root, "bin", name),
+    ["--kubeconfig", kubeconfig, ...args],
+    { encoding: "utf8", cwd: root, input },
   ).trim();
+}
+
+/** Runs kubectl against the kind cluster ("alpha") and returns its output. */
+export function kubectl(cluster: string, ...args: string[]): string {
+  return tool("kubectl", cluster, args);
+}
+
+/** Creates an object and returns what deletes it. */
+export function create(object: object): () => void {
+  const input = JSON.stringify(object);
+  tool("kubectl", "alpha", ["apply", "-f", "-"], input);
+  const remove = ["delete", "--ignore-not-found", "--wait=false", "-f", "-"];
+  return () => void tool("kubectl", "alpha", remove, input);
+}
+
+/** Runs Helm against alpha, in the root of the repository. */
+export function helm(...args: string[]): string {
+  return tool("helm", "alpha", args);
 }
 
 /** The name of the running pod of a fixture Deployment in the "demo" namespace of alpha. */
