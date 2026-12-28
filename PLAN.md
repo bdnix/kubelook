@@ -113,7 +113,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
 | 3 | The whole interface: shell and every screen | code | 2 | done | [#84](https://github.com/bdnix/kubelook/pull/84) |
-| 9 | Prove the platform features on real systems | code | 1 | in progress | [#86](https://github.com/bdnix/kubelook/pull/86) |
+| 9 | Prove the platform features on real systems | code | 1 | in review | [#86](https://github.com/bdnix/kubelook/pull/86) |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9 | todo | – |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
@@ -260,7 +260,7 @@ page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.
 
 # Stage 9 — Prove the platform features on real systems
 
-**Status:** in progress · **Pull request:** [#86](https://github.com/bdnix/kubelook/pull/86) · **Depends on:** 1 · **Needs:** D7
+**Status:** in review · **Pull request:** [#86](https://github.com/bdnix/kubelook/pull/86) · **Depends on:** 1 · **Needs:** D7
 
 **Goal.** Every feature the spec lists has at least one test against a real system, not only against fakes.
 

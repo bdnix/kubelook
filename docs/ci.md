@@ -68,6 +68,8 @@ Job names name a part of the product or of the process, never a language or a to
 | `publish-image` | Release: publish image | a release was cut | Pushes the tested amd64 and arm64 builds as one image with the release version, signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
 | `publish-deployment` | Release: publish deployment | a release was cut | Publishes the chart with the release version, pinned to that image's digest, pulls it back and renders it, and attaches it to the GitHub release |
 
+`e2e` took 5 min 0 s on 2026-12-28, when the ecosystem components and their tests were added; before that, 3 min 20 s.
+
 There is no aggregate gate job: branch protection requires the jobs directly, and `release` lists them in `needs`. Adding or
 renaming a required job means updating both.
 
