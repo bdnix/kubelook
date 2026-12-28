@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -20,6 +21,17 @@ func TestDrain_TheNode_IsCordonedAndItsPodsAreEvicted(t *testing.T) {
 	it.Kubectl(t, "alpha", "-n", ns, "create", "deployment", "victim", "--image=registry.k8s.io/pause:3.10", "--replicas=1")
 	it.Kubectl(t, "alpha", "-n", ns, "rollout", "status", "deployment/victim", "--timeout=120s")
 	before := it.Kubectl(t, "alpha", "-n", ns, "get", "pods", "-l", "app=victim", "-o", "jsonpath={.items[0].metadata.uid}")
+	// a pod whose namespace is being deleted, which the API server refuses to evict; busybox ignores SIGTERM, so it stays
+	// for the whole grace period
+	going := it.Namespace(t, "alpha")
+	applyOnAlpha(t, fmt.Sprintf(`apiVersion: v1
+kind: Pod
+metadata: {name: going, namespace: %s}
+spec:
+  terminationGracePeriodSeconds: 15
+  containers: [{name: c, image: "busybox:1.37", command: [sleep, "1000000"]}]
+`, going))
+	it.Kubectl(t, "alpha", "-n", going, "wait", "pod/going", "--for=condition=Ready", "--timeout=60s")
 	node := it.Kubectl(t, "alpha", "get", "nodes", "-o", "jsonpath={.items[0].metadata.name}")
 	// the fixture budget of "web" allows no disruption at all and would block the drain for good
 	it.Kubectl(t, "alpha", "-n", "demo", "delete", "pdb", "web", "--ignore-not-found")
@@ -29,6 +41,7 @@ func TestDrain_TheNode_IsCordonedAndItsPodsAreEvicted(t *testing.T) {
 		it.Kubectl(t, "alpha", "-n", "demo", "rollout", "status", "deployment/shell", "--timeout=180s")
 	})
 
+	it.Kubectl(t, "alpha", "delete", "namespace", going, "--wait=false")
 	var started struct {
 		JobID string `json:"jobId"`
 	}
