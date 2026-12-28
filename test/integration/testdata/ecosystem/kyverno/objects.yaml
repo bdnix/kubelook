@@ -1,0 +1,44 @@
+# Kyverno v1.19.2, the last release line that executes kyverno.io policies (v1.20 replaced them with policies.kyverno.io).
+# Applied to a cluster where the real controllers of this version ran, and read back (2026-12-28); then reduced to these
+# fields. The policy wants the label team on every pod.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-team-label
+spec:
+  admission: true
+  background: true
+  emitWarning: false
+  rules:
+  - match:
+      any:
+      - resources:
+          kinds:
+          - Pod
+          namespaces:
+          - ecosystem
+    name: check-team
+    skipBackgroundRequests: true
+    validate:
+      allowExistingViolations: true
+      message: The label team is required.
+      pattern:
+        metadata:
+          labels:
+            team: ?*
+  validationFailureAction: Audit
+status:
+  conditions:
+  - lastTransitionTime: '2026-12-28T06:25:39Z'
+    message: Ready
+    reason: Succeeded
+    status: 'True'
+    type: Ready
+  rulecount:
+    generate: 0
+    mutate: 0
+    validate: 1
+    verifyimages: 0
+  validatingadmissionpolicy:
+    generated: false
+    message: ''

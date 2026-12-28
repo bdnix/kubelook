@@ -1,0 +1,97 @@
+# Gatekeeper v3.24.0. Applied to a cluster where the real controller of this version ran, and read back (2026-12-28); then reduced to these fields.
+# The audit found two ConfigMaps of the namespace ecosystem without the label owner.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequiredlabels
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequiredLabels
+      validation:
+        legacySchema: false
+        openAPIV3Schema:
+          properties:
+            labels:
+              items:
+                type: string
+              type: array
+          type: object
+  targets:
+  - rego: |
+      package k8srequiredlabels
+      violation[{"msg": msg, "details": {"missing_labels": missing}}] {
+        provided := {label | input.review.object.metadata.labels[label]}
+        required := {label | label := input.parameters.labels[_]}
+        missing := required - provided
+        count(missing) > 0
+        msg := sprintf("you must provide labels: %v", [missing])
+      }
+    target: admission.k8s.gatekeeper.sh
+status:
+  byPod:
+  - id: gatekeeper-audit-6bb69457f5-xtbn9
+    observedGeneration: 1
+    operations:
+    - audit
+    - generate
+    - mutation-status
+    - status
+  - id: gatekeeper-controller-manager-78c4dd4658-6xff2
+    observedGeneration: 1
+    operations:
+    - mutation-webhook
+    - webhook
+  created: true
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequiredLabels
+metadata:
+  name: configmaps-need-an-owner
+spec:
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups:
+      - ''
+      kinds:
+      - ConfigMap
+    namespaces:
+    - ecosystem
+  parameters:
+    labels:
+    - owner
+status:
+  auditTimestamp: '2026-12-28T06:16:46.4297086Z'
+  byPod:
+  - enforced: true
+    id: gatekeeper-audit-6bb69457f5-xtbn9
+    observedGeneration: 1
+    operations:
+    - audit
+    - generate
+    - mutation-status
+    - status
+  - enforced: true
+    id: gatekeeper-controller-manager-78c4dd4658-6xff2
+    observedGeneration: 1
+    operations:
+    - mutation-webhook
+    - webhook
+  totalViolations: 2
+  violations:
+  - enforcementAction: dryrun
+    group: ''
+    kind: ConfigMap
+    message: 'you must provide labels: {"owner"}'
+    name: no-owner
+    namespace: ecosystem
+    version: v1
+  - enforcementAction: dryrun
+    group: ''
+    kind: ConfigMap
+    message: 'you must provide labels: {"owner"}'
+    name: kube-root-ca.crt
+    namespace: ecosystem
+    version: v1

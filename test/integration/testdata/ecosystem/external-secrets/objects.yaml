@@ -1,0 +1,61 @@
+# External Secrets v3.0.0. Not read back from a running controller: the status fields, reasons and messages are the ones
+# its source writes at that version (pkg/controllers/secretstore/common.go, pkg/controllers/externalsecret/externalsecret_controller.go).
+# payments is synced; missing-key names a key its store does not have.
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: vault
+  namespace: ecosystem
+spec:
+  provider:
+    fake:
+      data:
+        - {key: payments/api-key, value: not-a-real-key}
+status:
+  conditions:
+    - {type: Ready, status: 'True', reason: Valid, message: store validated, lastTransitionTime: '2026-12-28T06:20:00Z'}
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: shared
+spec:
+  provider:
+    fake:
+      data:
+        - {key: shared/token, value: not-a-real-token}
+status:
+  conditions:
+    - {type: Ready, status: 'True', reason: Valid, message: store validated, lastTransitionTime: '2026-12-28T06:20:00Z'}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: payments
+  namespace: ecosystem
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {name: vault, kind: SecretStore}
+  target: {name: payments}
+  data:
+    - {secretKey: apiKey, remoteRef: {key: payments/api-key}}
+status:
+  binding: {name: payments}
+  conditions:
+    - {type: Ready, status: 'True', reason: SecretSynced, message: secret synced, lastTransitionTime: '2026-12-28T06:20:00Z'}
+  refreshTime: '2026-12-28T06:20:00Z'
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: missing-key
+  namespace: ecosystem
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {name: vault, kind: SecretStore}
+  target: {name: missing-key}
+  data:
+    - {secretKey: apiKey, remoteRef: {key: no/such-key}}
+status:
+  conditions:
+    - {type: Ready, status: 'False', reason: SecretSyncedError, message: could not get secret data from provider, lastTransitionTime: '2026-12-28T06:20:00Z'}

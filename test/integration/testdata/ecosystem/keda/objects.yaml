@@ -1,0 +1,87 @@
+# KEDA v2.21.2. Applied to a cluster where the real controller of this version ran, and read back (2026-12-28); then reduced to these fields.
+# worker scales a Deployment on a cron trigger; no-target names a Deployment that does not exist.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  labels:
+    scaledobject.keda.sh/name: no-target
+  name: no-target
+  namespace: ecosystem
+spec:
+  scaleTargetRef:
+    name: no-such-deployment
+  triggers:
+  - metadata:
+      desiredReplicas: '2'
+      end: 0 20 * * *
+      start: 0 6 * * *
+      timezone: UTC
+    type: cron
+status:
+  conditions:
+  - message: 'ScaledObject doesn''t have correct scaleTargetRef specification: deployments.apps "no-such-deployment" not found'
+    reason: ScaledObjectCheckFailed
+    status: 'False'
+    type: Ready
+  - message: ScaledObject check failed
+    reason: UnknownState
+    status: Unknown
+    type: Active
+  - message: No fallbacks are active on this scaled object
+    reason: NoFallbackFound
+    status: 'False'
+    type: Fallback
+  - status: 'False'
+    type: Paused
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  labels:
+    scaledobject.keda.sh/name: worker
+  name: worker
+  namespace: ecosystem
+spec:
+  maxReplicaCount: 3
+  minReplicaCount: 1
+  scaleTargetRef:
+    name: worker
+  triggers:
+  - metadata:
+      desiredReplicas: '2'
+      end: 59 23 * * *
+      start: 0 0 * * *
+      timezone: UTC
+    type: cron
+status:
+  authenticationsTypes: ''
+  conditions:
+  - message: ScaledObject is defined correctly and is ready for scaling
+    reason: ScaledObjectReady
+    status: 'True'
+    type: Ready
+  - message: Scaling is performed because triggers are active
+    reason: ScalerActive
+    status: 'True'
+    type: Active
+  - message: No fallbacks are active on this scaled object
+    reason: NoFallbackFound
+    status: 'False'
+    type: Fallback
+  - status: 'False'
+    type: Paused
+  externalMetricNames:
+  - s0-cron-UTC-00xxx-5923xxx
+  hpaName: keda-hpa-worker
+  lastActiveTime: '2026-12-28T06:18:22Z'
+  originalReplicaCount: 1
+  scaleTargetGVKR:
+    group: apps
+    kind: Deployment
+    resource: deployments
+    version: v1
+  scaleTargetKind: apps/v1.Deployment
+  triggersActivity:
+    s0-cron-UTC-00xxx-5923xxx:
+      isActive: true
+  triggersTypes: cron
