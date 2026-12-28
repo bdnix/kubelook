@@ -112,8 +112,8 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 0 | Housekeeping: archive plan 1, this plan | code + docs | – | done | [#42](https://github.com/bdnix/kubelook/pull/42) |
 | 1 | Finish what is half done, remove leftovers | code | 0 | done | [#45](https://github.com/bdnix/kubelook/pull/45) |
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
-| 3 | The whole interface: shell and every screen | code | 2 | in review | [#84](https://github.com/bdnix/kubelook/pull/84) |
-| 9 | Prove the platform features on real systems | code | 1 | todo | – |
+| 3 | The whole interface: shell and every screen | code | 2 | done | [#84](https://github.com/bdnix/kubelook/pull/84) |
+| 9 | Prove the platform features on real systems | code | 1 | in progress | – |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9 | todo | – |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
@@ -237,7 +237,7 @@ from approved parts.
 
 # Stage 3 — The whole interface
 
-**Status:** in review · **Pull request:** [#84](https://github.com/bdnix/kubelook/pull/84) · **Depends on:** 2
+**Status:** done · **Pull request:** [#84](https://github.com/bdnix/kubelook/pull/84) · **Depends on:** 2
 
 **Goal.** Every screen finished in the approved look, delivered in one pull request and reviewed once (D17).
 
@@ -260,7 +260,7 @@ page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.
 
 # Stage 9 — Prove the platform features on real systems
 
-**Status:** todo · **Pull request:** – · **Depends on:** 1 · **Needs:** D7
+**Status:** in progress · **Pull request:** – · **Depends on:** 1 · **Needs:** D7
 
 **Goal.** Every feature the spec lists has at least one test against a real system, not only against fakes.
 
