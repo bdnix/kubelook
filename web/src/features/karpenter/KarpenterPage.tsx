@@ -52,7 +52,6 @@ export function KarpenterPage({ cluster }: { cluster: string }) {
             pools={pools.items}
             claims={claims.items}
             overlays={overlays.items}
-            events={[]}
             now={now}
           />
         )}

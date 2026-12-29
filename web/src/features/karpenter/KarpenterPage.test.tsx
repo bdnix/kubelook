@@ -60,7 +60,6 @@ describe('KarpenterOverview', () => {
         pools={[pool('default', 'True', { cpu: '16', memory: '64Gi' }), pool('batch', 'False')]}
         claims={[claim('c1', 'a'), claim('c2')]}
         overlays={[]}
-        events={[]}
         now={0}
         {...extra}
       />,
