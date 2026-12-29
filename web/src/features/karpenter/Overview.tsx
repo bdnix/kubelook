@@ -49,7 +49,6 @@ export interface OverviewProps {
   pools: K8sObject[];
   claims: K8sObject[];
   overlays: K8sObject[];
-  events: K8sObject[];
   now: number;
 }
 

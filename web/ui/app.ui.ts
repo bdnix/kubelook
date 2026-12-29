@@ -172,7 +172,7 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
   ],
   ['karpenter', `${PROD}/modules/karpenter`, sees('NodePools ready')],
   ['karpenter-topology', `${PROD}/modules/karpenter`, tab('Topology', sees('Size by'))],
-  ['karpenter-decisions', `${PROD}/modules/karpenter`, tab('Scaling decisions', sees('Launched'))],
+  ['karpenter-events', `${PROD}/modules/karpenter`, tab('Events', sees('Launched'))],
   ['keda', `${PROD}/modules/keda`, sees('All 2')],
   ['external-secrets', `${PROD}/modules/externalSecrets`, sees('All 3')],
   ['vault-secrets', `${PROD}/modules/vaultSecrets`, sees('All 2')],

@@ -23,7 +23,7 @@ describe('MODULE_ENTRIES', () => {
       '|cert-manager',
       '|Gateway API',
       'Security|Trivy Operator',
-      'Security|Permissions and policy',
+      'Security|Permissions',
     ]);
   });
 });

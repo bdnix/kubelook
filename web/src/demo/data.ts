@@ -128,9 +128,6 @@ for (const [group, version, resource, kind, namespaced] of [
   ['aquasecurity.github.io', 'v1alpha1', 'vulnerabilityreports', 'VulnerabilityReport'],
   ['aquasecurity.github.io', 'v1alpha1', 'configauditreports', 'ConfigAuditReport'],
   ['aquasecurity.github.io', 'v1alpha1', 'exposedsecretreports', 'ExposedSecretReport'],
-  ['kyverno.io', 'v1', 'clusterpolicies', 'ClusterPolicy', false],
-  ['wgpolicyk8s.io', 'v1alpha2', 'policyreports', 'PolicyReport'],
-  ['constraints.gatekeeper.sh', 'v1beta1', 'k8srequiredlabels', 'K8sRequiredLabels', false],
   ['databases.example.com', 'v1', 'backups', 'Backup'],
 ] as [string, string, string, string, boolean?][])
   serve(group, version, resource, kind, namespaced ?? true);
@@ -1160,42 +1157,6 @@ add(
     },
   },
 );
-for (const [name, action] of [
-  ['require-requests-limits', 'Audit'],
-  ['disallow-latest-tag', 'Enforce'],
-] as const)
-  add('clusterpolicies', '', name, {
-    spec: { validationFailureAction: action, rules: [{ name }] },
-    status: { conditions: [condition('Ready')] },
-  });
-add('policyreports', 'shop', 'shop', {
-  results: ['web', 'orders', 'search'].map((n) => ({
-    policy: 'require-requests-limits',
-    result: 'fail',
-    message: `Deployment ${n} has no CPU limit`,
-  })),
-  summary: { fail: 3, pass: 21 },
-});
-add('k8srequiredlabels', '', 'must-have-owner', {
-  spec: { enforcementAction: 'warn' },
-  status: {
-    totalViolations: 24,
-    violations: [
-      {
-        kind: 'Deployment',
-        namespace: 'shop',
-        name: 'search',
-        message: 'you must provide labels: {"owner"}',
-      },
-      {
-        kind: 'Deployment',
-        namespace: 'payments',
-        name: 'ledger',
-        message: 'you must provide labels: {"owner"}',
-      },
-    ],
-  },
-});
 
 // --- Flux ---
 const REVISION = 'main@sha1:9f2c41d7e0b35a6c8d1e4f7a2b5c8d0e3f6a9b1c';
@@ -1358,7 +1319,7 @@ export const modules = [
   ['certManager', /^cert-manager/],
   ['gatewayApi', /^gateway/],
   ['trivy', /^aquasecurity/],
-  ['permissions', /^(kyverno|wgpolicyk8s|constraints)/],
+  ['permissions', /(?!)/], // it claims no kinds
 ].map(([name, group]) => ({ name: name as string, active: true, kinds: claims(group as RegExp) }));
 
 // --- Helm ---

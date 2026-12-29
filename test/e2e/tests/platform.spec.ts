@@ -163,26 +163,38 @@ test.describe("the platform features in a browser", () => {
     await expect(heading(page, "NodeOverlays")).toBeVisible();
   });
 
-  test("the policies page counts the violations Kyverno and Gatekeeper reported", async ({
+  test("the permissions page ranks the ServiceAccounts by what they may do", async ({
     page,
   }) => {
     await page
       .getByRole("region", { name: "Modules" })
-      .getByRole("link", { name: "Permissions and policy" })
+      .getByRole("link", { name: "Permissions" })
       .click();
+    await expect(heading(page, "Permissions")).toBeVisible();
+    // Flux's controllers are bound to cluster-admin
     await expect(
       page
-        .getByRole("table", { name: "Kyverno policies" })
-        .getByRole("row", { name: /require-team-label/ })
-        .getByRole("cell"),
-    ).toHaveText(["require-team-label", "ClusterPolicy", "True", "Audit", "3"]);
-    const constraint = page.getByRole("region", {
-      name: "Constraint configmaps-need-an-owner",
-    });
-    await expect(constraint).toContainText(
-      "K8sRequiredLabels, action dryrun, 2 violations",
-    );
-    await expect(constraint).toContainText("ecosystem/no-owner");
+        .getByRole("table", { name: "ServiceAccounts" })
+        .getByRole("row", { name: /source-controller/ }),
+    ).toContainText("critical");
+  });
+
+  test("the palette opens the pages of the cluster and of its modules", async ({
+    page,
+  }) => {
+    await expect(heading(page, "Overview")).toBeVisible();
+    for (const [query, option, title] of [
+      ["helm rel", "Helm releases", "Helm"],
+      ["cert-man", "cert-manager", "cert-manager"],
+      ["resource m", "Resource Map", "Resource Map"],
+    ] as const) {
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Command palette" });
+      await palette.getByRole("combobox", { name: "Go to" }).fill(query);
+      await expect(palette.getByRole("option").first()).toHaveText(option);
+      await page.keyboard.press("Enter");
+      await expect(heading(page, title)).toBeVisible();
+    }
   });
 
   test("the palette jumps to a kind the cluster serves", async ({ page }) => {

@@ -329,3 +329,31 @@ func TestChannel_TakesNoOpsFromTheBrowserAndFollowsTheTabsVisibility(t *testing.
 	sub.Paused()
 	assert.Empty(t, r.conn.graphs())
 }
+
+// answering is a hub whose lists arrive on goroutines of their own, as the real hub's do: the first may be there before
+// the map has subscribed to the last kind.
+type answering struct {
+	*source
+	wg sync.WaitGroup
+}
+
+func (a *answering) Subscribe(ctx context.Context, s session.Session, k watch.Key, sub watch.Subscriber) (func(), error) {
+	off, err := a.source.Subscribe(ctx, s, k, sub)
+	a.wg.Add(1)
+	go func() {
+		defer a.wg.Done()
+		sub.Snapshot(nil, "1")
+	}()
+	return off, err
+}
+
+// Writing the map's caches while lists arrive ended the whole server ("fatal error: concurrent map writes"). The race
+// detector, which every run of the unit tests uses, fails this test when any of it is unguarded.
+func TestOpen_ListsThatArriveWhileItStillSubscribes_AreSafeAndGiveOneGraph(t *testing.T) {
+	r := newRig(t, nil)
+	hub := &answering{source: r.src}
+	r.deps.Source = hub
+	r.open(t, map[string]any{"cluster": "c", "namespaces": []string{"shop"}})
+	hub.wg.Wait()
+	assert.Len(t, r.conn.graphs(), 1, "the graph is sent once, when the last list has arrived")
+}

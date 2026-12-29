@@ -2,18 +2,16 @@ import { Tabs } from '../../components/Tabs';
 import { useState } from 'react';
 import { findResource, useDiscovery } from '../../api/discovery';
 import { useNow } from '../../lib/clock';
-import { getString } from '../../lib/path';
 import { useLive } from '../../state/useLive';
+import { KarpenterEvents } from './KarpenterEvents';
 import { KarpenterOverview } from './Overview';
-import { ScalingDecisions } from './ScalingDecisions';
 import { Topology } from './Topology';
 
 const MINUTE = 60_000;
-type Tab = 'Overview' | 'Topology' | 'Scaling decisions';
-const TABS: Tab[] = ['Overview', 'Topology', 'Scaling decisions'];
-const KINDS = new Set(['NodeClaim', 'NodePool', 'NodeOverlay']);
+type Tab = 'Overview' | 'Topology' | 'Events';
+const TABS: Tab[] = ['Overview', 'Topology', 'Events'];
 
-/** The Karpenter module: overview, topology and scaling decisions, from live lists. */
+/** The Karpenter module: overview, topology and events, from live lists. */
 export function KarpenterPage({ cluster }: { cluster: string }) {
   const discovery = useDiscovery(cluster);
   const [tab, setTab] = useState<Tab>('Overview');
@@ -40,14 +38,10 @@ export function KarpenterPage({ cluster }: { cluster: string }) {
       : undefined,
   );
   const events = useLive(
-    tab === 'Scaling decisions'
+    tab === 'Events'
       ? { cluster, group: 'events.k8s.io', version: 'v1', resource: 'events', namespace: '' }
       : undefined,
   );
-  const karpenterEvents = events.items.filter((e) => {
-    const ref = (e.regarding ?? e.involvedObject) as { kind?: string } | undefined;
-    return KINDS.has(ref?.kind ?? '') || getString(e, 'reportingController').includes('karpenter');
-  });
   return (
     <>
       <Tabs label="Karpenter" tabs={TABS.map((t) => ({ id: t, title: t }))} value={tab} onChange={setTab}>
@@ -58,12 +52,11 @@ export function KarpenterPage({ cluster }: { cluster: string }) {
             pools={pools.items}
             claims={claims.items}
             overlays={overlays.items}
-            events={[]}
             now={now}
           />
         )}
         {tab === 'Topology' && <Topology nodes={nodes.items} />}
-        {tab === 'Scaling decisions' && <ScalingDecisions events={karpenterEvents} now={now} />}
+        {tab === 'Events' && <KarpenterEvents cluster={cluster} events={events.items} now={now} />}
       </Tabs>
     </>
   );

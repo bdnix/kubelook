@@ -1,37 +1,10 @@
-import { useResourceInfo } from '../details/useDetails';
 import { useLive } from '../../state/useLive';
-import type { K8sObject } from '../../state/live';
 import { useModules } from '../modules/useModules';
 import { reportsForWorkload } from './findings';
-import { ReportDetails } from './ReportDetails';
 import type { ReportRef } from './TrivyOverview';
 import { WorkloadTrivySection } from './WorkloadTrivySection';
 
 const GROUP = 'aquasecurity.github.io';
-
-/** The findings section of the Overview of a Trivy report; it needs the version the cluster serves. */
-export function TrivyReportSection({
-  cluster,
-  kind,
-  object,
-}: {
-  cluster: string;
-  kind: string;
-  object: K8sObject;
-}) {
-  const info = useResourceInfo(cluster, GROUP, kind);
-  if (!info) return null;
-  return (
-    <ReportDetails
-      cluster={cluster}
-      kind={kind}
-      group={GROUP}
-      version={info.version}
-      resource={info.resource}
-      object={object}
-    />
-  );
-}
 
 const WORKLOAD_REPORTS = ['VulnerabilityReport', 'ConfigAuditReport', 'ExposedSecretReport'];
 

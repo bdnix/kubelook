@@ -1,13 +1,24 @@
+import { Link } from 'react-router';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { DataTable } from '../../components/Page';
 import { formatAge } from '../../lib/age';
-import { eventCount, eventMessage, eventTime } from '../../lib/events';
+import { eventCount, eventMessage, eventSubject, eventTime } from '../../lib/events';
 import { getString } from '../../lib/path';
+import { resourcePath } from '../../lib/paths';
 import type { K8sObject } from '../../state/live';
 
-/** The events of the object, newest first (the caller filters and sorts). */
-export function EventsTab({ events, now }: { events: K8sObject[]; now: number }) {
+/** A link to the object an event is about. */
+function Subject({ cluster, event }: { cluster: string; event: K8sObject }) {
+  const s = eventSubject(event);
+  return <Link to={resourcePath({ cluster, ...s })}>{`${s.kind} ${s.name}`}</Link>;
+}
+
+/**
+ * Events, newest first (the caller filters and sorts). With a cluster they are about several objects, and each row
+ * links to its own.
+ */
+export function EventsTab({ events, now, cluster }: { events: K8sObject[]; now: number; cluster?: string }) {
   if (events.length === 0)
     return <EmptyState title="No events.">The cluster keeps events for a short time only.</EmptyState>;
   return (
@@ -16,6 +27,7 @@ export function EventsTab({ events, now }: { events: K8sObject[]; now: number })
         <tr>
           <th>Type</th>
           <th>Reason</th>
+          {cluster !== undefined && <th>Object</th>}
           <th>Message</th>
           <th>Count</th>
           <th>Last seen</th>
@@ -33,6 +45,11 @@ export function EventsTab({ events, now }: { events: K8sObject[]; now: number })
               />
             </td>
             <td>{getString(e, 'reason')}</td>
+            {cluster !== undefined && (
+              <td>
+                <Subject cluster={cluster} event={e} />
+              </td>
+            )}
             <td>{eventMessage(e)}</td>
             <td>{eventCount(e)}</td>
             <td>{formatAge(eventTime(e), now)}</td>

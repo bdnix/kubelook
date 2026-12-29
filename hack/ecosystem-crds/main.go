@@ -29,21 +29,15 @@ const (
 	maxSchema = 32 << 10 // bytes of YAML
 )
 
-// source is one file of a release and the definitions to take from it (all when names is empty).
-type source struct {
-	path  string
-	names []string
-}
-
 type component struct {
 	name, repo, version string
-	sources             []source
+	files               []string
 }
 
-func files(dir string, names ...string) []source {
-	out := make([]source, 0, len(names))
+func files(dir string, names ...string) []string {
+	out := make([]string, 0, len(names))
 	for _, n := range names {
-		out = append(out, source{path: dir + "/" + n + ".yaml"})
+		out = append(out, dir+"/"+n+".yaml")
 	}
 	return out
 }
@@ -62,10 +56,6 @@ var components = []component{
 	{"gateway-api", "kubernetes-sigs/gateway-api", "v1.7.1", files("config/crd/standard",
 		"gateway.networking.k8s.io_gatewayclasses", "gateway.networking.k8s.io_gateways", "gateway.networking.k8s.io_grpcroutes",
 		"gateway.networking.k8s.io_httproutes", "gateway.networking.k8s.io_referencegrants")},
-	{"kyverno", "kyverno/kyverno", "v1.19.2", append(
-		files("config/crds/kyverno", "kyverno.io_clusterpolicies", "kyverno.io_policies"),
-		files("config/crds/policyreport", "wgpolicyk8s.io_clusterpolicyreports", "wgpolicyk8s.io_policyreports")...)},
-	{"gatekeeper", "open-policy-agent/gatekeeper", "v3.24.0", []source{{"deploy/gatekeeper.yaml", []string{"constrainttemplates.templates.gatekeeper.sh"}}}},
 	{"trivy-operator", "aquasecurity/trivy-operator", "v0.37.0", files("deploy/helm/crds",
 		"aquasecurity.github.io_clustercompliancereports", "aquasecurity.github.io_clusterconfigauditreports",
 		"aquasecurity.github.io_clusterinfraassessmentreports", "aquasecurity.github.io_clusterrbacassessmentreports",
@@ -95,8 +85,8 @@ func main() {
 func write(ctx context.Context, c component) error {
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "# %s %s, written by hack/ecosystem-crds. Do not edit.\n", c.repo, c.version)
-	for _, s := range c.sources {
-		data, err := fetch(ctx, "https://raw.githubusercontent.com/"+c.repo+"/"+c.version+"/"+s.path)
+	for _, path := range c.files {
+		data, err := fetch(ctx, "https://raw.githubusercontent.com/"+c.repo+"/"+c.version+"/"+path)
 		if err != nil {
 			return err
 		}
@@ -104,9 +94,9 @@ func write(ctx context.Context, c component) error {
 		for _, doc := range strings.Split("\n"+string(data), "\n---") {
 			var crd map[string]any
 			if err := yaml.Unmarshal([]byte(doc), &crd); err != nil {
-				return fmt.Errorf("%s: %w", s.path, err)
+				return fmt.Errorf("%s: %w", path, err)
 			}
-			if !wanted(crd, s.names) {
+			if crd["kind"] != "CustomResourceDefinition" {
 				continue
 			}
 			found++
@@ -121,7 +111,7 @@ func write(ctx context.Context, c component) error {
 			out.Write(b)
 		}
 		if found == 0 {
-			return fmt.Errorf("%s has none of the definitions", s.path)
+			return fmt.Errorf("%s has no definition", path)
 		}
 	}
 	dir := filepath.Join(outDir, filepath.FromSlash(c.name))
@@ -145,19 +135,6 @@ func fetch(ctx context.Context, url string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %s", url, resp.Status)
 	}
 	return io.ReadAll(resp.Body)
-}
-
-func wanted(o map[string]any, names []string) bool {
-	if o["kind"] != "CustomResourceDefinition" {
-		return false
-	}
-	meta, _ := o["metadata"].(map[string]any)
-	for _, n := range names {
-		if meta["name"] == n {
-			return true
-		}
-	}
-	return len(names) == 0
 }
 
 // shrink drops what the tests do not need from a definition.

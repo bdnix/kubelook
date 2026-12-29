@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rescanConfirmed, trivyDescriptors } from './trivy';
+import { trivyDescriptors } from './trivy';
 
 describe('trivyDescriptors', () => {
   const ds = trivyDescriptors();
@@ -51,28 +51,8 @@ describe('trivyDescriptors', () => {
   });
 });
 
-describe('rescanConfirmed', () => {
-  it('is true for the kinds whose controller creates a missing report (read in the operator source)', () => {
-    for (const k of [
-      'VulnerabilityReport',
-      'ExposedSecretReport',
-      'ConfigAuditReport',
-      'RbacAssessmentReport',
-      'InfraAssessmentReport',
-      'ClusterConfigAuditReport',
-      'ClusterRbacAssessmentReport',
-      'ClusterInfraAssessmentReport',
-    ])
-      expect(rescanConfirmed(k)).toBe(true);
-  });
-
-  it('is false for the kinds whose controller was not read', () => {
-    for (const k of [
-      'SbomReport',
-      'ClusterSbomReport',
-      'ClusterVulnerabilityReport',
-      'ClusterComplianceReport',
-    ])
-      expect(rescanConfirmed(k)).toBe(false);
+describe('trivyDescriptors', () => {
+  it('offers the ordinary Delete for every report, and nothing of its own', () => {
+    for (const d of trivyDescriptors()) expect(d.actions).toEqual(['delete']);
   });
 });

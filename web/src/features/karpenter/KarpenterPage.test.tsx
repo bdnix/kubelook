@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { NodeClaimDetails } from './NodeClaimDetails';
 import { NodeKarpenterSection } from './NodeKarpenterSection';
 import { KarpenterOverview } from './Overview';
-import { ScalingDecisions } from './ScalingDecisions';
+import { KarpenterEvents } from './KarpenterEvents';
 import { Topology } from './Topology';
 
 const node = (
@@ -60,7 +60,6 @@ describe('KarpenterOverview', () => {
         pools={[pool('default', 'True', { cpu: '16', memory: '64Gi' }), pool('batch', 'False')]}
         claims={[claim('c1', 'a'), claim('c2')]}
         overlays={[]}
-        events={[]}
         now={0}
         {...extra}
       />,
@@ -181,39 +180,60 @@ describe('Topology', () => {
   });
 });
 
-describe('ScalingDecisions', () => {
-  const ev = (reason: string, type = 'Normal', msg = 'm') => ({
+describe('KarpenterEvents', () => {
+  const event = (reason: string, at: string, kind: string, by = 'karpenter', type = 'Normal') => ({
+    metadata: { name: `${reason}-${kind}`, namespace: 'default' },
     type,
     reason,
-    message: msg,
-    lastTimestamp: '2026-11-20T09:00:00Z',
-    involvedObject: { kind: 'NodeClaim', name: 'c1' },
+    note: `about ${reason}`,
+    deprecatedLastTimestamp: at,
+    reportingController: by,
+    // an event about a cluster-scoped object is in the namespace default, and its object has none
+    regarding:
+      kind === 'Pod'
+        ? { apiVersion: 'v1', kind, name: 'c1', namespace: 'shop' }
+        : { apiVersion: 'karpenter.sh/v1', kind, name: 'c1' },
   });
-  it('groups the events by what they are about and says the list is only what the cluster holds', async () => {
+
+  it("is one list of Karpenter's events, newest first, in its own words, with a link to each object", () => {
     wrap(
-      <ScalingDecisions
+      <KarpenterEvents
+        cluster="c"
         events={[
-          ev('Launched'),
-          ev('Consolidating'),
-          ev('Drifted'),
-          ev('InsufficientCapacity', 'Warning'),
-          ev('Whatever'),
+          event('Launched', '2026-11-20T08:00:00Z', 'NodeClaim'),
+          event('DisruptionBlocked', '2026-11-20T09:30:00Z', 'NodeClaim', '', 'Warning'),
+          event('Nominated', '2026-11-20T09:00:00Z', 'Pod'),
+          event('Pulled', '2026-11-20T09:45:00Z', 'Pod', 'kubelet'),
         ]}
         now={Date.parse('2026-11-20T10:00:00Z')}
       />,
     );
     expect(screen.getByText(/only the events the cluster still holds/i)).toBeInTheDocument();
-    for (const [name, count] of [
-      ['Scale up', 1],
-      ['Scale down', 1],
-      ['Drift', 1],
-      ['Errors', 1],
-      ['Other', 1],
-    ] as const) {
-      expect(screen.getByRole('tab', { name: new RegExp(`${name} \\(${count}\\)`) })).toBeInTheDocument();
-    }
-    await userEvent.click(screen.getByRole('tab', { name: /Errors/ }));
-    expect(screen.getByRole('list', { name: 'Errors' })).toHaveTextContent('InsufficientCapacity');
+    const rows = within(screen.getByRole('table', { name: 'Events' }))
+      .getAllByRole('row')
+      .slice(1);
+    // the kubelet's event is not Karpenter's
+    expect(rows.map((r) => within(r).getAllByRole('cell')[1]?.textContent)).toEqual([
+      'DisruptionBlocked',
+      'Nominated',
+      'Launched',
+    ]);
+    expect(rows[0]).toHaveTextContent('Warning');
+    expect(rows[0]).toHaveTextContent('about DisruptionBlocked');
+    expect(within(rows[1] as HTMLElement).getByRole('link', { name: 'Pod c1' })).toHaveAttribute(
+      'href',
+      '/c/c/ns/shop/core/Pod/c1',
+    );
+    expect(within(rows[2] as HTMLElement).getByRole('link', { name: 'NodeClaim c1' })).toHaveAttribute(
+      'href',
+      '/c/c/karpenter.sh/NodeClaim/c1',
+    );
+    expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  it('says so when there are none', () => {
+    wrap(<KarpenterEvents cluster="c" events={[]} now={0} />);
+    expect(screen.getByText('No events.')).toBeInTheDocument();
   });
 });
 

@@ -12,7 +12,8 @@ import { NodeClaimDetails } from '../karpenter/NodeClaimDetails';
 import { NodeKarpenterSection } from '../karpenter/NodeKarpenterSection';
 import { CertificateDetails, mayHoldCertificates } from '../secrets/CertificateDetails';
 import { SecretData } from '../secrets/SecretData';
-import { TrivyReportSection, WorkloadTrivy } from '../trivy/TrivySections';
+import { ReportDetails } from '../trivy/ReportDetails';
+import { WorkloadTrivy } from '../trivy/TrivySections';
 import { SecretOperatorBanner } from '../vaultsecrets/SecretOperatorBanner';
 import { VaultSecretOverview } from '../vaultsecrets/VaultSecretOverview';
 import { Conditions } from './Conditions';
@@ -108,7 +109,7 @@ function Extras({ cluster, group, kind, object, now }: Props) {
       )}
       {group === 'ricoberger.de' && kind === 'VaultSecret' && <VaultSecretOverview {...part} />}
       {group === 'aquasecurity.github.io' && kind.endsWith('Report') && (
-        <TrivyReportSection cluster={cluster} kind={kind} object={object} />
+        <ReportDetails kind={kind} object={object} />
       )}
       {TRIVY_FOR.includes(`${group}/${kind}`) && (
         <WorkloadTrivy cluster={cluster} kind={kind} name={nameOf(object)} namespace={spaceOf(object)} />

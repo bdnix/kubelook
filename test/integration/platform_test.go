@@ -293,7 +293,6 @@ func TestModules_ListsAndDetailsHoldWhatTheControllersWrite(t *testing.T) {
 		{"karpenter.k8s.aws", "v1", "ec2nodeclasses", "", "Ready", map[string]string{"default": "True/Ready"}},
 		{"karpenter.sh", "v1", "nodepools", "", "Ready", map[string]string{"default": "True/Ready"}},
 		{"karpenter.sh", "v1", "nodeclaims", "", "Ready", map[string]string{"default-m6pzn": "True/Ready", "default-x2x7k": "Unknown/ReconcilingDependents"}},
-		{"kyverno.io", "v1", "clusterpolicies", "", "Ready", map[string]string{"require-team-label": "True/Succeeded"}},
 	} {
 		t.Run(k.resource, func(t *testing.T) {
 			status, items := listItems(t, c, "v:alpha", k.group, k.version, k.resource, k.ns)
@@ -341,28 +340,4 @@ func TestModules_TrivyFindingsOfAWorkload(t *testing.T) {
 			assert.NotContains(t, string(mustJSON(t, items)), `"match"`, "the text that matched is removed on the server, in lists too")
 		}
 	}
-}
-
-func TestPolicies_KyvernoAndGatekeeperViolations(t *testing.T) {
-	c := devopsClient(t, "platform-policies")
-	status, reports := listItems(t, c, "v:alpha", "wgpolicyk8s.io", "v1alpha2", "policyreports", "ecosystem")
-	require.Equal(t, http.StatusOK, status)
-	failed := 0
-	for _, r := range reports {
-		results, _ := r["results"].([]any)
-		for _, item := range results {
-			if res, _ := item.(map[string]any); res["result"] == "fail" {
-				assert.Equal(t, "require-team-label", res["policy"], "the console counts a policy's violations by this name")
-				failed++
-			}
-		}
-	}
-	assert.Equal(t, 3, failed, "the policy fails for the Deployment, its ReplicaSet and its Pod")
-
-	status, constraints := listItems(t, c, "v:alpha", "constraints.gatekeeper.sh", "v1beta1", "k8srequiredlabels", "")
-	require.Equal(t, http.StatusOK, status)
-	require.Len(t, constraints, 1)
-	st, _ := constraints[0]["status"].(map[string]any)
-	assert.InDelta(t, 2, st["totalViolations"], 0)
-	assert.Len(t, st["violations"], 2)
 }

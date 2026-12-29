@@ -137,11 +137,7 @@ var definitions = []definition{
 	},
 	{
 		name: "permissions", configurable: true,
-		claims: func(s served, r kube.Resource) bool {
-			return kinds("kyverno.io", "ClusterPolicy", "Policy")(s, r) ||
-				kinds("wgpolicyk8s.io", "PolicyReport", "ClusterPolicyReport")(s, r) ||
-				r.Group == "constraints.gatekeeper.sh"
-		},
+		claims: func(served, kube.Resource) bool { return false }, // it reads RBAC only
 	},
 }
 
