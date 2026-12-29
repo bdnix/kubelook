@@ -24,7 +24,7 @@ import (
 func (e *openerEnv) guardedOpener(t *testing.T) *cluster.Opener {
 	t.Helper()
 	return cluster.NewOpener(cluster.OpenerDeps{
-		Registry: e.reg, Credentials: e.c, Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vault: e.vaultClient(), Clock: e.clock,
+		Registry: e.reg, Credentials: e.c, Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vaults: e.directory(e.vaultClient()), Clock: e.clock,
 		Config: e.cfg, Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }),
 		Closers: e.sessions.Registry(), Log: e.logger(), BlockLocal: true,
 	})
@@ -55,7 +55,7 @@ func TestOpen_KubeconfigWithALocalServerAddress_IsRefusedWhenTheGuardIsOn(t *tes
 
 		require.ErrorIs(t, err, egress.ErrBlocked, server)
 		assert.Equal(t, 422, apiErr(t, err).Status)
-		assert.Equal(t, "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses from a kubeconfig.", apiErr(t, err).Message)
+		assert.Equal(t, "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses that a user entered.", apiErr(t, err).Message)
 		assert.Equal(t, "closed", e.guardedOpener(t).State(t.Context(), e.sess, "k:work/ctx").State)
 	}
 }

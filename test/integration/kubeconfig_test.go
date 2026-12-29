@@ -180,7 +180,7 @@ current-context: loop
 
 	require.Equal(t, http.StatusUnprocessableEntity, status)
 	assert.Equal(t, "unprocessable", apiErr.Error.Code)
-	assert.Equal(t, "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses from a kubeconfig.", apiErr.Error.Message)
+	assert.Equal(t, "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses that a user entered.", apiErr.Error.Message)
 
 	// the --internal kubeconfig of the kind clusters is on a private address and still works
 	c.UploadKubeconfig("alpha-kc", alphaKubeconfig(t))

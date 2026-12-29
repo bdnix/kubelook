@@ -269,3 +269,22 @@ func TestPending_AnnotateAddsADetailToTheFinalRecordOnly(t *testing.T) {
 	assert.EqualValues(t, 42, lines[1]["details"].(map[string]any)["size"])
 	assert.Equal(t, "/etc/hosts", lines[1]["details"].(map[string]any)["path"])
 }
+
+func TestIdentity_WithVaults_TheRecordNamesTheVaultOfTheCluster(t *testing.T) {
+	db := storetest.New(t)
+	var out bytes.Buffer
+	r := audit.NewRecorder(db, clock.NewFake(time.Unix(0, 0)), &out, store.NewID)
+	one, two := audit.VaultIdentity{ClusterPrefix: "v:", EntityID: "ent-1"}, audit.VaultIdentity{ClusterPrefix: "v-ab:", EntityID: "ent-2"}
+	entity := func(id audit.Identity, cluster string) string {
+		out.Reset()
+		require.NoError(t, r.Record(audit.WithIdentity(t.Context(), id), audit.Event{Cluster: cluster, Verb: "x", Outcome: "success"}))
+		var l struct{ Vault struct{ EntityID string } }
+		require.NoError(t, json.Unmarshal(out.Bytes(), &l))
+		return l.Vault.EntityID
+	}
+	both := audit.Identity{}.WithVaults([]audit.VaultIdentity{one, two})
+	assert.Equal(t, "ent-1", entity(both, "v:prod"))
+	assert.Equal(t, "ent-2", entity(both, "v-ab:prod"))
+	assert.Empty(t, entity(both, "k:home/dev"), "which of the two is unknown")
+	assert.Equal(t, "ent-1", entity(audit.Identity{}.WithVaults([]audit.VaultIdentity{one}), "k:home/dev"))
+}

@@ -5,4 +5,6 @@ var (
 	WriteError = writeError
 	WriteJSON  = writeJSON
 	DecodeJSON = decodeJSON
+
+	AllowedVaults = allowedVaults
 )

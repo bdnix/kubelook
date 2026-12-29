@@ -297,3 +297,13 @@ func TestLoad_DatabaseURL_IsAServerOrNothing(t *testing.T) {
 		assert.NotContains(t, err.Error(), "s3cret")
 	}
 }
+
+func TestLoad_VaultAddresses_MustBeAddresses(t *testing.T) {
+	c, err := config.Load(write(t, base+"vault: {address: 'https://main', allowedAddresses: ['https://eu']}\n"), env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"https://eu"}, c.Vault.AllowedAddresses)
+	for field, yaml := range map[string]string{"vault.address": "{address: 'ftp://x'}", "vault.allowedAddresses": "{allowedAddresses: ['ftp://x']}"} {
+		_, err = config.Load(write(t, base+"vault: "+yaml+"\n"), env(nil))
+		require.ErrorContains(t, err, field+": This is not an address of a Vault")
+	}
+}

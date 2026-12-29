@@ -14,6 +14,7 @@ import (
 	"github.com/bdnix/kubelook/internal/httpapi"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/store/storetest"
+	"github.com/bdnix/kubelook/internal/vault"
 )
 
 func TestMe_NothingWiredYet_401(t *testing.T) {
@@ -38,7 +39,7 @@ func TestMe_ValidSession_ReturnsTheFullPayload(t *testing.T) {
 		Kubeconfig:  config.Toggle{Enabled: &no},
 		FileBrowser: config.FileBrowser{MaxTransferBytes: 1234},
 		Helm:        config.Helm{Version: 4},
-		Vault:       config.Vault{Address: "https://vault.example", ExpiryWarning: config.Duration(30 * time.Minute)},
+		Vault:       config.Vault{Address: "https://vault.example", KubernetesMountPrefix: "kubernetes/", CredsNamespace: "itops", ExpiryWarning: config.Duration(30 * time.Minute)},
 		Logs:        config.Logs{HistoryMaxLines: 200000, LiveBufferLines: 10000},
 		Maintenance: config.Maintenance{Banner: "back at noon"},
 		Modules:     map[string]config.Module{"keda": {Enabled: "auto"}, "trivy": {Enabled: "false"}},
@@ -52,10 +53,10 @@ func TestMe_ValidSession_ReturnsTheFullPayload(t *testing.T) {
 	assert.JSONEq(t, `{"id":"u1","provider":"google","email":"e","name":"n"}`, string(got["user"]))
 	assert.JSONEq(t, `"`+csrf+`"`, string(got["csrfToken"]))
 	assert.JSONEq(t, `"back at noon"`, string(got["maintenanceBanner"]))
-	assert.JSONEq(t, `{"kubeconfig":false,"fileBrowser":true,"nodeShell":false,"vault":true,"helmVersion":4,
+	assert.JSONEq(t, `{"kubeconfig":false,"fileBrowser":true,"nodeShell":false,"helmVersion":4,
 		"modules":{"keda":"auto","trivy":"false"}}`, string(got["features"]))
 	assert.JSONEq(t, `{"fileTransferBytes":1234,"logsHistoryMaxLines":200000,"logsLiveBufferLines":10000,"vaultExpiryWarningSeconds":1800}`, string(got["limits"]))
-	assert.JSONEq(t, `null`, string(got["vault"]))
+	assert.JSONEq(t, `{"id":"`+vault.AddressID("https://vault.example")+`","address":"https://vault.example","allowedAddresses":[],"mountPrefix":"kubernetes/","credsNamespace":"itops"}`, string(got["vault"]))
 	assert.JSONEq(t, `"66687aadf862bd77"`, string(got["keyId"]))
 	var settings struct {
 		WatchIdleSeconds int    `json:"watchIdleSeconds"`
@@ -91,4 +92,11 @@ func TestMe_UserRowGone_404(t *testing.T) {
 	rec := h.doWithSession(http.MethodGet, "/api/v1/me", id, "")
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Equal(t, "not_found", errorCode(t, rec))
+}
+
+func TestMe_AllowedVaults_IncludeTheServersOwn(t *testing.T) {
+	assert.Equal(t, []string{}, httpapi.AllowedVaults(config.Vault{Address: "https://main"}))
+	assert.Equal(t, []string{"https://main", "https://eu"},
+		httpapi.AllowedVaults(config.Vault{Address: "https://main", AllowedAddresses: []string{"https://eu"}}))
+	assert.Equal(t, []string{"https://eu"}, httpapi.AllowedVaults(config.Vault{AllowedAddresses: []string{"https://eu"}}))
 }
