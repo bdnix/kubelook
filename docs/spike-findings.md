@@ -33,14 +33,14 @@ Written answers to the spec's "To confirm in the spike" list. Each section has t
   `ClusterExposedSecretReport` is not a kind of the operator, so it is not offered.
 - **How it was checked:** read from `aquasecurity/trivy-operator`: v0.37.0 on 2026-12-28, for the kinds of the first row and the last four; `main` on 2026-11-20 for the other six. No rescan was watched in a cluster: the scan jobs need the vulnerability database.
 - **Date:** 2026-12-28
-- **Consequence for the plan:** the dialog's "Not confirmed for this kind: the operator may not create the report again." is right for three kinds and too careful for `ClusterVulnerabilityReport`. Open for the owner: Rescan should not be offered for `ClusterComplianceReport`, because it deletes the benchmark's definition.
+- **Consequence for the plan:** the Rescan action is removed (D26, 2026-12-29). It was a delete under another name, whose effect depended on the operator. Reports have the ordinary Delete.
 
 ## Where Kyverno reports violations
 
 - **Result:** in `PolicyReport` and `ClusterPolicyReport` of `wgpolicyk8s.io/v1alpha2`, as the console assumes (A24): one report per object, named by the object's UID, with the policy's name in `results[].policy` and `result: fail`. The same with Kyverno 1.19.2 (`ClusterPolicy` of `kyverno.io`) and 1.20.0 (`ValidatingPolicy` of `policies.kyverno.io`).
-- **How it was checked:** both versions ran in a kind cluster with one policy that a pod violates, and the reports were read back. Those of 1.19.2 are the fixtures of `test/integration/testdata/ecosystem/kyverno`, which `TestPolicies_KyvernoAndGatekeeperViolations` and the browser suite read.
+- **How it was checked:** both versions ran in a kind cluster with one policy that a pod violates, and the reports were read back. 
 - **Date:** 2026-12-28
-- **Consequence for the plan:** the violations are right. But Kyverno 1.20 no longer executes the policies of `kyverno.io` and refuses to create them, and the console lists only those. On a cluster with Kyverno 1.20 the Permissions and policy page shows no policies. Open for the owner: list the kinds of `policies.kyverno.io` too.
+- **Consequence for the plan:** the console has no view of its own for Kyverno (D27, 2026-12-29). Kyverno 1.20 replaced the policy kinds the view was built for; policies and reports are under Custom Resources, whatever their kind.
 
 ## Flux: a failed object is also reconciling
 

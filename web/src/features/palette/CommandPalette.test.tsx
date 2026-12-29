@@ -128,7 +128,10 @@ describe('CommandPalette', () => {
     await userEvent.keyboard('{Control>}k{/Control}');
     await waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(3));
     await userEvent.keyboard('dpl');
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Deployments']);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Deployments',
+      'Permissions and policy',
+    ]);
     await userEvent.keyboard('{Enter}');
     expect(screen.getByTestId('where')).toHaveTextContent('/c/v:prod/apps/Deployment');
     expect(screen.queryByRole('dialog')).toBeNull();

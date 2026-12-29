@@ -2,6 +2,9 @@ import { useMatch } from 'react-router';
 import { findResource, useDiscovery } from '../../api/discovery';
 import { knownKinds } from '../../kinds/registry';
 import { clusterPath } from '../../lib/paths';
+import { visibleEntries } from '../modules/registry';
+import { useModules } from '../modules/useModules';
+import { pagesOf, useCanList } from '../shell/pages';
 
 export interface PaletteItem {
   id: string;
@@ -33,11 +36,13 @@ export function fuzzyScore(query: string, title: string): number {
   return score;
 }
 
-/** What the palette offers: the views and kinds of the open cluster (never of another one), and the settings. */
+/** What the palette offers: the pages, modules and kinds of the open cluster (never of another one), and the settings. */
 export function usePaletteItems(): PaletteItem[] {
   const match = useMatch('/c/:cluster/*');
   const cluster = match?.params['cluster'];
   const discovery = useDiscovery(cluster ?? '', cluster !== undefined);
+  const modules = useModules(cluster ?? '', cluster !== undefined);
+  const canList = useCanList(cluster ?? '', discovery.data);
   const items: PaletteItem[] = [];
   if (cluster !== undefined) {
     const base = clusterPath(cluster);
@@ -49,8 +54,14 @@ export function usePaletteItems(): PaletteItem[] {
         path: `${base}/${k.group || 'core'}/${k.kind}`,
       });
     }
-    items.push({ id: 'view:pod-files', title: 'Pod Files', path: `${base}/pod-files` });
-    items.push({ id: 'view:who-can', title: 'Who can…', path: `${base}/who-can` });
+    for (const p of pagesOf(modules))
+      items.push({
+        id: `page:${p.path || 'overview'}`,
+        title: p.fullTitle ?? p.title,
+        path: p.path ? `${base}/${p.path}` : base,
+      });
+    for (const m of visibleEntries(modules ?? [], canList))
+      items.push({ id: `module:${m.name}`, title: m.title, path: `${base}/modules/${m.name}` });
   }
   items.push({ id: 'view:settings', title: 'Settings', path: '/settings' });
   return items;

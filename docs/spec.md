@@ -317,8 +317,8 @@ Each module follows the same rules: it appears only when the cluster serves the 
 | **KEDA** | ScaledObjects with the columns of `kubectl get so`, every trigger and its authentication reference, conditions, and scaling events | Pause and resume autoscaling, by setting and removing the `autoscaling.keda.sh/paused` annotation, which holds the workload at its current replica count |
 | **External Secrets** | ExternalSecrets, SecretStores and ClusterSecretStores with sync status, the target Secret, the store and the refresh interval | Force sync of an ExternalSecret, by changing its `force-sync` annotation |
 | **cert-manager** | Certificates, Issuers, ClusterIssuers and CertificateRequests with status and expiry | Edit, delete |
-| **Trivy Operator** | Vulnerability, configuration-audit, RBAC, infrastructure-assessment, exposed-secret, SBOM and compliance reports, an overview of the worst findings, and a Trivy section in the details of workloads | Rescan (deletes the report so the operator scans again; this behaviour is still to be confirmed against the operator), after a confirmation; export of findings as CSV or JSON |
-| **Permissions and policy** | The effective permissions of every ServiceAccount, resolved through its Role and ClusterRole bindings and ranked by risk level; the status of Kyverno policies and Gatekeeper constraints, with their violations. Gatekeeper keeps at most 20 violations per constraint by default, so the view shows the total count and says when the list is cut short. The ServiceAccount permissions part needs no CRDs and is always available; the Kyverno and Gatekeeper parts follow the CRD rule | None. It reads only. |
+| **Trivy Operator** | Vulnerability, configuration-audit, RBAC, infrastructure-assessment, exposed-secret, SBOM and compliance reports, an overview of the worst findings, and a Trivy section in the details of workloads | Delete, as for any object; export of findings as CSV or JSON. The console offers no rescan: the operator has no such command |
+| **Permissions and policy** | The effective permissions of every ServiceAccount, resolved through its Role and ClusterRole bindings and ranked by risk level; the status of Gatekeeper constraints, with their violations. Kyverno's policies and reports are ordinary custom resources, under Custom Resources. Gatekeeper keeps at most 20 violations per constraint by default, so the view shows the total count and says when the list is cut short. The ServiceAccount permissions part needs no CRDs and is always available; the Gatekeeper part follows the CRD rule | None. It reads only. |
 
 Notes:
 
@@ -474,8 +474,6 @@ These are facts the spec depends on that have not been checked yet. Phase 0 chec
 
 - A release made by Helm 3 can be upgraded and rolled back by the console's Helm 4 SDK on a real cluster (reading each other's records is already confirmed), and whether the Helm 3 CLI can manage it again afterwards.
 - How often a YAML save conflicts on a busy object, such as a Deployment during a rollout. If it is often, saving switches to a patch of the user's changes.
-- Trivy Operator scans again after a report is deleted.
-- Where Kyverno reports violations.
 - Whether an open watch or shell stays connected after its credential expires.
 - Whether the cluster mounts sit in a Vault namespace. If they do, a namespace setting is added.
 
