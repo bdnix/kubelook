@@ -68,7 +68,6 @@ const ICONS: Record<string, Icon> = {
   remove: IconTrash,
   rename: IconPencil,
   replace: IconRefresh,
-  rescan: IconRefresh,
   reset: IconArrowBackUp,
   restart: IconRotateClockwise,
   resume: IconPlayerPlay,

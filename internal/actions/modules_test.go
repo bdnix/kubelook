@@ -5,14 +5,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/bdnix/kubelook/internal/actions"
 	"github.com/bdnix/kubelook/internal/apperr"
-	"github.com/bdnix/kubelook/internal/testutil/fakekube"
 )
 
 func TestKeda_PauseAndResumeToggleTheAnnotation(t *testing.T) {

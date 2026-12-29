@@ -18,24 +18,6 @@ const KINDS: [kind: string, resource: string][] = [
   ['ClusterComplianceReport', 'clustercompliancereports'],
 ];
 
-/**
- * Kinds whose controller in the Trivy Operator source (main branch) creates a report again when it is missing:
- * the workload controller (vulnerability and exposed-secret reports) and the resource and node controllers
- * (config audit, RBAC and infra reports, namespaced and cluster-wide). The controllers of the other kinds were not read.
- */
-const RESCAN_CONFIRMED = new Set([
-  'VulnerabilityReport',
-  'ExposedSecretReport',
-  'ConfigAuditReport',
-  'RbacAssessmentReport',
-  'InfraAssessmentReport',
-  'ClusterConfigAuditReport',
-  'ClusterRbacAssessmentReport',
-  'ClusterInfraAssessmentReport',
-]);
-
-export const rescanConfirmed = (kind: string) => RESCAN_CONFIRMED.has(kind);
-
 const label = (o: K8sObject, key: string) =>
   ((o.metadata as { labels?: Record<string, string> } | undefined)?.labels ?? {})[key] ?? '';
 
@@ -49,8 +31,8 @@ function status(o: K8sObject): Status {
 
 /** The Trivy Operator report kinds, with the severity counts of `report.summary`. */
 export function trivyDescriptors(): KindDescriptor[] {
-  return KINDS.map(([kind, resource]) =>
-    defineKind({
+  return KINDS.map(([kind, resource]) => ({
+    ...defineKind({
       group: 'aquasecurity.github.io',
       kind,
       resource,
@@ -74,5 +56,6 @@ export function trivyDescriptors(): KindDescriptor[] {
       ],
       status,
     }),
-  );
+    actions: ['delete'],
+  }));
 }

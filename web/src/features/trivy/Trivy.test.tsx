@@ -1,8 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { createClient } from '../../api/client';
-import { jsonResponse, renderApp } from '../../test/render';
+import { describe, expect, it } from 'vitest';
+import { renderApp } from '../../test/render';
 import { exportFindings } from './exportFindings';
 import { ReportDetails } from './ReportDetails';
 import { TrivyOverviewView } from './TrivyOverview';
@@ -43,16 +42,7 @@ const vuln = {
 
 describe('ReportDetails', () => {
   it('lists the findings with their columns', () => {
-    renderApp(
-      <ReportDetails
-        cluster="c"
-        kind="VulnerabilityReport"
-        group="aquasecurity.github.io"
-        version="v1alpha1"
-        resource="vulnerabilityreports"
-        object={vuln}
-      />,
-    );
+    renderApp(<ReportDetails kind="VulnerabilityReport" object={vuln} />);
     const table = screen.getByRole('table', { name: 'Findings' });
     expect(within(table).getByText('CVE-1')).toBeInTheDocument();
     expect(within(table).getByText('openssl')).toBeInTheDocument();
@@ -64,17 +54,7 @@ describe('ReportDetails', () => {
     const saved: { name: string; text: string }[] = [];
     const save = (name: string, bytes: Uint8Array) =>
       saved.push({ name, text: new TextDecoder().decode(bytes) });
-    renderApp(
-      <ReportDetails
-        cluster="c"
-        kind="VulnerabilityReport"
-        group="aquasecurity.github.io"
-        version="v1alpha1"
-        resource="vulnerabilityreports"
-        object={vuln}
-        saveFile={save}
-      />,
-    );
+    renderApp(<ReportDetails kind="VulnerabilityReport" object={vuln} saveFile={save} />);
     await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(saved[0]?.name).toBe('r1-findings.csv');
     expect(saved[0]?.text).toContain("'=HYPERLINK");
@@ -93,11 +73,7 @@ describe('ReportDetails', () => {
     });
     renderApp(
       <ReportDetails
-        cluster="c"
         kind="VulnerabilityReport"
-        group="aquasecurity.github.io"
-        version="v1alpha1"
-        resource="vulnerabilityreports"
         object={{
           metadata: { name: 'r2', namespace: 'ns' },
           report: { vulnerabilities: ['HIGH', 'MEDIUM', 'LOW'].map(finding) },
