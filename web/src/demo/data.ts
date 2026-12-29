@@ -1158,22 +1158,6 @@ add(
     },
   },
 );
-for (const [name, action] of [
-  ['require-requests-limits', 'Audit'],
-  ['disallow-latest-tag', 'Enforce'],
-] as const)
-  add('clusterpolicies', '', name, {
-    spec: { validationFailureAction: action, rules: [{ name }] },
-    status: { conditions: [condition('Ready')] },
-  });
-add('policyreports', 'shop', 'shop', {
-  results: ['web', 'orders', 'search'].map((n) => ({
-    policy: 'require-requests-limits',
-    result: 'fail',
-    message: `Deployment ${n} has no CPU limit`,
-  })),
-  summary: { fail: 3, pass: 21 },
-});
 add('k8srequiredlabels', '', 'must-have-owner', {
   spec: { enforcementAction: 'warn' },
   status: {
