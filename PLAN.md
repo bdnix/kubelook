@@ -114,7 +114,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
 | 3 | The whole interface: shell and every screen | code | 2 | done | [#84](https://github.com/bdnix/kubelook/pull/84) |
 | 9 | Prove the platform features on real systems | code | 1 | done | [#86](https://github.com/bdnix/kubelook/pull/86) |
-| 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | in progress | – |
+| 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | in review | [#87](https://github.com/bdnix/kubelook/pull/87) |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11 | todo | – |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
@@ -283,7 +283,7 @@ the pull request (and in `docs/ci.md`).
 
 # Stage 11 — Follow-ups to Stage 9
 
-**Status:** in progress · **Pull request:** – · **Depends on:** 9
+**Status:** in review · **Pull request:** [#87](https://github.com/bdnix/kubelook/pull/87) · **Depends on:** 9
 
 **Goal.** What the owner decided on the findings of Stage 9 (D26 to D28). Done before Stage 10, whose screenshots and
 walkthrough show it.
