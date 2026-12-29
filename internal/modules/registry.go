@@ -137,7 +137,7 @@ var definitions = []definition{
 	},
 	{
 		name: "permissions", configurable: true,
-		claims: func(_ served, r kube.Resource) bool { return r.Group == "constraints.gatekeeper.sh" },
+		claims: func(served, kube.Resource) bool { return false }, // it reads RBAC only
 	},
 }
 

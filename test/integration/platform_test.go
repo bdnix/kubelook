@@ -341,13 +341,3 @@ func TestModules_TrivyFindingsOfAWorkload(t *testing.T) {
 		}
 	}
 }
-
-func TestPolicies_GatekeeperViolations(t *testing.T) {
-	c := devopsClient(t, "platform-policies")
-	status, constraints := listItems(t, c, "v:alpha", "constraints.gatekeeper.sh", "v1beta1", "k8srequiredlabels", "")
-	require.Equal(t, http.StatusOK, status)
-	require.Len(t, constraints, 1)
-	st, _ := constraints[0]["status"].(map[string]any)
-	assert.InDelta(t, 2, st["totalViolations"], 0)
-	assert.Len(t, st["violations"], 2)
-}

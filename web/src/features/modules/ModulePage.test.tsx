@@ -57,7 +57,6 @@ describe('ModulePage', () => {
   it.each([
     ['karpenter', 'Karpenter', 'karpenter.sh', 'NodePool'],
     ['trivy', 'Trivy Operator', 'aquasecurity.github.io', 'VulnerabilityReport'],
-    ['permissions', 'Permissions and policy', 'constraints.gatekeeper.sh', 'K8sRequiredLabels'],
   ])(
     '%s has views of its own, and links to the lists of its kinds under them',
     async (name, title, group, kind) => {

@@ -163,20 +163,20 @@ test.describe("the platform features in a browser", () => {
     await expect(heading(page, "NodeOverlays")).toBeVisible();
   });
 
-  test("the policies page shows the violations Gatekeeper reported", async ({
+  test("the permissions page ranks the ServiceAccounts by what they may do", async ({
     page,
   }) => {
     await page
       .getByRole("region", { name: "Modules" })
-      .getByRole("link", { name: "Permissions and policy" })
+      .getByRole("link", { name: "Permissions" })
       .click();
-    const constraint = page.getByRole("region", {
-      name: "Constraint configmaps-need-an-owner",
-    });
-    await expect(constraint).toContainText(
-      "K8sRequiredLabels, action dryrun, 2 violations",
-    );
-    await expect(constraint).toContainText("ecosystem/no-owner");
+    await expect(heading(page, "Permissions")).toBeVisible();
+    // Flux's controllers are bound to cluster-admin
+    await expect(
+      page
+        .getByRole("table", { name: "ServiceAccounts" })
+        .getByRole("row", { name: /source-controller/ }),
+    ).toContainText("critical");
   });
 
   test("the palette opens the pages of the cluster and of its modules", async ({

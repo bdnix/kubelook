@@ -3,7 +3,6 @@ import { screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { RbacData } from '../../lib/rbac';
-import { GatekeeperConstraints, gatekeeperSummary } from './GatekeeperConstraints';
 import { ServiceAccountPermissionsView } from './ServiceAccountPermissions';
 
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -87,50 +86,5 @@ describe('ServiceAccountPermissionsView', () => {
       />,
     );
     expect(screen.queryAllByRole('button')).toHaveLength(0);
-  });
-});
-
-describe('Gatekeeper', () => {
-  const constraint = (total: number, listed: number) => ({
-    kind: 'K8sRequiredLabels',
-    object: {
-      metadata: { name: 'must-have-owner' },
-      spec: { enforcementAction: 'deny' },
-      status: {
-        totalViolations: total,
-        violations: Array.from({ length: listed }, (_, i) => ({
-          name: `pod-${i}`,
-          namespace: 'shop',
-          kind: 'Pod',
-          message: 'missing owner',
-        })),
-      },
-    },
-  });
-  it('summarises a constraint', () => {
-    expect(gatekeeperSummary(constraint(3, 3).object)).toEqual({
-      action: 'deny',
-      total: 3,
-      listed: 3,
-      cut: false,
-    });
-    expect(gatekeeperSummary(constraint(80, 20).object)).toEqual({
-      action: 'deny',
-      total: 80,
-      listed: 20,
-      cut: true,
-    });
-  });
-  it('says when the list of violations is cut short', () => {
-    wrap(<GatekeeperConstraints constraints={[constraint(80, 20)]} />);
-    expect(
-      screen.getByText('Showing 20 of 80 violations (Gatekeeper keeps a limited number per constraint).'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('must-have-owner')).toBeInTheDocument();
-    expect(screen.getByText(/K8sRequiredLabels/)).toBeInTheDocument();
-  });
-  it('shows no cut-off note when every violation is listed', () => {
-    wrap(<GatekeeperConstraints constraints={[constraint(2, 2)]} />);
-    expect(screen.queryByText(/Showing/)).toBeNull();
   });
 });

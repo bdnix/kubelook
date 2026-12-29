@@ -164,7 +164,7 @@ describe('Sidebar', () => {
       const section = within(screen.getByRole('region', { name: 'Modules' }));
       expect(section.getByRole('link', { name: 'KEDA' })).toHaveAttribute('href', '/c/c/modules/keda');
       const security = within(section.getByRole('group', { name: 'Security' }));
-      expect(security.getAllByRole('link').map((l) => l.textContent)).toEqual(['Permissions and policy']);
+      expect(security.getAllByRole('link').map((l) => l.textContent)).toEqual(['Permissions']);
       expect(section.queryByRole('link', { name: 'Trivy Operator' })).toBeNull();
     });
 

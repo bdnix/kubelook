@@ -3,7 +3,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { PageHeader, Section } from '../../components/Page';
 import { Link, useParams } from 'react-router';
 import { GatewayPage } from '../gateway/GatewayPage';
-import { PermissionsPage } from '../permissions/PermissionsPage';
+import { ServiceAccountPermissions } from '../permissions/ServiceAccountPermissions';
 import { TrivyPage } from '../trivy/TrivyPage';
 import { KarpenterPage } from '../karpenter/KarpenterPage';
 import { clusterPath } from '../../lib/paths';
@@ -29,7 +29,7 @@ export function ModulePage({ cluster }: { cluster: string }) {
       <PageHeader title={entry?.title ?? ''} />
       <div className="kl-stack">
         {name === 'karpenter' && <KarpenterPage cluster={cluster} />}
-        {name === 'permissions' && <PermissionsPage cluster={cluster} kinds={kinds} />}
+        {name === 'permissions' && <ServiceAccountPermissions cluster={cluster} />}
         {name === 'trivy' && <TrivyPage cluster={cluster} kinds={kinds} />}
         {name === 'gatewayApi' && <GatewayPage cluster={cluster} kinds={kinds} />}
         {!WITH_VIEWS.includes(name) &&

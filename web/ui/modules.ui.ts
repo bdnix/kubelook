@@ -60,7 +60,7 @@ test('an active module shows in the sidebar and its kinds are absent from Custom
   const modules = page.getByRole('region', { name: 'Modules' });
   await expect(modules.getByRole('link', { name: 'KEDA' })).toBeVisible();
   await expect(
-    modules.getByRole('group', { name: 'Security' }).getByRole('link', { name: 'Permissions and policy' }),
+    modules.getByRole('group', { name: 'Security' }).getByRole('link', { name: 'Permissions' }),
   ).toBeVisible();
   await expect(modules.getByRole('link', { name: 'Trivy Operator' })).toHaveCount(0);
 

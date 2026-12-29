@@ -31,7 +31,7 @@ export const MODULE_ENTRIES: ModuleEntry[] = [
   { name: 'certManager', title: 'cert-manager' },
   { name: 'gatewayApi', title: 'Gateway API' },
   { name: 'trivy', title: 'Trivy Operator', group: 'Security' },
-  { name: 'permissions', title: 'Permissions and policy', group: 'Security' },
+  { name: 'permissions', title: 'Permissions', group: 'Security' },
 ];
 
 /** Whether an active module claims the kind, so it is not repeated under Custom Resources. */

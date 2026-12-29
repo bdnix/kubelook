@@ -97,13 +97,7 @@ describe('CommandPalette', () => {
     await screen.findByRole('option', { name: 'cert-manager' });
     const titles = screen.getAllByRole('option').map((o) => o.textContent);
     expect(titles).toEqual(
-      expect.arrayContaining([
-        'Overview',
-        'Helm releases',
-        'Flux dashboard',
-        'Resource Map',
-        'Permissions and policy',
-      ]),
+      expect.arrayContaining(['Overview', 'Helm releases', 'Flux dashboard', 'Resource Map', 'Permissions']),
     );
     expect(titles).not.toContain('KEDA'); // the cluster does not have it
     await userEvent.keyboard('flux dash{Enter}');
@@ -128,10 +122,7 @@ describe('CommandPalette', () => {
     await userEvent.keyboard('{Control>}k{/Control}');
     await waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(3));
     await userEvent.keyboard('dpl');
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Deployments',
-      'Permissions and policy',
-    ]);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Deployments']);
     await userEvent.keyboard('{Enter}');
     expect(screen.getByTestId('where')).toHaveTextContent('/c/v:prod/apps/Deployment');
     expect(screen.queryByRole('dialog')).toBeNull();

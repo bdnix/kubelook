@@ -61,7 +61,7 @@ func TestEcosystem_EveryModuleIsActiveAndClaimsTheKindsOfTheRealDefinitions(t *t
 			"ClusterSbomReport", "ClusterVulnerabilityReport", "ConfigAuditReport", "ExposedSecretReport",
 			"InfraAssessmentReport", "RbacAssessmentReport", "SbomReport", "VulnerabilityReport",
 		},
-		"permissions": {"K8sRequiredLabels"},
+		"permissions": nil,
 	}
 	for name, kinds := range want {
 		assert.True(t, mods[name].Active, "module %s is active: %+v", name, mods[name])
