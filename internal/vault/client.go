@@ -24,6 +24,8 @@ var (
 	ErrPermissionDenied = errors.New("vault: permission denied")
 	ErrNotFound         = errors.New("vault: not found")
 	ErrUnreachable      = errors.New("vault: unreachable")
+	// ErrNotVault is an answer Vault would not give: something else is at the address.
+	ErrNotVault = errors.New("vault: not a Vault")
 )
 
 // ResponseError is Vault answering a request with an error list (HTTP 400, or 500 when a
@@ -73,6 +75,8 @@ type API interface {
 	RenewSelf(ctx context.Context, token string) (time.Duration, error)
 	Mounts(ctx context.Context, token string) (map[string]string, error)
 	Capabilities(ctx context.Context, token string, paths []string) (map[string][]string, error)
+	// Roles lists the names of a Kubernetes mount's roles; none when the token may not list them.
+	Roles(ctx context.Context, token, mount string) ([]string, error)
 	ClusterConfig(ctx context.Context, token, mount string) (ClusterConfig, error)
 	Creds(ctx context.Context, token, mount, role string, req CredsRequest) (Creds, error)
 }
@@ -98,7 +102,7 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 		}
 		body = bytes.NewReader(b)
 	}
-	//nolint:gosec // G704: the address is operator configuration; the path is built from fixed segments and mount names
+	//nolint:gosec // G704: the address is the operator's, or a user's behind the egress guard; the path is built from fixed segments and mount names
 	req, err := http.NewRequestWithContext(ctx, method, c.address+"/v1/"+path, body)
 	if err != nil {
 		return redact(fmt.Errorf("building vault request: %w", err), token)
@@ -131,7 +135,7 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 			return nil
 		}
 		if err := json.Unmarshal(raw, out); err != nil {
-			return fmt.Errorf("decoding vault response: %w", err)
+			return fmt.Errorf("%w: decoding response: %w", ErrNotVault, err)
 		}
 		return nil
 	}
@@ -143,7 +147,7 @@ func statusError(status int, raw []byte, token string) error {
 	var e struct {
 		Errors []string `json:"errors"`
 	}
-	_ = json.Unmarshal(raw, &e)
+	notJSON := json.Unmarshal(raw, &e) != nil
 	msgs := make([]string, len(e.Errors))
 	for i, m := range e.Errors {
 		msgs[i] = strings.ReplaceAll(m, token, "[redacted]")
@@ -153,6 +157,8 @@ func statusError(status int, raw []byte, token string) error {
 		first = msgs[0]
 	}
 	switch {
+	case notJSON && status < http.StatusInternalServerError:
+		return fmt.Errorf("%w: HTTP %d", ErrNotVault, status)
 	case status == http.StatusForbidden:
 		return fmt.Errorf("%w: %s", ErrPermissionDenied, first)
 	case status == http.StatusNotFound:
@@ -271,6 +277,24 @@ func (c *Client) Capabilities(ctx context.Context, token string, paths []string)
 		}
 	}
 	return result, nil
+}
+
+// Roles lists the names of the roles of a Kubernetes mount (path without trailing slash). A token that may not list
+// them, and a mount without roles, give none and no error.
+func (c *Client) Roles(ctx context.Context, token, mount string) ([]string, error) {
+	var out struct {
+		Data struct {
+			Keys []string `json:"keys"`
+		} `json:"data"`
+	}
+	err := c.do(ctx, http.MethodGet, mount+"/roles?list=true", token, nil, &out)
+	if errors.Is(err, ErrPermissionDenied) || errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Data.Keys, nil
 }
 
 // ClusterConfig reads the connection data of a Kubernetes mount (path without trailing slash).

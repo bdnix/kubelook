@@ -1,5 +1,5 @@
 // Package egress keeps the server from connecting to itself or to a cloud metadata service on behalf of a user:
-// the addresses a user supplies (a kubeconfig's server and identity provider, a Helm repository, an OCI registry)
+// the addresses a user supplies (a Vault, the server of one of its clusters or of a kubeconfig, a Helm repository, an OCI registry)
 // may not point at loopback, link-local or unspecified addresses. It is not an egress allowlist; the deployer's
 // firewall is still responsible for everything else.
 package egress
@@ -20,7 +20,7 @@ import (
 // answers 422 with this message.
 var ErrBlocked = &apperr.APIError{
 	Status: 422, Code: "unprocessable",
-	Message: "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses from a kubeconfig.",
+	Message: "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses that a user entered.",
 }
 
 const (

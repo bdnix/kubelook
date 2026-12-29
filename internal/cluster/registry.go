@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/config"
@@ -43,6 +44,7 @@ type Entry struct {
 // Source is a group of clusters that come from one credential.
 type Source struct {
 	Type     string  `json:"type"`
+	Vault    string  `json:"vault,omitempty"` // the ID of the Vault
 	Label    string  `json:"label"`
 	Status   string  `json:"status"`
 	Clusters []Entry `json:"clusters"`
@@ -54,6 +56,7 @@ type Ref struct {
 	Source  string
 	Mount   string   // vault
 	Roles   []string // vault
+	VaultID string   // vault
 	Label   string   // kubeconfig
 	Context string   // kubeconfig
 }
@@ -61,7 +64,7 @@ type Ref struct {
 // RegistryDeps are the dependencies of Registry.
 type RegistryDeps struct {
 	Credentials *Credentials
-	Vault       vault.API
+	Vaults      *vault.Directory
 	Sessions    *store.Sessions
 	Cache       *DiscoveryCache
 	Config      *config.Config
@@ -81,17 +84,14 @@ func (r *Registry) SetStates(f func(ctx context.Context, sess session.Session, c
 	r.d.States = f
 }
 
-// List returns the session's sources: the Vault source first, then kubeconfig sources by label.
+// List returns the session's sources: the Vaults first, then kubeconfig sources by label.
 // It never fetches cluster configs or credentials; those are fetched when a cluster is opened.
 func (r *Registry) List(ctx context.Context, sess session.Session) ([]Source, error) {
-	sources := []Source{}
-	vs, err := r.vaultSource(ctx, sess)
+	vaults, err := r.vaultSources(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
-	if vs != nil {
-		sources = append(sources, *vs)
-	}
+	sources := append([]Source{}, vaults...)
 	files, err := r.d.Credentials.loadKubeconfigs(ctx, sess)
 	if err != nil {
 		return nil, err
@@ -117,15 +117,12 @@ func (r *Registry) stateOf(ctx context.Context, sess session.Session, id, fallba
 	return fallback
 }
 
-// vaultSource returns the Vault source, or nil when the session has no Vault token.
-func (r *Registry) vaultSource(ctx context.Context, sess session.Session) (*Source, error) {
-	clusters, status, found, err := r.vaultClusters(ctx, sess)
-	if err != nil || !found {
+// vaultSources returns one source per Vault the session has a token of. The Vaults are asked side by side, so one
+// that does not answer delays the list by one timeout at most.
+func (r *Registry) vaultSources(ctx context.Context, sess session.Session) ([]Source, error) {
+	vaults, err := r.d.Credentials.loadVaults(ctx, sess)
+	if err != nil || len(vaults) == 0 {
 		return nil, err
-	}
-	state := StateClosed
-	if status == SourceExpired {
-		state = StateDisconnected
 	}
 	opened, err := r.d.Credentials.openedRoles(ctx, sess)
 	if err != nil {
@@ -135,9 +132,28 @@ func (r *Registry) vaultSource(ctx context.Context, sess session.Session) (*Sour
 	if err != nil {
 		return nil, err
 	}
-	src := &Source{Type: SourceVault, Label: "Vault", Status: status, Clusters: make([]Entry, len(clusters))}
+	sources, errs := make([]Source, len(vaults)), make([]error, len(vaults))
+	var wg sync.WaitGroup
+	for i, v := range vaults {
+		wg.Go(func() { sources[i], errs[i] = r.vaultSource(ctx, sess, v, opened, chosen) })
+	}
+	wg.Wait()
+	return sources, errors.Join(errs...)
+}
+
+func (r *Registry) vaultSource(ctx context.Context, sess session.Session, v savedVault, opened, chosen map[string]string) (Source, error) {
+	clusters, status, err := r.vaultClusters(ctx, sess, v)
+	if err != nil {
+		return Source{}, err
+	}
+	state := StateClosed
+	if status == SourceExpired {
+		state = StateDisconnected
+	}
+	prefix := r.d.Credentials.vaultPrefix(v.Cred.Address)
+	src := Source{Type: SourceVault, Vault: v.ID, Label: vault.AddressLabel(v.Cred.Address), Status: status, Clusters: make([]Entry, len(clusters))}
 	for i, cl := range clusters {
-		id := vaultClusterPrefix + cl.Name
+		id := prefix + cl.Name
 		src.Clusters[i] = Entry{ID: id, Name: cl.Name, Roles: cl.Roles, State: r.stateOf(ctx, sess, id, state)}
 		candidates := []string{chosen[id], opened[id]}
 		if src.Clusters[i].State == StateOpen {
@@ -153,42 +169,45 @@ func (r *Registry) vaultSource(ctx context.Context, sess session.Session) (*Sour
 	return src, nil
 }
 
-// vaultClusters returns the clusters the session's Vault token reaches and the status of that source.
-// Discovery is cached for 60 s; when Vault cannot be asked, the last known clusters are returned.
-func (r *Registry) vaultClusters(ctx context.Context, sess session.Session) (clusters []vault.Cluster, status string, found bool, err error) {
-	vc, expires, err := r.d.Credentials.loadVaultCred(ctx, sess)
-	if errors.Is(err, errNoVaultToken) {
-		return nil, "", false, nil
+// vaultClusters returns the clusters a Vault token of the session reaches and the status of that source.
+// Discovery is cached for 60 s; when the Vault cannot be asked, the last known clusters are returned.
+func (r *Registry) vaultClusters(ctx context.Context, sess session.Session, v savedVault) (clusters []vault.Cluster, status string, err error) {
+	last, _ := r.d.Cache.Last(sess.Hash, v.ID)
+	if !v.Expires.IsZero() && !r.d.Credentials.d.Clock.Now().Before(v.Expires) {
+		return last, SourceExpired, nil
 	}
-	if err != nil {
-		return nil, "", false, err
+	if fresh, ok := r.d.Cache.Fresh(sess.Hash, v.ID); ok {
+		return fresh, SourceOK, nil
 	}
-	last, _ := r.d.Cache.Last(sess.Hash)
-	if !expires.IsZero() && !r.d.Credentials.d.Clock.Now().Before(expires) {
-		return last, SourceExpired, true, nil
+	// The monitor watches the operator's Vault, and the user expects it back as soon as that says so.
+	monitored := v.Cred.Address == r.d.Vaults.Default()
+	if !monitored && r.d.Cache.Down(sess.Hash, v.ID) {
+		return last, SourceUnreachable, nil
 	}
-	if fresh, ok := r.d.Cache.Fresh(sess.Hash); ok {
-		return fresh, SourceOK, true, nil
-	}
-	cfg := r.d.Config.Vault
-	discovered, err := vault.Discover(ctx, r.d.Vault, vc.Token, cfg.KubernetesMountPrefix, cfg.CandidateRoles)
+	discovered, err := vault.Discover(ctx, r.d.Vaults.API(v.Cred.Address), v.Cred.Token, r.d.Credentials.discoverOptions(v.Cred.VaultSettings))
 	switch {
 	case errors.Is(err, vault.ErrPermissionDenied):
-		return last, SourceExpired, true, nil
+		return last, SourceExpired, nil
 	case errors.Is(err, vault.ErrUnreachable):
-		return last, SourceUnreachable, true, nil
+		r.d.Cache.PutDown(sess.Hash, v.ID)
+		return last, SourceUnreachable, nil
+	case err != nil && !monitored && ctx.Err() == nil:
+		// Whatever a Vault of the user answers must not take the other clusters out of the list.
+		r.d.Log.WarnContext(ctx, "discovering clusters", "error", err.Error())
+		r.d.Cache.PutDown(sess.Hash, v.ID)
+		return last, SourceUnreachable, nil
 	case err != nil:
-		return nil, "", false, fmt.Errorf("discovering clusters: %w", err)
+		return nil, "", fmt.Errorf("discovering clusters: %w", err)
 	}
-	r.d.Cache.Put(sess.Hash, discovered)
-	return discovered, SourceOK, true, nil
+	r.d.Cache.Put(sess.Hash, v.ID, discovered)
+	return discovered, SourceOK, nil
 }
 
 // Resolve finds a cluster of this session by ID. Anything that is not in the session, including
 // another user's kubeconfig cluster, answers apperr.ErrClusterUnavailable.
 func (r *Registry) Resolve(ctx context.Context, sess session.Session, id string) (Ref, error) {
 	switch {
-	case strings.HasPrefix(id, vaultClusterPrefix):
+	case isVaultCluster(id):
 		return r.resolveVault(ctx, sess, id)
 	case strings.HasPrefix(id, kubeconfigClusterPrefix):
 		return r.resolveKubeconfig(ctx, sess, id)
@@ -197,14 +216,22 @@ func (r *Registry) Resolve(ctx context.Context, sess session.Session, id string)
 }
 
 func (r *Registry) resolveVault(ctx context.Context, sess session.Session, id string) (Ref, error) {
-	clusters, _, found, err := r.vaultClusters(ctx, sess)
+	vaults, err := r.d.Credentials.loadVaults(ctx, sess)
 	if err != nil {
 		return Ref{}, err
 	}
-	if found {
+	for _, v := range vaults {
+		name, ok := strings.CutPrefix(id, r.d.Credentials.vaultPrefix(v.Cred.Address))
+		if !ok {
+			continue
+		}
+		clusters, _, err := r.vaultClusters(ctx, sess, v)
+		if err != nil {
+			return Ref{}, err
+		}
 		for _, cl := range clusters {
-			if vaultClusterPrefix+cl.Name == id {
-				return Ref{ID: id, Source: SourceVault, Mount: cl.Mount, Roles: cl.Roles}, nil
+			if cl.Name == name {
+				return Ref{ID: id, Source: SourceVault, Mount: cl.Mount, Roles: cl.Roles, VaultID: v.ID}, nil
 			}
 		}
 	}

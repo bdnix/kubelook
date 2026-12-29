@@ -172,19 +172,28 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	if err != nil {
 		return fail(err)
 	}
-	rawVault := vault.NewClient(cfg.Vault.Address, &http.Client{Timeout: vaultHTTPTimeout, Transport: tracing.Transport(http.DefaultTransport)})
+	operatorVaults := &http.Client{Timeout: vaultHTTPTimeout, Transport: tracing.Transport(http.DefaultTransport)}
+	rawVault := vault.NewClient(cfg.Vault.Address, operatorVaults)
 	c.vaultMonitor = vault.NewMonitor(rawVault, o.Clock, cfg.Vault.Address != "")
-	vaultClient := vault.Instrument(c.vaultMonitor.Wrap(rawVault), o.Clock, c.metrics.ObserveVault)
+	timed := func(api vault.API) vault.API { return vault.Instrument(api, o.Clock, c.metrics.ObserveVault) }
+	vaults, err := vault.NewDirectory(vault.DirectoryConfig{
+		Default: cfg.Vault.Address, Allowed: cfg.Vault.AllowedAddresses, DefaultAPI: timed(c.vaultMonitor.Wrap(rawVault)), Wrap: timed,
+		Operator: operatorVaults,
+		User:     &http.Client{Timeout: vaultHTTPTimeout, Transport: tracing.Transport(egress.Transport(http.DefaultTransport.(*http.Transport), block))},
+	})
+	if err != nil {
+		return fail(err)
+	}
 	cache := cluster.NewDiscoveryCache(o.Clock, mgr.Registry())
 	creds := cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(db), Roles: store.NewClusterRoles(db, o.Clock), Sealer: sealer, Vault: vaultClient,
+		Sessions: store.NewSessions(db), Roles: store.NewClusterRoles(db, o.Clock), Sealer: sealer, Vaults: vaults,
 		Clock: o.Clock, Config: cfg, Audit: c.audit, Registry: mgr.Registry(), Ender: mgr, Log: log, Cache: cache,
 	})
 	clusters := cluster.NewRegistry(cluster.RegistryDeps{
-		Credentials: creds, Vault: vaultClient, Sessions: store.NewSessions(db), Cache: cache, Config: cfg, Log: log,
+		Credentials: creds, Vaults: vaults, Sessions: store.NewSessions(db), Cache: cache, Config: cfg, Log: log,
 	})
 	opener := cluster.NewOpener(cluster.OpenerDeps{
-		Registry: clusters, Credentials: creds, Sessions: store.NewSessions(db), Sealer: sealer, Vault: vaultClient,
+		Registry: clusters, Credentials: creds, Sessions: store.NewSessions(db), Sealer: sealer, Vaults: vaults,
 		Clock: o.Clock, Config: cfg, Audit: c.audit, Closers: mgr.Registry(), Log: log,
 		BlockLocal: block,
 	})
@@ -221,9 +230,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 			if err != nil {
 				return ctx
 			}
-			id := audit.UserIdentity(u)
-			id.VaultEntityID, id.VaultDisplayName = creds.VaultIdentity(ctx, j.Session())
-			return audit.WithIdentity(ctx, id)
+			return audit.WithIdentity(ctx, audit.UserIdentity(u).WithVaults(creds.VaultIdentities(ctx, j.Session())))
 		},
 	})
 	actionDeps := actions.Deps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit}

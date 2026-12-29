@@ -15,6 +15,9 @@ import (
 	"time"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/bdnix/kubelook/internal/apperr"
+	"github.com/bdnix/kubelook/internal/vault"
 )
 
 // Environment variable names (A5), not values. Secrets are never read from the file.
@@ -121,7 +124,9 @@ type GitHub struct {
 
 // Vault configures the Vault integration.
 type Vault struct {
-	Address               string   `json:"address"`
+	Address string `json:"address"`
+	// AllowedAddresses are further Vaults of the operator. When there are any, users can use no others.
+	AllowedAddresses      []string `json:"allowedAddresses"`
 	KubernetesMountPrefix string   `json:"kubernetesMountPrefix"`
 	CredsNamespace        string   `json:"credsNamespace"`
 	ClusterRoleBindingRaw *bool    `json:"clusterRoleBinding"`
@@ -390,6 +395,12 @@ func (c *Config) validate() error {
 	}
 	if c.Auth.GitHub.ClientID != "" && c.GitHubSecret == "" {
 		add("auth.github.clientId is set: %s is required", EnvGitHubSecret)
+	}
+	if _, err := vault.NewDirectory(vault.DirectoryConfig{Default: c.Vault.Address, Allowed: c.Vault.AllowedAddresses}); err != nil {
+		var ae *apperr.APIError
+		errors.As(err, &ae)
+		field, _, _ := strings.Cut(err.Error(), ":")
+		add("%s: %s", field, ae.Message)
 	}
 	known := map[string]bool{}
 	for _, n := range ModuleNames {

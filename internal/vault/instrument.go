@@ -63,6 +63,13 @@ func (t *timed) Capabilities(ctx context.Context, token string, paths []string) 
 	return v, err
 }
 
+func (t *timed) Roles(ctx context.Context, token, mount string) ([]string, error) {
+	start := t.clock.Now()
+	v, err := t.API.Roles(ctx, token, mount)
+	t.record("roles", start, err)
+	return v, err
+}
+
 func (t *timed) ClusterConfig(ctx context.Context, token, mount string) (ClusterConfig, error) {
 	start := t.clock.Now()
 	v, err := t.API.ClusterConfig(ctx, token, mount)

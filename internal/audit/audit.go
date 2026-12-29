@@ -31,6 +31,34 @@ type Identity struct {
 	AccountProvider, AccountSubject, AccountEmail string
 	VaultEntityID, VaultDisplayName               string
 	KubeContext, KubeUser                         string
+	// Vaults says who the user is in each of their Vaults. The one an event's cluster comes from replaces VaultEntityID
+	// and VaultDisplayName in its record.
+	Vaults []VaultIdentity
+}
+
+// VaultIdentity is who a user is in one Vault.
+type VaultIdentity struct {
+	ClusterPrefix         string // starts the ID of every cluster of this Vault
+	EntityID, DisplayName string
+}
+
+// WithVaults adds the user's Vaults. An event that belongs to none of them names the Vault only when there is just one.
+func (id Identity) WithVaults(vaults []VaultIdentity) Identity {
+	id.Vaults = vaults
+	if len(vaults) == 1 {
+		id.VaultEntityID, id.VaultDisplayName = vaults[0].EntityID, vaults[0].DisplayName
+	}
+	return id
+}
+
+// vaultOf returns the Vault identity to record for an event of the cluster.
+func (id Identity) vaultOf(cluster string) (entityID, displayName string) {
+	for _, v := range id.Vaults {
+		if strings.HasPrefix(cluster, v.ClusterPrefix) {
+			return v.EntityID, v.DisplayName
+		}
+	}
+	return id.VaultEntityID, id.VaultDisplayName
 }
 
 // Event is what happened.
@@ -105,6 +133,7 @@ func (r *Recorder) Record(ctx context.Context, ev Event) error {
 		return fmt.Errorf("encoding audit details: %w", err)
 	}
 	id, now := IdentityFrom(ctx), r.clock.Now()
+	id.VaultEntityID, id.VaultDisplayName = id.vaultOf(ev.Cluster)
 
 	_, dbErr := r.db.Exec(ctx, `INSERT INTO audit_events (id, time, account_provider, account_subject, account_email,
 vault_entity_id, vault_display_name, kube_context, kube_user, cluster, namespace, verb, resource_kind, resource_name, outcome, details)
