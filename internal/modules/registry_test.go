@@ -86,7 +86,7 @@ func TestDetect_EachModuleIsActiveWhenItsCRDIsServed(t *testing.T) {
 		{"certManager", []kube.Resource{res("cert-manager.io", "v1", "Certificate"), res("cert-manager.io", "v1", "Issuer"), res("cert-manager.io", "v1", "ClusterIssuer"), res("cert-manager.io", "v1", "CertificateRequest"), res("acme.cert-manager.io", "v1", "Order")}, []string{"cert-manager.io/Certificate", "cert-manager.io/CertificateRequest", "cert-manager.io/ClusterIssuer", "cert-manager.io/Issuer"}},
 		{"gatewayApi", []kube.Resource{res("gateway.networking.k8s.io", "v1", "HTTPRoute"), res("gateway.networking.k8s.io", "v1", "Gateway"), res("gateway.networking.x-k8s.io", "v1alpha1", "XListenerSet")}, []string{"gateway.networking.k8s.io/Gateway", "gateway.networking.k8s.io/HTTPRoute", "gateway.networking.x-k8s.io/XListenerSet"}},
 		{"trivy", []kube.Resource{res("aquasecurity.github.io", "v1alpha1", "VulnerabilityReport"), res("aquasecurity.github.io", "v1alpha1", "ConfigAuditReport"), res("aquasecurity.github.io", "v1alpha1", "ClusterPolicy")}, []string{"aquasecurity.github.io/ConfigAuditReport", "aquasecurity.github.io/VulnerabilityReport"}},
-		{"permissions", []kube.Resource{res("kyverno.io", "v1", "ClusterPolicy"), res("kyverno.io", "v1", "Policy"), res("kyverno.io", "v2", "PolicyException"), res("wgpolicyk8s.io", "v1alpha2", "PolicyReport"), res("wgpolicyk8s.io", "v1alpha2", "ClusterPolicyReport"), res("constraints.gatekeeper.sh", "v1beta1", "K8sRequiredLabels")}, []string{"constraints.gatekeeper.sh/K8sRequiredLabels", "kyverno.io/ClusterPolicy", "kyverno.io/Policy", "wgpolicyk8s.io/ClusterPolicyReport", "wgpolicyk8s.io/PolicyReport"}},
+		{"permissions", []kube.Resource{res("kyverno.io", "v1", "ClusterPolicy"), res("wgpolicyk8s.io", "v1alpha2", "PolicyReport"), res("constraints.gatekeeper.sh", "v1beta1", "K8sRequiredLabels")}, []string{"constraints.gatekeeper.sh/K8sRequiredLabels"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.module, func(t *testing.T) {
@@ -120,7 +120,7 @@ func TestDetect_AutoOrMissingConfigIsEnabled(t *testing.T) {
 
 func TestDetect_DisabledPermissionsClaimsNothing(t *testing.T) {
 	cfg := map[string]config.Module{"permissions": {Enabled: "false"}}
-	got := find(t, modules.Detect(disc(res("kyverno.io", "v1", "Policy")), cfg), "permissions")
+	got := find(t, modules.Detect(disc(res("constraints.gatekeeper.sh", "v1beta1", "K8sRequiredLabels")), cfg), "permissions")
 	assert.False(t, got.Active)
 	assert.Empty(t, got.Kinds)
 }

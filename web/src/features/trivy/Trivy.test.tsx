@@ -60,61 +60,6 @@ describe('ReportDetails', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(3);
   });
 
-  it('says a rescan is not confirmed for a kind whose controller was not read', async () => {
-    renderApp(
-      <ReportDetails
-        cluster="c"
-        kind="ClusterComplianceReport"
-        group="aquasecurity.github.io"
-        version="v1alpha1"
-        resource="clustercompliancereports"
-        object={{ metadata: { name: 'nsa' }, report: {} }}
-      />,
-      { client: createClient({ fetch: vi.fn() }) },
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Rescan' }));
-    expect(await screen.findByRole('dialog', { name: 'Rescan nsa' })).toHaveTextContent(
-      'Not confirmed for this kind: the operator may not create the report again.',
-    );
-  });
-
-  it('asks before it deletes the report so the operator scans again, and then does', async () => {
-    const posted: unknown[] = [];
-    const fetch = vi.fn((_u: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'POST') posted.push(JSON.parse(String(init.body)));
-      return Promise.resolve(jsonResponse({}));
-    });
-    renderApp(
-      <ReportDetails
-        cluster="c"
-        kind="VulnerabilityReport"
-        group="aquasecurity.github.io"
-        version="v1alpha1"
-        resource="vulnerabilityreports"
-        object={vuln}
-      />,
-      { client: createClient({ fetch }) },
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Rescan' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rescan r1' });
-    expect(dialog).toHaveTextContent(
-      'The operator scans again after the report is deleted (read in the operator source).',
-    );
-    expect(posted).toHaveLength(0);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete the report' }));
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual({
-      action: 'trivyRescan',
-      target: {
-        group: 'aquasecurity.github.io',
-        version: 'v1alpha1',
-        resource: 'vulnerabilityreports',
-        namespace: 'ns',
-        name: 'r1',
-      },
-    });
-  });
-
   it('exports the findings as CSV and JSON, with formulas neutralised in titles', async () => {
     const saved: { name: string; text: string }[] = [];
     const save = (name: string, bytes: Uint8Array) =>

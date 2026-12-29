@@ -277,22 +277,17 @@ test('KEDA pause and External Secrets force sync are actions of the details', as
   expect(actions[1]).toMatchObject({ action: 'esoForceSync', target: { name: 'db' } });
 });
 
-test('a Trivy rescan asks first, and never shows matched secret text', async ({ page }) => {
+test('a Trivy report shows its findings and is deleted like any object', async ({ page }) => {
   const actions: unknown[] = [];
   await setup(page, moduleRoutes(actions), { items: moduleItems });
   await page.goto(`/c/${cluster.path}/ns/shop/aquasecurity.github.io/VulnerabilityReport/web-report`);
   const drawer = page.getByRole('complementary', { name: 'Details' });
   await expect(drawer.getByRole('table', { name: 'Findings' })).toContainText('CVE-9');
-  await drawer.getByRole('button', { name: 'Rescan' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Rescan web-report' });
-  await expect(dialog).toContainText('The operator scans again after the report is deleted');
+  await expect(drawer.getByRole('button', { name: 'Rescan' })).toHaveCount(0);
+  await drawer.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(page.getByRole('dialog')).toContainText('web-report');
   expect(actions).toHaveLength(0);
-  await dialog.getByRole('button', { name: 'Delete the report' }).click();
-  await expect.poll(() => actions.length).toBe(1);
-  expect(actions[0]).toMatchObject({
-    action: 'trivyRescan',
-    target: { resource: 'vulnerabilityreports', name: 'web-report' },
-  });
 });
 
 test('the permissions page ranks ServiceAccounts by risk', async ({ page }) => {

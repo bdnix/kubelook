@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { RbacData } from '../../lib/rbac';
 import { GatekeeperConstraints, gatekeeperSummary } from './GatekeeperConstraints';
-import { KyvernoPolicies, kyvernoViolations } from './KyvernoPolicies';
 import { ServiceAccountPermissionsView } from './ServiceAccountPermissions';
 
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -88,53 +87,6 @@ describe('ServiceAccountPermissionsView', () => {
       />,
     );
     expect(screen.queryAllByRole('button')).toHaveLength(0);
-  });
-});
-
-describe('Kyverno', () => {
-  const policies = [
-    {
-      kind: 'ClusterPolicy',
-      object: {
-        metadata: { name: 'no-latest' },
-        spec: { validationFailureAction: 'Enforce' },
-        status: { conditions: [{ type: 'Ready', status: 'True' }] },
-      },
-    },
-    {
-      kind: 'Policy',
-      object: {
-        metadata: { name: 'labels', namespace: 'shop' },
-        spec: { validationFailureAction: 'Audit' },
-        status: { conditions: [{ type: 'Ready', status: 'False' }] },
-      },
-    },
-  ];
-  const reports = [
-    {
-      metadata: { name: 'r1', namespace: 'shop' },
-      results: [
-        { policy: 'no-latest', result: 'fail', message: 'latest tag' },
-        { policy: 'no-latest', result: 'pass' },
-        { policy: 'labels', result: 'fail', message: 'missing label' },
-      ],
-    },
-    { metadata: { name: 'r2' }, results: [{ policy: 'no-latest', result: 'fail' }] },
-  ];
-  it('groups the failed results by policy', () => {
-    expect(kyvernoViolations(reports)).toEqual({ labels: 1, 'no-latest': 2 });
-  });
-  it('lists the policies with readiness, action and violations, and notes the source is unconfirmed', () => {
-    wrap(<KyvernoPolicies policies={policies} reports={reports} />);
-    const rows = within(screen.getByRole('table', { name: 'Kyverno policies' }))
-      .getAllByRole('row')
-      .slice(1);
-    expect(rows[0]).toHaveTextContent('no-latest');
-    expect(rows[0]).toHaveTextContent('Enforce');
-    expect(rows[0]).toHaveTextContent('2');
-    expect(rows[1]).toHaveTextContent('labels');
-    expect(rows[1]).toHaveTextContent('False');
-    expect(screen.getByText(/come from the policy reports in wgpolicyk8s.io/)).toBeInTheDocument();
   });
 });
 

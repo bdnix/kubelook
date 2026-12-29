@@ -25,7 +25,16 @@ const discovery = {
     res('nodes', 'Node'),
   ],
 };
-const client = fakeClient({ 'GET /clusters/v%3Aprod/discovery': () => jsonResponse(discovery) });
+const modules = [
+  { name: 'flux', active: true, kinds: [] },
+  { name: 'certManager', active: true, kinds: [] },
+  { name: 'keda', active: false, kinds: [] },
+  { name: 'permissions', active: true, kinds: [] },
+];
+const client = fakeClient({
+  'GET /clusters/v%3Aprod/discovery': () => jsonResponse(discovery),
+  'GET /clusters/v%3Aprod/modules': () => jsonResponse({ modules }),
+});
 
 function Where() {
   return <p data-testid="where">{decodeURIComponent(useLocation().pathname)}</p>;
@@ -80,6 +89,32 @@ describe('CommandPalette', () => {
       expect.arrayContaining(['Pods', 'Deployments', 'Services', 'Nodes', 'Pod Files', 'Who can…']),
     );
     expect(titles).not.toContain('ConfigMaps'); // not served by this cluster
+  });
+
+  it('lists the pages of the cluster and of the modules it has, and goes to them', async () => {
+    mount();
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await screen.findByRole('option', { name: 'cert-manager' });
+    const titles = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(titles).toEqual(
+      expect.arrayContaining([
+        'Overview',
+        'Helm releases',
+        'Flux dashboard',
+        'Resource Map',
+        'Permissions and policy',
+      ]),
+    );
+    expect(titles).not.toContain('KEDA'); // the cluster does not have it
+    await userEvent.keyboard('flux dash{Enter}');
+    expect(screen.getByTestId('where')).toHaveTextContent('/c/v:prod/flux');
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await screen.findByRole('option', { name: 'cert-manager' });
+    await userEvent.keyboard('cert-man{Enter}');
+    expect(screen.getByTestId('where')).toHaveTextContent('/c/v:prod/modules/certManager');
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await userEvent.keyboard('overview{Enter}');
+    expect(screen.getByTestId('where').textContent).toBe('/c/v:prod');
   });
 
   it('without an open cluster there are no kinds, only the settings', async () => {
