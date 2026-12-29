@@ -189,7 +189,11 @@ describe('KarpenterEvents', () => {
     note: `about ${reason}`,
     deprecatedLastTimestamp: at,
     reportingController: by,
-    regarding: { apiVersion: kind === 'Pod' ? 'v1' : 'karpenter.sh/v1', kind, name: 'c1', namespace: 'shop' },
+    // an event about a cluster-scoped object is in the namespace default, and its object has none
+    regarding:
+      kind === 'Pod'
+        ? { apiVersion: 'v1', kind, name: 'c1', namespace: 'shop' }
+        : { apiVersion: 'karpenter.sh/v1', kind, name: 'c1' },
   });
 
   it("is one list of Karpenter's events, newest first, in its own words, with a link to each object", () => {
@@ -221,7 +225,6 @@ describe('KarpenterEvents', () => {
       'href',
       '/c/c/ns/shop/core/Pod/c1',
     );
-    // a NodeClaim has no namespace, whatever the event says
     expect(within(rows[2] as HTMLElement).getByRole('link', { name: 'NodeClaim c1' })).toHaveAttribute(
       'href',
       '/c/c/karpenter.sh/NodeClaim/c1',

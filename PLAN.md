@@ -154,7 +154,9 @@ are not used again.
 | D25 | Who updates the database schema | U3.9 | a setting, a command and separate database users / the app alone | **decided 2026-12-27: the app alone, when it starts.** Upgrading is starting the new version. One database user, for audit records too; the built-in SQLite database takes no settings and Kubelook creates it; no `migrate` command, no hook Job, no `migrateOnStart`, no separate credentials, and never SQL to run by hand. Replicas that start together wait for the one that migrates |
 | D26 | Whether the console offers a Trivy rescan | U11.2 | keep it / keep it for some kinds / remove it | **decided 2026-12-29: remove it.** The Trivy Operator has no such command; the button deleted the report and hoped for a new one. The console adds no features to third-party tools. Reports have the ordinary Delete |
 | D27 | Whether Kyverno and Gatekeeper have a view of their own | U11.3 | **No Kyverno and no Gatekeeper view (D27).** The sections and the claims on their kinds are gone, so policies, constraints and reports appear under Custom Resources; their fixtures leave the integration environment; the page is called Permissions | done |
+| U11.4 | **Karpenter's events in one list (D29).** "Scaling decisions" becomes "Events": newest first, in Karpenter's words, each with a link to its object | done |
 | D28 | What the command palette offers | U11.1 | kinds and a few views / every page | **decided 2026-12-29: every page**: also Overview, Helm, Flux, Resource Map and the modules the cluster has |
+| D29 | How Karpenter's events are shown | U11.4 | sorted into scale up, scale down, drift and errors / one plain list / not at all | **decided 2026-12-29: one plain list called Events.** The sorting guessed from words in the event's name. Karpenter, the Vault Secrets Operator and Gateway API keep their pages |
 
 ## §6 The user walkthrough
 

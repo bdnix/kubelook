@@ -120,7 +120,7 @@ FROM audit_events WHERE time > (extract(epoch FROM now() - interval '1 day') * 1
   ConfigMaps can be read but is not supported for writes in this version.
 - **OCI installs.** The mapping of install options for charts from an OCI registry is covered by unit tests only. No registry runs in
   the integration suite, so a pull from a real OCI registry is not proven ([spike-findings.md](spike-findings.md)).
-- **Events.** The console stores no history. Views of events (for example Karpenter's scaling decisions) show only what the cluster
+- **Events.** The console stores no history. Views of events (for example those of Karpenter) show only what the cluster
   still holds: one hour with the default `--event-ttl` of kube-apiserver.
 - **Helm 3.** Kubelook ships only the Helm 4 SDK. A release made by the Helm 3 CLI is listed, upgraded and rolled back through
   Kubelook; after that the Helm 3 CLI could upgrade and roll back the same release on both test clusters, in one run each
