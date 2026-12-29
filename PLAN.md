@@ -114,8 +114,10 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 2 | Design direction in code: screenshot tests, theme, components | code + docs | 0 | done | [#81](https://github.com/bdnix/kubelook/pull/81) |
 | 3 | The whole interface: shell and every screen | code | 2 | done | [#84](https://github.com/bdnix/kubelook/pull/84) |
 | 9 | Prove the platform features on real systems | code | 1 | done | [#86](https://github.com/bdnix/kubelook/pull/86) |
-| 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | in review | [#87](https://github.com/bdnix/kubelook/pull/87) |
-| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11 | todo | – |
+| 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | done | [#87](https://github.com/bdnix/kubelook/pull/87) |
+| 12 | Users bring their own Vaults | code + docs | 11 | in progress | – |
+| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | todo | – |
+| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | todo | – |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
 everything else runs in the order of the table. Stages 4–8 were folded into Stage 3 on 2026-12-25 (D17); their numbers
@@ -156,6 +158,8 @@ are not used again.
 | D27 | Whether Kyverno and Gatekeeper have a view of their own | U11.3 | follow Kyverno's new policy kinds / keep the views / none | **decided 2026-12-29: none.** Their policies, constraints and reports are custom resources like any other, under Custom Resources. The page they shared is now only about ServiceAccounts and is called Permissions |
 | D28 | What the command palette offers | U11.1 | kinds and a few views / every page | **decided 2026-12-29: every page**: also Overview, Helm, Flux, Resource Map and the modules the cluster has |
 | D29 | How Karpenter's events are shown | U11.4 | sorted into scale up, scale down, drift and errors / one plain list / not at all | **decided 2026-12-29: one plain list called Events.** The sorting guessed from words in the event's name. Karpenter, the Vault Secrets Operator and Gateway API keep their pages |
+| D30 | Which Vaults users may use | U12.1 | the server's one / any, several at once | **decided 2026-12-29: any, several at once**, in every deployment. `vault.address` becomes the suggested one. A signed-in user may enter any address unless `vault.allowedAddresses` lists the permitted ones (off by default); addresses that are not the operator's, and the clusters found through them, are under the egress guard like kubeconfigs |
+| D31 | Whether Kubelook runs on a laptop | U13 | a server only / also a local command | **decided 2026-12-29: also a local command**, `kubelook local`: no sign-in, no configuration file, reads the user's kubeconfig directory (configurable), and Vaults can be added in the browser |
 
 ## §6 The user walkthrough
 
@@ -284,7 +288,7 @@ the pull request (and in `docs/ci.md`).
 
 # Stage 11 — Follow-ups to Stage 9
 
-**Status:** in review · **Pull request:** [#87](https://github.com/bdnix/kubelook/pull/87) · **Depends on:** 9
+**Status:** done · **Pull request:** [#87](https://github.com/bdnix/kubelook/pull/87) · **Depends on:** 9
 
 **Goal.** What the owner decided on the findings of Stage 9 (D26 to D28). Done before Stage 10, whose screenshots and
 walkthrough show it.
@@ -300,9 +304,43 @@ walkthrough show it.
 
 ---
 
+# Stage 12 — Users bring their own Vaults
+
+**Status:** in progress · **Pull request:** – · **Depends on:** 11 · **Needs:** D30
+
+**Goal.** A user adds tokens of any number of Vaults, each with its address, and sees all their clusters in one list.
+
+| Step | What | Status |
+| --- | --- | --- |
+| U12.1 | **Several Vaults on the server.** A token is added with an address (none: `vault.address`) and, for that Vault only, optional role names, mount path and credentials namespace. Each Vault has its own expiry, Renew and Remove. `vault.allowedAddresses` limits the addresses. Addresses that are not the operator's, and the API servers of their clusters, are under the egress guard. A token is only ever sent to the address it was added for. An audit record names the identity of the Vault its cluster belongs to | todo |
+| U12.2 | **Role names are looked up.** Without configured or entered role names, Kubelook lists the roles of each mount where the token may; the configured ones are tried as well | todo |
+| U12.3 | **The interface.** The form asks for the address (filled in with the server's) and the token, with the optional settings folded away; Settings lists every Vault with its state, Renew, a new token and Remove; banners name the Vault; clusters of the same name show their Vault | todo |
+| U12.4 | **Whole-stack tests and documents.** An integration test with two Vault addresses, the chart, the spec, the configuration, Vault and security documents | todo |
+
+**Acceptance.** `make verify`, `make test-ui`, `make it`, `make e2e` green; CI green.
+
+---
+
+# Stage 13 — `kubelook local`: run it on a laptop
+
+**Status:** todo · **Pull request:** – · **Depends on:** 12 · **Needs:** D31
+
+**Goal.** One command, and the browser shows the user's clusters. None of it can be switched on in `kubelook serve`.
+
+| Step | What | Status |
+| --- | --- | --- |
+| U13.1 | **The command.** Listens on the loopback address only, makes its own key and database in the user's configuration directory, and opens the browser with a one-time private link instead of a sign-in | todo |
+| U13.2 | **The user's kubeconfigs.** Every kubeconfig of `~/.kube`, or of `--kube-dir` or `KUBECONFIG`, with credential plugins, certificate files and local addresses, which `kubelook serve` keeps refusing | todo |
+| U13.3 | **Vault.** `--vault-url` fills in the form of Stage 12; the token is only ever entered in the browser | todo |
+| U13.4 | **Published** as one file for macOS and Linux with each release; tests and documents | todo |
+
+**Acceptance.** `make verify`, `make test-ui`, `make it`, `make e2e` green; CI green.
+
+---
+
 # Stage 10 — Documentation refresh, owner acceptance
 
-**Status:** todo · **Pull request:** – · **Depends on:** 3, 9, 11
+**Status:** todo · **Pull request:** – · **Depends on:** 3, 9, 11, 12, 13
 
 | Step | What | Status |
 | --- | --- | --- |
