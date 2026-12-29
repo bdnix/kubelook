@@ -138,10 +138,16 @@ func Open(ctx context.Context, d Deps, conn Conn, ch int, raw json.RawMessage) (
 		plan, c.leftOut = PlanWatches(listable, req.Namespaces, func(k Kind) bool { return all[k] })
 	}
 	c.pending = len(plan)
+	// Every cache is there before the first subscription: from then on lists arrive on other goroutines, and c.mu guards
+	// the caches.
+	subs := make([]*kindSub, 0, len(plan))
 	for _, w := range plan {
 		key := watch.Key{UserID: sess.UserID, Cluster: req.Cluster, GVR: served[w.Kind], Namespace: w.Namespace}
 		c.caches[key] = map[string]*unstructured.Unstructured{}
-		unsub, err := d.Source.Subscribe(ctx, sess, key, &kindSub{c: c, key: key, kind: w.Kind})
+		subs = append(subs, &kindSub{c: c, key: key, kind: w.Kind})
+	}
+	for _, sub := range subs {
+		unsub, err := d.Source.Subscribe(ctx, sess, sub.key, sub)
 		if err != nil {
 			c.Close()
 			return nil, err
