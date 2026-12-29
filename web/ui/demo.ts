@@ -15,6 +15,9 @@ export async function openDemo(
   as: readonly ('signed-out' | 'new-user')[] = [],
 ): Promise<void> {
   await page.clock.setFixedTime(NOW);
+  // Before anything is clicked: a button rises by a pixel under the pointer, and a pop-up opened from it would stay
+  // where the button was when the motion is turned off for the picture (screen.ts).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const query = ['still', ...as.map((a) => `as=${a}`)].join('&');
   await page.goto(`/demo.html?${query}#${path}`);
   // The text moves when the font arrives: a click before that can leave the pointer on another button.
