@@ -62,9 +62,6 @@ var components = []component{
 	{"gateway-api", "kubernetes-sigs/gateway-api", "v1.7.1", files("config/crd/standard",
 		"gateway.networking.k8s.io_gatewayclasses", "gateway.networking.k8s.io_gateways", "gateway.networking.k8s.io_grpcroutes",
 		"gateway.networking.k8s.io_httproutes", "gateway.networking.k8s.io_referencegrants")},
-	{"kyverno", "kyverno/kyverno", "v1.19.2", append(
-		files("config/crds/kyverno", "kyverno.io_clusterpolicies", "kyverno.io_policies"),
-		files("config/crds/policyreport", "wgpolicyk8s.io_clusterpolicyreports", "wgpolicyk8s.io_policyreports")...)},
 	{"gatekeeper", "open-policy-agent/gatekeeper", "v3.24.0", []source{{"deploy/gatekeeper.yaml", []string{"constrainttemplates.templates.gatekeeper.sh"}}}},
 	{"trivy-operator", "aquasecurity/trivy-operator", "v0.37.0", files("deploy/helm/crds",
 		"aquasecurity.github.io_clustercompliancereports", "aquasecurity.github.io_clusterconfigauditreports",

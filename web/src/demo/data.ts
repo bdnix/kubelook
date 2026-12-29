@@ -128,8 +128,6 @@ for (const [group, version, resource, kind, namespaced] of [
   ['aquasecurity.github.io', 'v1alpha1', 'vulnerabilityreports', 'VulnerabilityReport'],
   ['aquasecurity.github.io', 'v1alpha1', 'configauditreports', 'ConfigAuditReport'],
   ['aquasecurity.github.io', 'v1alpha1', 'exposedsecretreports', 'ExposedSecretReport'],
-  ['kyverno.io', 'v1', 'clusterpolicies', 'ClusterPolicy', false],
-  ['wgpolicyk8s.io', 'v1alpha2', 'policyreports', 'PolicyReport'],
   ['constraints.gatekeeper.sh', 'v1beta1', 'k8srequiredlabels', 'K8sRequiredLabels', false],
   ['databases.example.com', 'v1', 'backups', 'Backup'],
 ] as [string, string, string, string, boolean?][])
@@ -1358,7 +1356,7 @@ export const modules = [
   ['certManager', /^cert-manager/],
   ['gatewayApi', /^gateway/],
   ['trivy', /^aquasecurity/],
-  ['permissions', /^(kyverno|wgpolicyk8s|constraints)/],
+  ['permissions', /^constraints/],
 ].map(([name, group]) => ({ name: name as string, active: true, kinds: claims(group as RegExp) }));
 
 // --- Helm ---

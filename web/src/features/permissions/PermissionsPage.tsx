@@ -3,7 +3,6 @@ import type { K8sObject } from '../../state/live';
 import { useLive } from '../../state/useLive';
 import type { ModuleKind } from '../modules/registry';
 import { GatekeeperConstraints, type ConstraintRef } from './GatekeeperConstraints';
-import { KyvernoPolicies, type PolicyRef } from './KyvernoPolicies';
 import { ServiceAccountPermissions } from './ServiceAccountPermissions';
 
 type Sink = (kind: string, items: K8sObject[]) => void;
@@ -22,19 +21,14 @@ function Probe({ cluster, kind, sink }: { cluster: string; kind: ModuleKind; sin
   return null;
 }
 
-/** ServiceAccount permissions (always), and the Kyverno and Gatekeeper sections when the cluster serves them. */
+/** ServiceAccount permissions (always), and the Gatekeeper section when the cluster serves its constraints. */
 export function PermissionsPage({ cluster, kinds }: { cluster: string; kinds: ModuleKind[] }) {
   const [lists, setLists] = useState<Record<string, K8sObject[]>>({});
   const sink = useCallback<Sink>(
     (k, items) => setLists((l) => (l[k] === items ? l : { ...l, [k]: items })),
     [],
   );
-  const kyverno = kinds.filter((k) => k.group === 'kyverno.io');
   const gatekeeper = kinds.filter((k) => k.group === 'constraints.gatekeeper.sh');
-  const policies: PolicyRef[] = kyverno.flatMap((k) =>
-    (lists[k.kind] ?? []).map((object) => ({ kind: k.kind, object })),
-  );
-  const reports = kinds.filter((k) => k.group === 'wgpolicyk8s.io').flatMap((k) => lists[k.kind] ?? []);
   const constraints: ConstraintRef[] = gatekeeper.flatMap((k) =>
     (lists[k.kind] ?? []).map((object) => ({ kind: k.kind, object })),
   );
@@ -44,7 +38,6 @@ export function PermissionsPage({ cluster, kinds }: { cluster: string; kinds: Mo
         <Probe key={`${k.group}/${k.kind}`} cluster={cluster} kind={k} sink={sink} />
       ))}
       <ServiceAccountPermissions cluster={cluster} />
-      {kyverno.length > 0 && <KyvernoPolicies policies={policies} reports={reports} />}
       {gatekeeper.length > 0 && <GatekeeperConstraints constraints={constraints} />}
     </>
   );
