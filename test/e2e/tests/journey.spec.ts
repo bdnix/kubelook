@@ -127,6 +127,8 @@ test.describe("the real stack in a browser", () => {
     await expect(dock.getByRole("tab", { name: /Shell/ })).toBeVisible();
     const terminal = dock.locator(".xterm");
     await expect(terminal).toBeVisible();
+    // The prompt first: a key sent while bash is tried stops Kubelook from trying sh, which this image has instead.
+    await expect(terminal).toContainText("#");
     await terminal.click();
     await page.keyboard.type("echo e2e-$((40+2))\n");
     await expect(terminal).toContainText("e2e-42");
