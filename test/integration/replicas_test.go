@@ -100,8 +100,9 @@ func TestReplicas_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFrom
 	require.Equal(t, http.StatusOK, c1.JSON(http.MethodPost, "/api/v1/clusters/v:alpha/nodes/"+node+"/drain", map[string]any{}, &started))
 	require.NotEmpty(t, started.JobID)
 	var job struct {
-		Status string   `json:"status"`
-		Offers []string `json:"offers"`
+		Status  string   `json:"status"`
+		Message string   `json:"message"`
+		Offers  []string `json:"offers"`
 	}
 	it.Eventually(t, 60*time.Second, func() bool {
 		c1.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job)
@@ -112,6 +113,7 @@ func TestReplicas_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFrom
 	it.Eventually(t, 90*time.Second, func() bool {
 		job.Status, job.Offers = "", nil
 		c2.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job)
+		require.NotContains(t, []string{"failed", "succeeded"}, job.Status, "the job ended before its replica was killed: %s", job.Message)
 		return job.Status == "interrupted"
 	}, "replica 2 sees the job as interrupted within 90 seconds")
 	assert.Contains(t, job.Offers, "retry")

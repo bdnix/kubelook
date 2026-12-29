@@ -19,11 +19,12 @@ describe('summarize', () => {
       obj([cond('Ready', 'True')]),
       obj([cond('Ready', 'True')]),
       obj([cond('Ready', 'False')]),
+      obj([cond('Reconciling', 'True'), cond('Ready', 'False')]), // Flux retries what failed
       obj([cond('Ready', 'Unknown')]),
       obj([cond('Ready', 'True'), cond('Reconciling', 'True')]),
       obj([cond('Ready', 'False')], { spec: { suspend: true } }),
     ]);
-    expect(s).toEqual({ total: 6, reportsStatus: true, ready: 2, failed: 1, inProgress: 2, suspended: 1 });
+    expect(s).toEqual({ total: 7, reportsStatus: true, ready: 2, failed: 2, inProgress: 2, suspended: 1 });
   });
 
   it('counts a kind that is suspended by an annotation', () => {

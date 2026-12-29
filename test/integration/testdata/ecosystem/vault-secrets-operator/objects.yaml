@@ -1,0 +1,40 @@
+# Vault Secrets Operator (ricoberger) v1.29.0. Applied to a cluster where the real operator of this version ran against a
+# Vault, and read back (2026-12-28); then reduced to these fields.
+# shop was read from Vault; no-such-path names a path that holds nothing.
+apiVersion: ricoberger.de/v1alpha1
+kind: VaultSecret
+metadata:
+  name: no-such-path
+  namespace: ecosystem
+spec:
+  path: secret/nothing-here
+  secretEngine: kv
+  type: Opaque
+status:
+  conditions:
+  - lastTransitionTime: '2026-12-28T06:23:45Z'
+    message: secret is nil
+    observedGeneration: 1
+    reason: FetchFailed
+    status: 'False'
+    type: SecretCreated
+---
+apiVersion: ricoberger.de/v1alpha1
+kind: VaultSecret
+metadata:
+  name: shop
+  namespace: ecosystem
+spec:
+  keys:
+  - apiKey
+  path: secret/shop
+  secretEngine: kv
+  type: Opaque
+status:
+  conditions:
+  - lastTransitionTime: '2026-12-28T06:23:40Z'
+    message: Secret was created
+    observedGeneration: 1
+    reason: Created
+    status: 'True'
+    type: SecretCreated

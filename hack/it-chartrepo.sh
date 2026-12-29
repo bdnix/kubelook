@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 OUT="$ROOT/.it/charts"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-helm package "$ROOT/test/integration/testdata/charts/demo" -d "$OUT" >/dev/null
+helm package "$ROOT/test/integration/testdata/charts/demo" "$ROOT/test/integration/testdata/charts/shop" -d "$OUT" >/dev/null
 
 # demo-big: the demo chart under another name plus 2 MiB of random bytes, which do not compress, so the
 # archive is larger than the 1 MiB limit of the test configuration.

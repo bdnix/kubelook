@@ -36,7 +36,9 @@ main, after every job passed:  Release: prepare ──► Release: publish image
   published is what was tested.
 - **Kubelook as a user meets it.** `e2e` runs the image as two replicas sharing a database server, next to real Vault, the sign-in
   stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster twice, as `alpha` and `beta`, so Kubelook sees two
-  clusters with different roles. The browser suite runs first; then `make it` runs the store's and the audit log's tests against
+  clusters with different roles. In it metrics-server and Flux run for real; of the other ecosystem components (cert-manager, KEDA,
+  External Secrets, the Vault Secrets Operator, Gateway API, Kyverno, Gatekeeper, Trivy Operator, Karpenter) it has the real definitions
+  and objects as their controllers write them (`hack/it-ecosystem.sh`). The browser suite runs first; then `make it` runs the store's and the audit log's tests against
   that database server, and the Go integration suite, including what two replicas share (sessions and opened clusters, a replica
   that stops or dies, a job of a killed replica) and the key change. Its last test installs the Helm chart into the cluster and
   upgrades it.
@@ -61,10 +63,12 @@ Job names name a part of the product or of the process, never a language or a to
 | `coverage` | Coverage: upload | after Backend and Frontend passed or were skipped | Codecov received the reports and was asked to report |
 | `build` | Build: image and scan | after stage 1, when anything in the image or its tests changed | The image builds from the binary compiled on the runner, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy) |
 | `frontend-browser` | Frontend: browser tests | after stage 1, when `web/**` changed | The built web app works in a real browser, with the API answered by the tests (`web/ui`) |
-| `e2e` | End-to-end: full stack | after Build | Kubelook, as two replicas sharing a database server, works against real Vault and a real Kubernetes cluster: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, Helm jobs, the browser suite, sessions and jobs shared by the replicas, the key change, the store's queries on the database server, and the Helm chart installs, becomes ready and rolls out a configuration change |
+| `e2e` | End-to-end: full stack | after Build | Kubelook, as two replicas sharing a database server, works against real Vault and a real Kubernetes cluster: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, the platform features (metrics, resource map, Flux, every module), Helm jobs, also from an OCI registry, the browser suite, sessions and jobs shared by the replicas, the key change, the store's queries on the database server, and the Helm chart installs, becomes ready and rolls out a configuration change |
 | `release` | Release: prepare | push to `main`, after every job passed | Keeps the release pull request up to date, or creates the tag and the GitHub release when that pull request was merged ([releasing.md](releasing.md)) |
 | `publish-image` | Release: publish image | a release was cut | Pushes the tested amd64 and arm64 builds as one image with the release version, signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
 | `publish-deployment` | Release: publish deployment | a release was cut | Publishes the chart with the release version, pinned to that image's digest, pulls it back and renders it, and attaches it to the GitHub release |
+
+`e2e` took 5 min 0 s on 2026-12-28, when the ecosystem components and their tests were added; before that, 3 min 20 s.
 
 There is no aggregate gate job: branch protection requires the jobs directly, and `release` lists them in `needs`. Adding or
 renaming a required job means updating both.

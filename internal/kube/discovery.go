@@ -15,12 +15,13 @@ import (
 
 // Resource describes one resource a cluster serves in one version.
 type Resource struct {
-	Group          string   `json:"group"`
-	Version        string   `json:"version"`
-	Resource       string   `json:"resource"`
-	Kind           string   `json:"kind"`
-	Namespaced     bool     `json:"namespaced"`
-	Verbs          []string `json:"verbs"`
+	Group      string   `json:"group"`
+	Version    string   `json:"version"`
+	Resource   string   `json:"resource"`
+	Kind       string   `json:"kind"`
+	Namespaced bool     `json:"namespaced"`
+	Verbs      []string `json:"verbs"`
+	// Preferred marks the one version to use of the resource; ServedVersions are all that serve it, that one first.
 	Preferred      bool     `json:"preferred"`
 	ServedVersions []string `json:"servedVersions"`
 }
@@ -89,14 +90,22 @@ func BuildDiscovery(c discovery.DiscoveryInterface) (*Discovery, error) {
 	if v, verr := c.ServerVersion(); verr == nil && v != nil {
 		d.ServerVersion = v.GitVersion
 	}
-	preferred := map[string]string{}
-	served := map[string][]string{} // group → versions
+	// A group's versions in the server's order of preference, the preferred one first.
+	order := map[string][]string{}
 	for _, g := range groups {
-		preferred[g.Name] = g.PreferredVersion.Version
+		order[g.Name] = []string{g.PreferredVersion.Version}
 		for _, v := range g.Versions {
-			served[g.Name] = append(served[g.Name], v.Version)
+			if v.Version != g.PreferredVersion.Version {
+				order[g.Name] = append(order[g.Name], v.Version)
+			}
 		}
 	}
+	type served struct {
+		gv schema.GroupVersion
+		r  metav1.APIResource
+	}
+	var all []served
+	versions := map[schema.GroupResource]map[string]bool{} // resource → the versions that serve it
 	for _, l := range lists {
 		gv, perr := schema.ParseGroupVersion(l.GroupVersion)
 		if perr != nil {
@@ -106,8 +115,23 @@ func BuildDiscovery(c discovery.DiscoveryInterface) (*Discovery, error) {
 			if strings.Contains(r.Name, "/") {
 				continue
 			}
-			d.Resources = append(d.Resources, toResource(gv, r, preferred[gv.Group] == gv.Version, served[gv.Group]))
+			gr := schema.GroupResource{Group: gv.Group, Resource: r.Name}
+			if versions[gr] == nil {
+				versions[gr] = map[string]bool{}
+			}
+			versions[gr][gv.Version] = true
+			all = append(all, served{gv, r})
 		}
+	}
+	for _, s := range all {
+		in := versions[schema.GroupResource{Group: s.gv.Group, Resource: s.r.Name}]
+		var by []string
+		for _, v := range order[s.gv.Group] {
+			if in[v] {
+				by = append(by, v)
+			}
+		}
+		d.Resources = append(d.Resources, toResource(s.gv, s.r, by))
 	}
 	sort.SliceStable(d.Resources, func(i, j int) bool {
 		a, b := d.Resources[i], d.Resources[j]
@@ -122,15 +146,16 @@ func BuildDiscovery(c discovery.DiscoveryInterface) (*Discovery, error) {
 	return d, nil
 }
 
-func toResource(gv schema.GroupVersion, r metav1.APIResource, preferred bool, served []string) Resource {
-	versions := slices.Clone(served)
-	if len(versions) == 0 {
-		versions = []string{gv.Version}
+// toResource describes the resource in the version gv. served are the versions that serve it, the preferred one first: a
+// group prefers one version, but a resource that version lacks is preferred in the next one, as kubectl does.
+func toResource(gv schema.GroupVersion, r metav1.APIResource, served []string) Resource {
+	if len(served) == 0 {
+		served = []string{gv.Version}
 	}
 	verbs := slices.Clone(r.Verbs)
 	sort.Strings(verbs)
 	return Resource{
 		Group: gv.Group, Version: gv.Version, Resource: r.Name, Kind: r.Kind, Namespaced: r.Namespaced,
-		Verbs: verbs, Preferred: preferred, ServedVersions: versions,
+		Verbs: verbs, Preferred: served[0] == gv.Version, ServedVersions: served,
 	}
 }

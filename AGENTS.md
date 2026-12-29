@@ -47,4 +47,34 @@ Notes:
 - Before the daemon starts, `docker` commands fail with `failed to connect to the docker API at unix:///var/run/docker.sock`. That means the daemon is not running. Docker is installed.
 - The daemon checked on 2026-11-19 reported Docker 29.10.0, the `overlayfs` storage driver and cgroup v1.
 - Images, containers and the daemon go away when the session's container is reclaimed. Do not rely on them between sessions.
-- Only starting the daemon, pulling from Docker Hub and running a container have been checked here. Port publishing, container networking, privileged containers and kind inside Docker have not. Check them before you rely on them, and update this section with what you find.
+- Checked on 2026-12-28: port publishing, container networks and privileged containers work, and so does kind with two extra settings (next section).
+
+### The integration environment in the cloud container
+
+`make it-up` refuses to create its cluster here, because the host has cgroup v1. It uses a cluster that exists already, so create one first, outside the repository's configuration:
+
+```sh
+make it-tools
+cat > /tmp/kind-cloud.yaml <<'EOF'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5   # as in test/integration/kind/alpha.yaml
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false                # the kubelet refuses cgroup v1 by default
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.cri.v1.runtime"]
+      restrict_oom_score_adj = true    # the container may not lower oom_score_adj
+EOF
+bin/kind create cluster --name kubelook-it-alpha --config /tmp/kind-cloud.yaml --wait 100s
+```
+
+- The kind node cannot use the environment's proxy, so it pulls nothing. Pull each image with `docker pull` and import it: `docker save <image> | docker exec -i kubelook-it-alpha-control-plane ctr -n k8s.io images import --local -`, then `ctr -n k8s.io images tag` it to the exact name the manifest uses. The images are `busybox:1.37` and those of `test/integration/testdata/ecosystem/*/install.yaml`; the `pause` image is in the node already.
+- On 2026-12-28 the environment's network settings did not allow `registry.k8s.io` and `quay.io`, nor the host GHCR serves layers from. Flux's images are on Docker Hub too (`fluxcd/…`, same digests); metrics-server was built from its Go module.
+- The image was built as CI does, without compiling in Docker (`make image`, which `make it-up` falls back to, was not tried): `make build-frontend`, then `make build-backend BIN=<dir>/out` and `docker build --build-context build=<dir> -t kubelook:dev .`.
+- For the browser tests set `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium`.
+- `make it` expects a fresh environment: a second run finds the debug container of the first.

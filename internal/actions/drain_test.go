@@ -3,6 +3,7 @@ package actions_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -249,6 +250,23 @@ func TestDrain_APodThatIsReplacedUnderTheSameName_CountsAsGone(t *testing.T) {
 	tr := d.fakes.Kube.Tracker()
 	require.NoError(t, tr.Delete(podsGVR, "ns", "web-0"))
 	require.NoError(t, tr.Add(typedPod("ns", "web-0", "node-2", func(p *corev1.Pod) { p.UID = types.UID("new-uid") })))
+	require.NoError(t, testutil.Recv(t, done))
+}
+
+// The API server refuses to evict a pod whose namespace is being deleted; the pod goes away with its namespace.
+func TestDrain_APodInANamespaceThatIsBeingDeleted_IsWaitedFor(t *testing.T) {
+	d := newDrainEnv(t, typedPod("going", "web", "node-1"))
+	d.evictErr = func(string, int) error {
+		err := apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "web", errors.New("unable to create new content in namespace going because it is being terminated"))
+		err.ErrStatus.Details.Causes = []metav1.StatusCause{{Type: corev1.NamespaceTerminatingCause, Field: "metadata.namespace"}}
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(jobs.Progress) {}) }()
+
+	testutil.Recv(t, d.tries)
+	testutil.NoRecv(t, done) // refused, and the pod is still there
+	require.NoError(t, d.fakes.Kube.Tracker().Delete(podsGVR, "going", "web"))
 	require.NoError(t, testutil.Recv(t, done))
 }
 

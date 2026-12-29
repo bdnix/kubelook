@@ -2,8 +2,10 @@
 # Creates the integration environment idempotently:
 #   - one kind cluster, alpha (Kubernetes 1.37): the cluster Kubelook manages in the tests. Vault mounts it twice, as
 #     kubernetes/alpha and kubernetes/beta, so the tests see two clusters with different roles (hack/vault-setup.sh);
-#   - Vault, a database server (PostgreSQL) and the identity stand-in (which also serves the test chart repository) as
-#     containers;
+#     It runs metrics-server and Flux for real and has the CRDs and fixture objects of the other ecosystem components
+#     (hack/it-ecosystem.sh);
+#   - Vault, a database server (PostgreSQL), the identity stand-in (which also serves the test chart repository) and an
+#     OCI registry (hack/it-registry.sh) as containers;
 #   - Kubelook as two replicas next to them, sharing that database (hack/it-kubelook.sh).
 # The image under test is the archive in KUBELOOK_IMAGE_ARCHIVE (CI passes the one its build job made), or else the
 # local kubelook:dev, built when missing (hack/it-kubelook.sh).
@@ -12,8 +14,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; export PATH="$ROOT/bin:$PATH"
 source "$ROOT/hack/it-lib.sh"
 mkdir -p "$ROOT/.it"
 
-# Asked of the Docker daemon, whose host runs the kind nodes (on macOS and Windows that is a VM, not this machine).
-if [ "$(docker info --format '{{.CgroupVersion}}' 2>/dev/null || true)" != "2" ]; then
+# Asked of the Docker daemon, whose host runs the kind nodes (on macOS and Windows that is a VM, not this machine). A
+# cluster that exists already is used as it is (AGENTS.md says how the cloud container makes one on cgroup v1).
+if ! kind get clusters 2>/dev/null | grep -qx kubelook-it-alpha && [ "$(docker info --format '{{.CgroupVersion}}' 2>/dev/null || true)" != "2" ]; then
   echo "The Docker host does not use cgroup v2, and the kubelet of Kubernetes 1.35 and later does not start on cgroup v1." >&2
   echo "Use a Docker host with cgroup v2 (check: docker info --format '{{.CgroupVersion}}' prints 2)." >&2
   exit 1
@@ -34,6 +37,7 @@ container_running kubelook-it-vault || { remove_container kubelook-it-vault; doc
 container_running kubelook-it-db || { remove_container kubelook-it-db; docker run -d --name kubelook-it-db --network kind \
   -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=kubelook postgres:18.7-trixie >/dev/null; }
 "$ROOT/hack/it-chartrepo.sh"
+"$ROOT/hack/it-registry.sh"
 # The stand-in is compiled here, with this machine's Go cache, for the Docker host's architecture; its Dockerfile only
 # copies the binary in (the build context "build" replaces the Dockerfile's build stage).
 mkdir -p "$ROOT/.it/fakeidp/out"
@@ -51,7 +55,11 @@ if [ -n "${cluster:-}" ] && ! wait "$cluster"; then cat "$ROOT/.it/kind-alpha.lo
 kind get kubeconfig --name kubelook-it-alpha > "$ROOT/.it/kubeconfig-alpha-host.yaml"                  # kubectl on the host
 kind get kubeconfig --name kubelook-it-alpha --internal > "$ROOT/.it/kubeconfig-alpha-internal.yaml"   # uploaded to Kubelook in tests
 
-# 3. Vault content and the cluster's fixtures, then Kubelook.
+# 3. The ecosystem components, in the background: their images are pulled meanwhile. Vault content and the cluster's
+#    fixtures, then Kubelook.
+"$ROOT/hack/it-ecosystem.sh" >"$ROOT/.it/ecosystem.log" 2>&1 &
+ecosystem=$!
 "$ROOT/hack/vault-setup.sh"
 "$ROOT/hack/it-kubelook.sh" install
+if ! wait "$ecosystem"; then cat "$ROOT/.it/ecosystem.log" >&2; exit 1; fi
 echo "IT UP"

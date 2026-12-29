@@ -1,0 +1,158 @@
+# Trivy Operator v0.37.0. The ConfigAuditReport was written by the real operator (2026-12-28; its first 3 checks). The other
+# two are the samples of the operator's documentation at that version (docs/docs/crds/), because its scan jobs need the
+# vulnerability database: moved to the namespace ecosystem and to one
+# workload, with the dates the CRD requires and the sample lacks added (they are not the real ones).
+apiVersion: aquasecurity.github.io/v1alpha1
+kind: ConfigAuditReport
+metadata:
+  annotations:
+    trivy-operator.aquasecurity.github.io/report-ttl: 24h0m0s
+  labels:
+    app.kubernetes.io/managed-by: trivy-operator
+    plugin-config-hash: 9f85fb657
+    resource-spec-hash: f95ff74f
+    trivy-operator.resource.kind: ReplicaSet
+    trivy-operator.resource.name: shop-5d98b8d5b5
+    trivy-operator.resource.namespace: ecosystem
+  name: replicaset-shop-5d98b8d5b5
+  namespace: ecosystem
+report:
+  checks:
+  - category: Kubernetes Security Check
+    checkID: AVD-KSV-0001
+    description: A program inside the container can elevate its own privileges and run as root, which might give the program control over the container
+      and node.
+    messages:
+    - Container 'pause' of ReplicaSet 'shop-5d98b8d5b5' should set 'securityContext.allowPrivilegeEscalation' to false
+    remediation: Set 'set containers[].securityContext.allowPrivilegeEscalation' to 'false'.
+    severity: MEDIUM
+    success: false
+    title: Can elevate its own privileges
+  - category: Kubernetes Security Check
+    checkID: AVD-KSV-0014
+    description: An immutable root file system prevents applications from writing to their local disk. This can limit intrusions, as attackers will not
+      be able to tamper with the file system or write foreign executables to disk.
+    messages:
+    - Container 'pause' of ReplicaSet 'shop-5d98b8d5b5' should set 'securityContext.readOnlyRootFilesystem' to true
+    remediation: Change 'containers[].securityContext.readOnlyRootFilesystem' to 'true'.
+    severity: HIGH
+    success: false
+    title: Root file system is not read-only
+  - category: Kubernetes Security Check
+    checkID: AVD-KSV-0030
+    description: According to pod security standard 'Seccomp', the RuntimeDefault seccomp profile must be required, or allow specific additional profiles.
+    messages:
+    - Either Pod or Container should set 'securityContext.seccompProfile.type' to 'RuntimeDefault'
+    remediation: Set 'spec.securityContext.seccompProfile.type', 'spec.containers[*].securityContext.seccompProfile' and 'spec.initContainers[*].securityContext.seccompProfile'
+      to 'RuntimeDefault' or undefined.
+    severity: LOW
+    success: false
+    title: Runtime/Default Seccomp profile not set
+  scanner:
+    name: Trivy
+    vendor: Aqua Security
+    version: 0.37.0
+  summary:
+    criticalCount: 0
+    highCount: 1
+    mediumCount: 1
+    lowCount: 1
+  updateTimestamp: '2026-12-28T06:16:47Z'
+---
+apiVersion: aquasecurity.github.io/v1alpha1
+kind: VulnerabilityReport
+metadata:
+  name: replicaset-shop-5d98b8d5b5-nginx
+  namespace: ecosystem
+  labels:
+    trivy-operator.container.name: nginx
+    trivy-operator.resource.kind: ReplicaSet
+    trivy-operator.resource.name: shop-5d98b8d5b5
+    trivy-operator.resource.namespace: ecosystem
+    resource-spec-hash: 7cb64cb677
+report:
+  artifact:
+    repository: library/nginx
+    tag: '1.16'
+  os:
+    family: debian
+    name: '10.3'
+  registry:
+    server: index.docker.io
+  scanner:
+    name: Trivy
+    vendor: Aqua Security
+    version: 0.77.0
+  summary:
+    criticalCount: 2
+    highCount: 0
+    lowCount: 0
+    mediumCount: 0
+    unknownCount: 0
+  vulnerabilities:
+  - publishedDate: '2024-01-01T00:00:00Z'
+    lastModifiedDate: '2024-01-01T00:00:00Z'
+    fixedVersion: 0.9.1-2+deb10u1
+    installedVersion: 0.9.1-2
+    links: []
+    primaryLink: https://avd.aquasec.com/nvd/cve-2019-20367
+    resource: libbsd0
+    score: 9.1
+    severity: CRITICAL
+    target: library/nginx:1.21.6
+    title: ''
+    vulnerabilityID: CVE-2019-20367
+  - publishedDate: '2024-01-01T00:00:00Z'
+    lastModifiedDate: '2024-01-01T00:00:00Z'
+    fixedVersion: ''
+    installedVersion: 0.6.1-2
+    links: []
+    primaryLink: https://avd.aquasec.com/nvd/cve-2018-25009
+    resource: libwebp6
+    score: 9.1
+    severity: CRITICAL
+    target: library/nginx:1.16
+    title: 'libwebp: out-of-bounds read in WebPMuxCreateInternal'
+    vulnerabilityID: CVE-2018-25009
+  updateTimestamp: '2026-12-28T06:16:50Z'
+---
+apiVersion: aquasecurity.github.io/v1alpha1
+kind: ExposedSecretReport
+metadata:
+  labels:
+    resource-spec-hash: 8495697ff5
+    trivy-operator.container.name: app
+    trivy-operator.resource.kind: ReplicaSet
+    trivy-operator.resource.name: shop-5d98b8d5b5
+    trivy-operator.resource.namespace: ecosystem
+  name: replicaset-shop-5d98b8d5b5-app
+  namespace: ecosystem
+report:
+  artifact:
+    repository: myimagewithsecret
+    tag: v1.2.3
+  registry:
+    server: index.docker.io
+  scanner:
+    name: Trivy
+    vendor: Aqua Security
+    version: 0.77.0
+  secrets:
+  - category: Stripe
+    match: 'publishable_key: *****'
+    ruleID: stripe-access-token
+    severity: HIGH
+    target: /app/config/secret.yaml
+    title: Stripe
+  - category: Stripe
+    match: 'secret_key: *****'
+    ruleID: stripe-access-token
+    severity: HIGH
+    target: /app/config/secret.yaml
+    title: Stripe
+  summary:
+    criticalCount: 0
+    highCount: 2
+    lowCount: 0
+    mediumCount: 0
+  updateTimestamp: '2022-06-29T14:29:37Z'

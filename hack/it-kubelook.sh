@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Kubelook in the integration environment: the image under test (kubelook:dev) runs as two replicas on the kind network,
 # sharing one database (the container kubelook-it-db) and one encryption key, next to Vault and the identity stand-in.
+# They trust the CA of the integration environment's OCI registry (hack/it-registry.sh).
 # Replica 1 answers on http://localhost:18080 (the public URL) and :18081, replica 2 on :18082.
 #
 #   it-kubelook.sh install          migrate the database, then (re)create both replicas and wait for them
@@ -30,6 +31,7 @@ kubelook() {
   shift
   docker run --network kind --read-only --tmpfs /tmp "${opts[@]}" \
     -v "$ROOT/test/integration/config/config.yaml:/etc/kubelook/config.yaml:ro" \
+    -v "$ROOT/.it/ca:/etc/kubelook/ca:ro" -e SSL_CERT_DIR=/etc/kubelook/ca \
     -e "KUBELOOK_ENCRYPTION_KEY=$key" -e "KUBELOOK_DATABASE_URL=$DATABASE_URL" \
     -e KUBELOOK_GOOGLE_CLIENT_SECRET=it-secret -e KUBELOOK_GITHUB_CLIENT_SECRET=it-secret \
     kubelook:dev "$@"

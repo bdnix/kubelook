@@ -1,0 +1,57 @@
+# Flux helm-controller v1.7.3, which does not run here. Applied to a cluster where the real controller of this version ran, and read back (2026-12-28); then reduced to these fields.
+# It had installed the demo chart from the registry; no finalizer is kept, so the object can be deleted.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: demo
+  namespace: flux-apps
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: demo
+  interval: 10m
+  values:
+    greeting: flux
+status:
+  conditions:
+  - lastTransitionTime: '2026-12-28T06:15:36Z'
+    message: Helm install succeeded for release flux-apps/demo.v1 with chart demo@0.1.0+5962673d297c
+    observedGeneration: 1
+    reason: InstallSucceeded
+    status: 'True'
+    type: Ready
+  - lastTransitionTime: '2026-12-28T06:15:36Z'
+    message: Helm install succeeded for release flux-apps/demo.v1 with chart demo@0.1.0+5962673d297c
+    observedGeneration: 1
+    reason: InstallSucceeded
+    status: 'True'
+    type: Released
+  history:
+  - action: install
+    apiVersion: v2
+    appVersion: '1.0'
+    chartName: demo
+    chartVersion: 0.1.0+5962673d297c
+    configDigest: sha256:5f759d518b3898e8e10d0601f0854ed6fe9f28fc5fcbcd9ee9d5986d9c8a139a
+    digest: sha256:fd596ea9ba63b133b9fb4015de6124676623271080e6bc430db2cfc09872f8df
+    firstDeployed: '2026-12-28T06:15:36Z'
+    lastDeployed: '2026-12-28T06:15:36Z'
+    name: demo
+    namespace: flux-apps
+    ociDigest: sha256:5962673d297ce3bc8d37b617bdc4c06a27e218a95ea6d09f77f0de3d801df873
+    status: deployed
+    version: 1
+  inventory:
+    entries:
+    - id: flux-apps_demo-demo__Secret
+      v: v1
+    - id: flux-apps_demo-demo__ConfigMap
+      v: v1
+  lastAttemptedConfigDigest: sha256:5f759d518b3898e8e10d0601f0854ed6fe9f28fc5fcbcd9ee9d5986d9c8a139a
+  lastAttemptedGeneration: 1
+  lastAttemptedReleaseAction: install
+  lastAttemptedReleaseActionDuration: 358.498787ms
+  lastAttemptedRevision: 0.1.0+5962673d297c
+  lastAttemptedRevisionDigest: sha256:5962673d297ce3bc8d37b617bdc4c06a27e218a95ea6d09f77f0de3d801df873
+  observedGeneration: 1
+  storageNamespace: flux-apps

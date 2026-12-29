@@ -1,0 +1,34 @@
+# Plain manifests, not templates: a Flux Kustomization applies them from the OCI artifact (testdata/ecosystem/flux).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-settings
+data:
+  region: eu-west
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  selector: {app: shop}
+  ports:
+    - port: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10
+          envFrom:
+            - configMapRef: {name: shop-settings}

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: shop
+description: The manifests Flux applies in the integration environment, packaged as a chart so that `helm push` publishes them
+type: application
+version: 0.1.0

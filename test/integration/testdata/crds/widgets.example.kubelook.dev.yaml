@@ -22,6 +22,9 @@ spec:
         - name: Color
           type: string
           jsonPath: .spec.color
+        - name: Note
+          type: string
+          jsonPath: .spec.note
       schema:
         openAPIV3Schema:
           type: object
@@ -36,6 +39,8 @@ spec:
                 color:
                   type: string
                   enum: [red, green, blue]
+                note:
+                  type: string
             status:
               type: object
               properties:

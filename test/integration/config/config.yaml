@@ -9,6 +9,7 @@ vault:
   tokenTTL: 10m
   remintBefore: 9m50s
 debug: { image: "busybox:1.37", shell: /bin/sh }
+nodeShell: { enabled: true, image: "busybox:1.37" }
 fileBrowser: { maxTransferBytes: 1048576 }
 audit: { retentionDays: 1 }
 maintenance: { banner: "integration test banner" }

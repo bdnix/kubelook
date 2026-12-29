@@ -1,0 +1,1555 @@
+# aws/karpenter-provider-aws v1.16.0, written by hack/ecosystem-crds. Do not edit.
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  name: ec2nodeclasses.karpenter.k8s.aws
+spec:
+  group: karpenter.k8s.aws
+  names:
+    categories:
+    - karpenter
+    kind: EC2NodeClass
+    listKind: EC2NodeClassList
+    plural: ec2nodeclasses
+    shortNames:
+    - ec2nc
+    - ec2ncs
+    singular: ec2nodeclass
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .spec.role
+      name: Role
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              amiDriftAction:
+                enum:
+                - ReplaceNode
+                - ReplaceRootVolume
+                type: string
+              amiFamily:
+                enum:
+                - AL2
+                - AL2023
+                - Bottlerocket
+                - Custom
+                - Windows2019
+                - Windows2022
+                - Windows2025
+                type: string
+              amiSelectorTerms:
+                items:
+                  properties:
+                    alias:
+                      maxLength: 30
+                      type: string
+                      x-kubernetes-validations:
+                      - message: '''alias'' is improperly formatted, must match the
+                          format ''family@version'''
+                        rule: self.matches('^[a-zA-Z0-9]+@.+$')
+                      - message: 'family is not supported, must be one of the following:
+                          ''al2'', ''al2023'', ''bottlerocket'', ''windows2019'',
+                          ''windows2022'', ''windows2025'''
+                        rule: self.split('@')[0] in ['al2','al2023','bottlerocket','windows2019','windows2022','windows2025']
+                      - message: windows families may only specify version 'latest'
+                        rule: 'self.split(''@'')[0] in [''windows2019'',''windows2022'',''windows2025'']
+                          ? self.split(''@'')[1] == ''latest'' : true'
+                    id:
+                      pattern: ami-[0-9a-z]+
+                      type: string
+                    name:
+                      minLength: 1
+                      type: string
+                    owner:
+                      type: string
+                    ssmParameter:
+                      minLength: 1
+                      type: string
+                    tags:
+                      additionalProperties:
+                        type: string
+                      maxProperties: 20
+                      minProperties: 1
+                      type: object
+                      x-kubernetes-validations:
+                      - message: empty tag keys or values aren't supported
+                        rule: self.all(k, k != '' && self[k] != '')
+                  type: object
+                maxItems: 30
+                minItems: 1
+                type: array
+                x-kubernetes-validations:
+                - message: expected at least one, got none, ['tags', 'id', 'name',
+                    'alias', 'ssmParameter']
+                  rule: self.all(x, has(x.tags) || has(x.id) || has(x.name) || has(x.alias)
+                    || has(x.ssmParameter))
+                - message: '''id'' is mutually exclusive, cannot be set with a combination
+                    of other fields in amiSelectorTerms'
+                  rule: '!self.exists(x, has(x.id) && (has(x.alias) || has(x.tags)
+                    || has(x.name) || has(x.owner)))'
+                - message: '''alias'' is mutually exclusive, cannot be set with a
+                    combination of other fields in amiSelectorTerms'
+                  rule: '!self.exists(x, has(x.alias) && (has(x.id) || has(x.tags)
+                    || has(x.name) || has(x.owner)))'
+                - message: '''alias'' is mutually exclusive, cannot be set with a
+                    combination of other amiSelectorTerms'
+                  rule: '!(self.exists(x, has(x.alias)) && self.size() != 1)'
+              associatePublicIPAddress:
+                type: boolean
+              blockDeviceMappings:
+                items:
+                  properties:
+                    deviceName:
+                      type: string
+                    ebs:
+                      properties:
+                        deleteOnTermination:
+                          type: boolean
+                        encrypted:
+                          type: boolean
+                        iops:
+                          format: int64
+                          type: integer
+                        kmsKeyID:
+                          type: string
+                        snapshotID:
+                          type: string
+                        throughput:
+                          format: int64
+                          type: integer
+                        volumeInitializationRate:
+                          format: int32
+                          maximum: 300
+                          minimum: 100
+                          type: integer
+                        volumeSize:
+                          maxLength: 512
+                          type: string
+                          x-kubernetes-validations:
+                          - message: volumeSize must be a quantity in Gi, G, Ti, or
+                              T, or a CEL expression referencing an instance type
+                              variable
+                            rule: self.matches('^((?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-6])Gi|(?:[1-9][0-9]{0,3}|[1-6][0-9]{4}|70[0-2][0-9]{2}|703[0-5][0-9]|7036[0-8])G|(?:[1-9]|[1-5][0-9]|6[0-4])Ti|(?:[1-9]|[1-6][0-9]|70)T)$')
+                              || self.matches('instance_type|vcpus|memory_mib|default_enis|ips_per_eni|max_pods')
+                        volumeType:
+                          enum:
+                          - standard
+                          - io1
+                          - io2
+                          - io2a
+                          - gp2
+                          - sc1
+                          - st1
+                          - gp3
+                          - gp3a
+                          type: string
+                      type: object
+                      x-kubernetes-validations:
+                      - message: snapshotID or volumeSize must be defined
+                        rule: has(self.snapshotID) || has(self.volumeSize)
+                      - message: snapshotID must be set when volumeInitializationRate
+                          is set
+                        rule: '!has(self.volumeInitializationRate) || (has(self.snapshotID)
+                          && self.snapshotID != '''')'
+                      - message: iops must be set when volumeType is io1, io2, or
+                          io2a
+                        rule: '!has(self.volumeType) || !(self.volumeType in [''io1'',
+                          ''io2'', ''io2a'']) || has(self.iops)'
+                    rootVolume:
+                      type: boolean
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-validations:
+                - message: must have only one blockDeviceMappings with rootVolume
+                  rule: self.filter(x, has(x.rootVolume)?x.rootVolume==true:false).size()
+                    <= 1
+              capacityReservationSelectorTerms:
+                items:
+                  properties:
+                    id:
+                      pattern: ^cr-[0-9a-z]+$
+                      type: string
+                    instanceMatchCriteria:
+                      enum:
+                      - open
+                      - targeted
+                      type: string
+                    ownerID:
+                      pattern: ^[0-9]{12}$
+                      type: string
+                    tags:
+                      additionalProperties:
+                        type: string
+                      maxProperties: 20
+                      minProperties: 1
+                      type: object
+                      x-kubernetes-validations:
+                      - message: empty tag keys or values aren't supported
+                        rule: self.all(k, k != '' && self[k] != '')
+                  type: object
+                maxItems: 30
+                type: array
+                x-kubernetes-validations:
+                - message: expected at least one, got none, ['tags', 'id', 'instanceMatchCriteria']
+                  rule: self.all(x, has(x.tags) || has(x.id) || has(x.instanceMatchCriteria))
+                - message: '''id'' is mutually exclusive, cannot be set along with
+                    other fields in a capacity reservation selector term'
+                  rule: '!self.all(x, has(x.id) && (has(x.tags) || has(x.ownerID)
+                    || has(x.instanceMatchCriteria)))'
+              connectionTracking:
+                properties:
+                  tcpEstablishedTimeout:
+                    format: int32
+                    maximum: 432000
+                    minimum: 60
+                    type: integer
+                  udpStreamTimeout:
+                    format: int32
+                    maximum: 180
+                    minimum: 60
+                    type: integer
+                  udpTimeout:
+                    format: int32
+                    maximum: 60
+                    minimum: 30
+                    type: integer
+                type: object
+                x-kubernetes-validations:
+                - message: at least one of tcpEstablishedTimeout, udpStreamTimeout,
+                    or udpTimeout must be set
+                  rule: has(self.tcpEstablishedTimeout) || has(self.udpStreamTimeout)
+                    || has(self.udpTimeout)
+              context:
+                type: string
+              cpuOptions:
+                properties:
+                  nestedVirtualization:
+                    enum:
+                    - enabled
+                    - disabled
+                    type: string
+                type: object
+              detailedMonitoring:
+                type: boolean
+              enclaveOptions:
+                properties:
+                  enabled:
+                    type: boolean
+                required:
+                - enabled
+                type: object
+              instanceProfile:
+                type: string
+                x-kubernetes-validations:
+                - message: instanceProfile cannot be empty
+                  rule: self != ''
+              instanceStorePolicy:
+                enum:
+                - RAID0
+                type: string
+              ipPrefixCount:
+                format: int32
+                minimum: 0
+                type: integer
+              kubelet:
+                additionalProperties:
+                  x-kubernetes-preserve-unknown-fields: true
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              metadataOptions:
+                default:
+                  httpEndpoint: enabled
+                  httpProtocolIPv6: disabled
+                  httpPutResponseHopLimit: 1
+                  httpTokens: required
+                properties:
+                  httpEndpoint:
+                    default: enabled
+                    enum:
+                    - enabled
+                    - disabled
+                    type: string
+                  httpProtocolIPv6:
+                    default: disabled
+                    enum:
+                    - enabled
+                    - disabled
+                    type: string
+                  httpPutResponseHopLimit:
+                    default: 1
+                    format: int64
+                    maximum: 64
+                    minimum: 1
+                    type: integer
+                  httpTokens:
+                    default: required
+                    enum:
+                    - required
+                    - optional
+                    type: string
+                type: object
+              networkInterfaces:
+                items:
+                  properties:
+                    deviceIndex:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    interfaceType:
+                      enum:
+                      - interface
+                      - efa-only
+                      type: string
+                    networkCardIndex:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                  required:
+                  - deviceIndex
+                  - interfaceType
+                  - networkCardIndex
+                  type: object
+                maxItems: 150
+                type: array
+                x-kubernetes-validations:
+                - message: networkInterfaces must include a primary interface with
+                    interfaceType='interface'
+                  rule: self.size() == 0 || self.exists(x, x.deviceIndex == 0 && x.networkCardIndex
+                    == 0 && x.interfaceType == 'interface')
+                - message: networkInterfaces must not have duplicate networkCardIndex
+                    and deviceIndex pairs, and can have at most one efa device per
+                    network card
+                  rule: self.all(x, self.filter(y, x.networkCardIndex == y.networkCardIndex
+                    && x.deviceIndex == y.deviceIndex).size() == 1 && (x.interfaceType
+                    != 'efa-only' || self.filter(y, x.networkCardIndex == y.networkCardIndex
+                    && y.interfaceType == 'efa-only').size() == 1))
+              placementGroupSelector:
+                properties:
+                  id:
+                    pattern: ^pg-[0-9a-z]+$
+                    type: string
+                  name:
+                    minLength: 1
+                    type: string
+                type: object
+                x-kubernetes-validations:
+                - message: expected at least one, got none, ['name', 'id']
+                  rule: has(self.name) || has(self.id)
+                - message: '''name'' and ''id'' are mutually exclusive'
+                  rule: '!(has(self.name) && has(self.id))'
+              role:
+                type: string
+                x-kubernetes-validations:
+                - message: role cannot be empty
+                  rule: self != ''
+              securityGroupSelectorTerms:
+                items:
+                  properties:
+                    id:
+                      pattern: sg-[0-9a-z]+
+                      type: string
+                    name:
+                      minLength: 1
+                      type: string
+                    tags:
+                      additionalProperties:
+                        type: string
+                      maxProperties: 20
+                      minProperties: 1
+                      type: object
+                      x-kubernetes-validations:
+                      - message: empty tag keys or values aren't supported
+                        rule: self.all(k, k != '' && self[k] != '')
+                  type: object
+                maxItems: 30
+                type: array
+                x-kubernetes-validations:
+                - message: securityGroupSelectorTerms cannot be empty
+                  rule: self.size() != 0
+                - message: expected at least one, got none, ['tags', 'id', 'name']
+                  rule: self.all(x, has(x.tags) || has(x.id) || has(x.name))
+                - message: '''id'' is mutually exclusive, cannot be set with a combination
+                    of other fields in a security group selector term'
+                  rule: '!self.all(x, has(x.id) && (has(x.tags) || has(x.name)))'
+                - message: '''name'' is mutually exclusive, cannot be set with a combination
+                    of other fields in a security group selector term'
+                  rule: '!self.all(x, has(x.name) && (has(x.tags) || has(x.id)))'
+              subnetSelectorTerms:
+                items:
+                  properties:
+                    id:
+                      pattern: subnet-[0-9a-z]+
+                      type: string
+                    tags:
+                      additionalProperties:
+                        type: string
+                      maxProperties: 20
+                      minProperties: 1
+                      type: object
+                      x-kubernetes-validations:
+                      - message: empty tag keys or values aren't supported
+                        rule: self.all(k, k != '' && self[k] != '')
+                  type: object
+                maxItems: 30
+                type: array
+                x-kubernetes-validations:
+                - message: subnetSelectorTerms cannot be empty
+                  rule: self.size() != 0
+                - message: expected at least one, got none, ['tags', 'id']
+                  rule: self.all(x, has(x.tags) || has(x.id))
+                - message: '''id'' is mutually exclusive, cannot be set with a combination
+                    of other fields in a subnet selector term'
+                  rule: '!self.all(x, has(x.id) && has(x.tags))'
+              tags:
+                additionalProperties:
+                  type: string
+                type: object
+                x-kubernetes-validations:
+                - message: empty tag keys aren't supported
+                  rule: self.all(k, k != '')
+                - message: tag contains a restricted tag matching eks:eks-cluster-name
+                  rule: self.all(k, k !='eks:eks-cluster-name')
+                - message: tag contains a restricted tag matching kubernetes.io/cluster/
+                  rule: self.all(k, !k.startsWith('kubernetes.io/cluster') )
+                - message: tag contains a restricted tag matching karpenter.sh/nodepool
+                  rule: self.all(k, k != 'karpenter.sh/nodepool')
+                - message: tag contains a restricted tag matching karpenter.sh/nodeclaim
+                  rule: self.all(k, k !='karpenter.sh/nodeclaim')
+                - message: tag contains a restricted tag matching karpenter.k8s.aws/ec2nodeclass
+                  rule: self.all(k, k !='karpenter.k8s.aws/ec2nodeclass')
+              userData:
+                type: string
+            required:
+            - amiSelectorTerms
+            - securityGroupSelectorTerms
+            - subnetSelectorTerms
+            type: object
+            x-kubernetes-validations:
+            - message: must specify exactly one of ['role', 'instanceProfile']
+              rule: (has(self.role) && !has(self.instanceProfile)) || (!has(self.role)
+                && has(self.instanceProfile))
+            - message: if set, amiFamily must be 'AL2' or 'Custom' when using an AL2
+                alias
+              rule: '!has(self.amiFamily) || (self.amiSelectorTerms.exists(x, has(x.alias)
+                && x.alias.find(''^[^@]+'') == ''al2'') ? (self.amiFamily == ''Custom''
+                || self.amiFamily == ''AL2'') : true)'
+            - message: if set, amiFamily must be 'AL2023' or 'Custom' when using an
+                AL2023 alias
+              rule: '!has(self.amiFamily) || (self.amiSelectorTerms.exists(x, has(x.alias)
+                && x.alias.find(''^[^@]+'') == ''al2023'') ? (self.amiFamily == ''Custom''
+                || self.amiFamily == ''AL2023'') : true)'
+            - message: if set, amiFamily must be 'Bottlerocket' or 'Custom' when using
+                a Bottlerocket alias
+              rule: '!has(self.amiFamily) || (self.amiSelectorTerms.exists(x, has(x.alias)
+                && x.alias.find(''^[^@]+'') == ''bottlerocket'') ? (self.amiFamily
+                == ''Custom'' || self.amiFamily == ''Bottlerocket'') : true)'
+            - message: if set, amiFamily must be 'Windows2019' or 'Custom' when using
+                a Windows2019 alias
+              rule: '!has(self.amiFamily) || (self.amiSelectorTerms.exists(x, has(x.alias)
+                && x.alias.find(''^[^@]+'') == ''windows2019'') ? (self.amiFamily
+                == ''Custom'' || self.amiFamily == ''Windows2019'') : true)'
+            - message: if set, amiFamily must be 'Windows2022' or 'Custom' when using
+                a Windows2022 alias
+              rule: '!has(self.amiFamily) || (self.amiSelectorTerms.exists(x, has(x.alias)
+                && x.alias.find(''^[^@]+'') == ''windows2022'') ? (self.amiFamily
+                == ''Custom'' || self.amiFamily == ''Windows2022'') : true)'
+            - message: if set, amiFamily must be 'Windows2025' or 'Custom' when using
+                a Windows2025 alias
+              rule: '!has(self.amiFamily) || (self.amiSelectorTerms.exists(x, has(x.alias)
+                && x.alias.find(''^[^@]+'') == ''windows2025'') ? (self.amiFamily
+                == ''Custom'' || self.amiFamily == ''Windows2025'') : true)'
+            - message: must specify amiFamily if amiSelectorTerms does not contain
+                an alias
+              rule: 'self.amiSelectorTerms.exists(x, has(x.alias)) ? true : has(self.amiFamily)'
+          status:
+            properties:
+              amis:
+                items:
+                  properties:
+                    deprecated:
+                      type: boolean
+                    id:
+                      type: string
+                    inPlaceUpgrade:
+                      properties:
+                        message:
+                          type: string
+                        reason:
+                          type: string
+                        supported:
+                          type: boolean
+                      required:
+                      - supported
+                      type: object
+                    name:
+                      type: string
+                    requirements:
+                      items:
+                        properties:
+                          key:
+                            type: string
+                          operator:
+                            type: string
+                          values:
+                            items:
+                              type: string
+                            type: array
+                            x-kubernetes-list-type: atomic
+                        required:
+                        - key
+                        - operator
+                        type: object
+                      type: array
+                  required:
+                  - id
+                  - requirements
+                  type: object
+                type: array
+              capacityReservations:
+                items:
+                  properties:
+                    availabilityZone:
+                      type: string
+                    endTime:
+                      format: date-time
+                      type: string
+                    id:
+                      pattern: ^cr-[0-9a-z]+$
+                      type: string
+                    instanceMatchCriteria:
+                      enum:
+                      - open
+                      - targeted
+                      type: string
+                    instanceType:
+                      type: string
+                    interruptible:
+                      type: boolean
+                    ownerID:
+                      pattern: ^[0-9]{12}$
+                      type: string
+                    reservationType:
+                      default: default
+                      enum:
+                      - default
+                      - capacity-block
+                      type: string
+                    state:
+                      default: active
+                      enum:
+                      - active
+                      - expiring
+                      type: string
+                  required:
+                  - availabilityZone
+                  - id
+                  - instanceMatchCriteria
+                  - instanceType
+                  - ownerID
+                  type: object
+                type: array
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              instanceProfile:
+                type: string
+              securityGroups:
+                items:
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                  required:
+                  - id
+                  type: object
+                type: array
+              subnets:
+                items:
+                  properties:
+                    id:
+                      type: string
+                    zone:
+                      type: string
+                    zoneID:
+                      type: string
+                  required:
+                  - id
+                  - zone
+                  type: object
+                type: array
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.20.1
+  name: nodeclaims.karpenter.sh
+spec:
+  group: karpenter.sh
+  names:
+    categories:
+    - karpenter
+    kind: NodeClaim
+    listKind: NodeClaimList
+    plural: nodeclaims
+    singular: nodeclaim
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .metadata.labels.node\.kubernetes\.io/instance-type
+      name: Type
+      type: string
+    - jsonPath: .metadata.labels.karpenter\.sh/capacity-type
+      name: Capacity
+      type: string
+    - jsonPath: .metadata.labels.topology\.kubernetes\.io/zone
+      name: Zone
+      type: string
+    - jsonPath: .status.nodeName
+      name: Node
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .status.imageID
+      name: ImageID
+      priority: 1
+      type: string
+    - jsonPath: .status.providerID
+      name: ID
+      priority: 1
+      type: string
+    - jsonPath: .metadata.labels.karpenter\.sh/nodepool
+      name: NodePool
+      priority: 1
+      type: string
+    - jsonPath: .spec.nodeClassRef.name
+      name: NodeClass
+      priority: 1
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Drifted")].status
+      name: Drifted
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              expireAfter:
+                default: 720h
+                pattern: ^(([0-9]+(s|m|h))+|Never)$
+                type: string
+              nodeClassRef:
+                properties:
+                  group:
+                    pattern: ^[^/]*$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: group may not be empty
+                      rule: self != ''
+                  kind:
+                    type: string
+                    x-kubernetes-validations:
+                    - message: kind may not be empty
+                      rule: self != ''
+                  name:
+                    type: string
+                    x-kubernetes-validations:
+                    - message: name may not be empty
+                      rule: self != ''
+                required:
+                - group
+                - kind
+                - name
+                type: object
+              requirements:
+                items:
+                  properties:
+                    key:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                      type: string
+                      x-kubernetes-validations:
+                      - message: label domain "karpenter.sh" is restricted
+                        rule: self in ["karpenter.sh/capacity-type", "karpenter.sh/nodepool"]
+                          || !self.find("^([^/]+)").endsWith("karpenter.sh")
+                      - message: label "kubernetes.io/hostname" is restricted
+                        rule: self != "kubernetes.io/hostname"
+                      - message: label domain "karpenter.k8s.aws" is restricted
+                        rule: self in ["karpenter.k8s.aws/instance-tenancy", "karpenter.k8s.aws/capacity-reservation-type",
+                          "karpenter.k8s.aws/capacity-reservation-id", "karpenter.k8s.aws/capacity-reservation-interruptible",
+                          "karpenter.k8s.aws/ec2nodeclass", "karpenter.k8s.aws/instance-encryption-in-transit-supported",
+                          "karpenter.k8s.aws/instance-category", "karpenter.k8s.aws/instance-hypervisor",
+                          "karpenter.k8s.aws/instance-family", "karpenter.k8s.aws/instance-generation",
+                          "karpenter.k8s.aws/instance-local-nvme", "karpenter.k8s.aws/instance-size",
+                          "karpenter.k8s.aws/instance-cpu", "karpenter.k8s.aws/instance-cpu-manufacturer",
+                          "karpenter.k8s.aws/instance-cpu-sustained-clock-speed-mhz",
+                          "karpenter.k8s.aws/instance-memory", "karpenter.k8s.aws/instance-ebs-bandwidth",
+                          "karpenter.k8s.aws/instance-network-bandwidth", "karpenter.k8s.aws/instance-gpu-name",
+                          "karpenter.k8s.aws/instance-gpu-manufacturer", "karpenter.k8s.aws/instance-gpu-count",
+                          "karpenter.k8s.aws/instance-gpu-memory", "karpenter.k8s.aws/instance-accelerator-name",
+                          "karpenter.k8s.aws/instance-accelerator-manufacturer", "karpenter.k8s.aws/instance-accelerator-count",
+                          "karpenter.k8s.aws/instance-capability-flex", "karpenter.k8s.aws/placement-group-id",
+                          "karpenter.k8s.aws/placement-group-partition"] || !self.find("^([^/]+)").endsWith("karpenter.k8s.aws")
+                    minValues:
+                      maximum: 50
+                      minimum: 1
+                      type: integer
+                    operator:
+                      enum:
+                      - In
+                      - NotIn
+                      - Exists
+                      - DoesNotExist
+                      - Gt
+                      - Lt
+                      - Gte
+                      - Lte
+                      type: string
+                    values:
+                      items:
+                        type: string
+                      maxLength: 63
+                      pattern: ^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$
+                      type: array
+                      x-kubernetes-list-type: atomic
+                  required:
+                  - key
+                  - operator
+                  type: object
+                maxItems: 100
+                type: array
+                x-kubernetes-list-type: atomic
+                x-kubernetes-validations:
+                - message: requirements with operator 'In' must have a value defined
+                  rule: 'self.all(x, x.operator == ''In'' ? x.values.size() != 0 :
+                    true)'
+                - message: requirements operator 'Gt', 'Lt', 'Gte', or 'Lte' must
+                    have a single positive integer value
+                  rule: 'self.all(x, (x.operator == ''Gt'' || x.operator == ''Lt''
+                    || x.operator == ''Gte'' || x.operator == ''Lte'') ? (x.values.size()
+                    == 1 && int(x.values[0]) >= 0) : true)'
+                - message: requirements with 'minValues' must have at least that many
+                    values specified in the 'values' field
+                  rule: 'self.all(x, (x.operator == ''In'' && has(x.minValues)) ?
+                    x.values.size() >= x.minValues : true)'
+              resources:
+                properties:
+                  requests:
+                    additionalProperties:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
+                    type: object
+                type: object
+              startupTaints:
+                items:
+                  properties:
+                    effect:
+                      enum:
+                      - NoSchedule
+                      - PreferNoSchedule
+                      - NoExecute
+                      type: string
+                    key:
+                      minLength: 1
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                      type: string
+                    timeAdded:
+                      format: date-time
+                      type: string
+                    value:
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                      type: string
+                  required:
+                  - effect
+                  - key
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
+              taints:
+                items:
+                  properties:
+                    effect:
+                      enum:
+                      - NoSchedule
+                      - PreferNoSchedule
+                      - NoExecute
+                      type: string
+                    key:
+                      minLength: 1
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                      type: string
+                    timeAdded:
+                      format: date-time
+                      type: string
+                    value:
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                      type: string
+                  required:
+                  - effect
+                  - key
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
+              terminationGracePeriod:
+                pattern: ^([0-9]+(s|m|h))+$
+                type: string
+            required:
+            - nodeClassRef
+            - requirements
+            type: object
+            x-kubernetes-validations:
+            - message: spec is immutable
+              rule: self == oldSelf
+          status:
+            properties:
+              allocatable:
+                additionalProperties:
+                  anyOf:
+                  - type: integer
+                  - type: string
+                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                  x-kubernetes-int-or-string: true
+                type: object
+              capacity:
+                additionalProperties:
+                  anyOf:
+                  - type: integer
+                  - type: string
+                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                  x-kubernetes-int-or-string: true
+                type: object
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      maxLength: 1024
+                      pattern: ^([A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?|)$
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              imageID:
+                type: string
+              lastPodEventTime:
+                format: date-time
+                type: string
+              nodeName:
+                type: string
+              providerID:
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.20.1
+  name: nodeoverlays.karpenter.sh
+spec:
+  group: karpenter.sh
+  names:
+    categories:
+    - karpenter
+    kind: NodeOverlay
+    listKind: NodeOverlayList
+    plural: nodeoverlays
+    shortNames:
+    - overlays
+    singular: nodeoverlay
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .spec.weight
+      name: Weight
+      priority: 1
+      type: integer
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              capacity:
+                additionalProperties:
+                  anyOf:
+                  - type: integer
+                  - type: string
+                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                  x-kubernetes-int-or-string: true
+                type: object
+                x-kubernetes-validations:
+                - message: invalid resource restricted
+                  rule: self.all(x, !(x in ['cpu', 'memory', 'ephemeral-storage',
+                    'pods']))
+              price:
+                pattern: ^\d+(\.\d+)?$
+                type: string
+              priceAdjustment:
+                pattern: ^(([+-]{1}(\d*\.?\d+))|(\+{1}\d*\.?\d+%)|(^(-\d{1,2}(\.\d+)?%)$)|(-100%))$
+                type: string
+              requirements:
+                items:
+                  properties:
+                    key:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                      type: string
+                      x-kubernetes-validations:
+                      - message: label domain "karpenter.sh" is restricted
+                        rule: self in ["karpenter.sh/capacity-type", "karpenter.sh/nodepool"]
+                          || !self.find("^([^/]+)").endsWith("karpenter.sh")
+                      - message: label "kubernetes.io/hostname" is restricted
+                        rule: self != "kubernetes.io/hostname"
+                      - message: label domain "karpenter.k8s.aws" is restricted
+                        rule: self in ["karpenter.k8s.aws/ec2nodeclass", "karpenter.k8s.aws/instance-encryption-in-transit-supported",
+                          "karpenter.k8s.aws/instance-category", "karpenter.k8s.aws/instance-hypervisor",
+                          "karpenter.k8s.aws/instance-family", "karpenter.k8s.aws/instance-generation",
+                          "karpenter.k8s.aws/instance-local-nvme", "karpenter.k8s.aws/instance-size",
+                          "karpenter.k8s.aws/instance-cpu", "karpenter.k8s.aws/instance-cpu-manufacturer",
+                          "karpenter.k8s.aws/instance-cpu-sustained-clock-speed-mhz",
+                          "karpenter.k8s.aws/instance-memory", "karpenter.k8s.aws/instance-ebs-bandwidth",
+                          "karpenter.k8s.aws/instance-network-bandwidth", "karpenter.k8s.aws/instance-gpu-name",
+                          "karpenter.k8s.aws/instance-gpu-manufacturer", "karpenter.k8s.aws/instance-gpu-count",
+                          "karpenter.k8s.aws/instance-gpu-memory", "karpenter.k8s.aws/instance-accelerator-name",
+                          "karpenter.k8s.aws/instance-accelerator-manufacturer", "karpenter.k8s.aws/instance-accelerator-count",
+                          "karpenter.k8s.aws/instance-capability-flex"] || !self.find("^([^/]+)").endsWith("karpenter.k8s.aws")
+                    operator:
+                      enum:
+                      - In
+                      - NotIn
+                      - Exists
+                      - DoesNotExist
+                      - Gt
+                      - Lt
+                      - Gte
+                      - Lte
+                      type: string
+                    values:
+                      items:
+                        type: string
+                      maxLength: 63
+                      pattern: ^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$
+                      type: array
+                      x-kubernetes-list-type: atomic
+                  required:
+                  - key
+                  - operator
+                  type: object
+                maxItems: 100
+                type: array
+                x-kubernetes-list-type: atomic
+                x-kubernetes-validations:
+                - message: requirements with operator 'NotIn' must have a value defined
+                  rule: 'self.all(x, x.operator == ''NotIn'' ? x.values.size() !=
+                    0 : true)'
+                - message: requirements with operator 'In' must have a value defined
+                  rule: 'self.all(x, x.operator == ''In'' ? x.values.size() != 0 :
+                    true)'
+                - message: requirements operator 'Gt', 'Lt', 'Gte' or 'Lte' must have
+                    a single positive integer value
+                  rule: 'self.all(x, (x.operator == ''Gt'' || x.operator == ''Lt''
+                    || x.operator == ''Gte'' || x.operator == ''Lte'') ? (x.values.size()
+                    == 1 && int(x.values[0]) >= 0) : true)'
+              weight:
+                format: int32
+                maximum: 10000
+                minimum: 1
+                type: integer
+            required:
+            - requirements
+            type: object
+            x-kubernetes-validations:
+            - message: cannot set both 'price' and 'priceAdjustment'
+              rule: '!has(self.price) || !has(self.priceAdjustment)'
+          status:
+            properties:
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.20.1
+  name: nodepools.karpenter.sh
+spec:
+  group: karpenter.sh
+  names:
+    categories:
+    - karpenter
+    kind: NodePool
+    listKind: NodePoolList
+    plural: nodepools
+    singular: nodepool
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.template.spec.nodeClassRef.name
+      name: NodeClass
+      type: string
+    - jsonPath: .status.nodes
+      name: Nodes
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .spec.weight
+      name: Weight
+      priority: 1
+      type: integer
+    - jsonPath: .status.resources.cpu
+      name: CPU
+      priority: 1
+      type: string
+    - jsonPath: .status.resources.memory
+      name: Memory
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              disruption:
+                default:
+                  consolidateAfter: 0s
+                properties:
+                  budgets:
+                    default:
+                    - nodes: 10%
+                    items:
+                      properties:
+                        duration:
+                          pattern: ^((([0-9]+(h|m))|([0-9]+h[0-9]+m))(0s)?)$
+                          type: string
+                        nodes:
+                          default: 10%
+                          pattern: ^((100|[0-9]{1,2})%|[0-9]+)$
+                          type: string
+                        reasons:
+                          default:
+                          - Empty
+                          - Drifted
+                          - Underutilized
+                          items:
+                            enum:
+                            - Underutilized
+                            - Empty
+                            - Drifted
+                            - Unhealthy
+                            type: string
+                          maxItems: 50
+                          type: array
+                          x-kubernetes-list-type: set
+                        schedule:
+                          pattern: ^(@(annually|yearly|monthly|weekly|daily|midnight|hourly))|((.+)\s(.+)\s(.+)\s(.+)\s(.+))$
+                          type: string
+                      required:
+                      - nodes
+                      type: object
+                    maxItems: 50
+                    type: array
+                    x-kubernetes-list-type: atomic
+                    x-kubernetes-validations:
+                    - message: '''schedule'' must be set with ''duration'''
+                      rule: self.all(x, has(x.schedule) == has(x.duration))
+                  consolidateAfter:
+                    default: 0s
+                    pattern: ^(([0-9]+(s|m|h))+|Never)$
+                    type: string
+                  consolidationPolicy:
+                    default: WhenEmptyOrUnderutilized
+                    enum:
+                    - WhenEmpty
+                    - WhenEmptyOrUnderutilized
+                    - Balanced
+                    type: string
+                type: object
+              limits:
+                additionalProperties:
+                  anyOf:
+                  - type: integer
+                  - type: string
+                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                  x-kubernetes-int-or-string: true
+                type: object
+              replicas:
+                format: int64
+                minimum: 0
+                type: integer
+              template:
+                properties:
+                  metadata:
+                    properties:
+                      annotations:
+                        additionalProperties:
+                          type: string
+                        type: object
+                        x-kubernetes-map-type: granular
+                      labels:
+                        additionalProperties:
+                          maxLength: 63
+                          pattern: ^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$
+                          type: string
+                        maxProperties: 100
+                        type: object
+                        x-kubernetes-map-type: atomic
+                        x-kubernetes-validations:
+                        - message: label domain "karpenter.sh" is restricted
+                          rule: self.all(x, x in ["karpenter.sh/capacity-type", "karpenter.sh/nodepool"]
+                            || !x.find("^([^/]+)").endsWith("karpenter.sh"))
+                        - message: label "karpenter.sh/nodepool" is restricted
+                          rule: self.all(x, x != "karpenter.sh/nodepool")
+                        - message: label "kubernetes.io/hostname" is restricted
+                          rule: self.all(x, x != "kubernetes.io/hostname")
+                        - message: label domain "karpenter.k8s.aws" is restricted
+                          rule: self.all(x, x in ["karpenter.k8s.aws/instance-tenancy",
+                            "karpenter.k8s.aws/capacity-reservation-type", "karpenter.k8s.aws/capacity-reservation-id",
+                            "karpenter.k8s.aws/capacity-reservation-interruptible",
+                            "karpenter.k8s.aws/ec2nodeclass", "karpenter.k8s.aws/instance-encryption-in-transit-supported",
+                            "karpenter.k8s.aws/instance-category", "karpenter.k8s.aws/instance-hypervisor",
+                            "karpenter.k8s.aws/instance-family", "karpenter.k8s.aws/instance-generation",
+                            "karpenter.k8s.aws/instance-local-nvme", "karpenter.k8s.aws/instance-size",
+                            "karpenter.k8s.aws/instance-cpu", "karpenter.k8s.aws/instance-cpu-manufacturer",
+                            "karpenter.k8s.aws/instance-cpu-sustained-clock-speed-mhz",
+                            "karpenter.k8s.aws/instance-memory", "karpenter.k8s.aws/instance-ebs-bandwidth",
+                            "karpenter.k8s.aws/instance-network-bandwidth", "karpenter.k8s.aws/instance-gpu-name",
+                            "karpenter.k8s.aws/instance-gpu-manufacturer", "karpenter.k8s.aws/instance-gpu-count",
+                            "karpenter.k8s.aws/instance-gpu-memory", "karpenter.k8s.aws/instance-accelerator-name",
+                            "karpenter.k8s.aws/instance-accelerator-manufacturer",
+                            "karpenter.k8s.aws/instance-accelerator-count", "karpenter.k8s.aws/instance-capability-flex",
+                            "karpenter.k8s.aws/placement-group-id", "karpenter.k8s.aws/placement-group-partition"]
+                            || !x.find("^([^/]+)").endsWith("karpenter.k8s.aws"))
+                    type: object
+                  spec:
+                    properties:
+                      expireAfter:
+                        default: 720h
+                        pattern: ^(([0-9]+(s|m|h))+|Never)$
+                        type: string
+                      nodeClassRef:
+                        properties:
+                          group:
+                            pattern: ^[^/]*$
+                            type: string
+                            x-kubernetes-validations:
+                            - message: group may not be empty
+                              rule: self != ''
+                          kind:
+                            type: string
+                            x-kubernetes-validations:
+                            - message: kind may not be empty
+                              rule: self != ''
+                          name:
+                            type: string
+                            x-kubernetes-validations:
+                            - message: name may not be empty
+                              rule: self != ''
+                        required:
+                        - group
+                        - kind
+                        - name
+                        type: object
+                        x-kubernetes-validations:
+                        - message: nodeClassRef.group is immutable
+                          rule: self.group == oldSelf.group
+                        - message: nodeClassRef.kind is immutable
+                          rule: self.kind == oldSelf.kind
+                      requirements:
+                        items:
+                          properties:
+                            key:
+                              maxLength: 316
+                              pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                              type: string
+                              x-kubernetes-validations:
+                              - message: label domain "karpenter.sh" is restricted
+                                rule: self in ["karpenter.sh/capacity-type", "karpenter.sh/nodepool"]
+                                  || !self.find("^([^/]+)").endsWith("karpenter.sh")
+                              - message: label "karpenter.sh/nodepool" is restricted
+                                rule: self != "karpenter.sh/nodepool"
+                              - message: label "kubernetes.io/hostname" is restricted
+                                rule: self != "kubernetes.io/hostname"
+                              - message: label domain "karpenter.k8s.aws" is restricted
+                                rule: self in ["karpenter.k8s.aws/instance-tenancy",
+                                  "karpenter.k8s.aws/capacity-reservation-type", "karpenter.k8s.aws/capacity-reservation-id",
+                                  "karpenter.k8s.aws/capacity-reservation-interruptible",
+                                  "karpenter.k8s.aws/ec2nodeclass", "karpenter.k8s.aws/instance-encryption-in-transit-supported",
+                                  "karpenter.k8s.aws/instance-category", "karpenter.k8s.aws/instance-hypervisor",
+                                  "karpenter.k8s.aws/instance-family", "karpenter.k8s.aws/instance-generation",
+                                  "karpenter.k8s.aws/instance-local-nvme", "karpenter.k8s.aws/instance-size",
+                                  "karpenter.k8s.aws/instance-cpu", "karpenter.k8s.aws/instance-cpu-manufacturer",
+                                  "karpenter.k8s.aws/instance-cpu-sustained-clock-speed-mhz",
+                                  "karpenter.k8s.aws/instance-memory", "karpenter.k8s.aws/instance-ebs-bandwidth",
+                                  "karpenter.k8s.aws/instance-network-bandwidth",
+                                  "karpenter.k8s.aws/instance-gpu-name", "karpenter.k8s.aws/instance-gpu-manufacturer",
+                                  "karpenter.k8s.aws/instance-gpu-count", "karpenter.k8s.aws/instance-gpu-memory",
+                                  "karpenter.k8s.aws/instance-accelerator-name", "karpenter.k8s.aws/instance-accelerator-manufacturer",
+                                  "karpenter.k8s.aws/instance-accelerator-count",
+                                  "karpenter.k8s.aws/instance-capability-flex", "karpenter.k8s.aws/placement-group-id",
+                                  "karpenter.k8s.aws/placement-group-partition"] ||
+                                  !self.find("^([^/]+)").endsWith("karpenter.k8s.aws")
+                            minValues:
+                              maximum: 50
+                              minimum: 1
+                              type: integer
+                            operator:
+                              enum:
+                              - In
+                              - NotIn
+                              - Exists
+                              - DoesNotExist
+                              - Gt
+                              - Lt
+                              - Gte
+                              - Lte
+                              type: string
+                            values:
+                              items:
+                                type: string
+                              maxLength: 63
+                              pattern: ^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$
+                              type: array
+                              x-kubernetes-list-type: atomic
+                          required:
+                          - key
+                          - operator
+                          type: object
+                        maxItems: 100
+                        type: array
+                        x-kubernetes-list-type: atomic
+                        x-kubernetes-validations:
+                        - message: requirements with operator 'In' must have a value
+                            defined
+                          rule: 'self.all(x, x.operator == ''In'' ? x.values.size()
+                            != 0 : true)'
+                        - message: requirements operator 'Gt', 'Lt', 'Gte', or 'Lte'
+                            must have a single positive integer value
+                          rule: 'self.all(x, (x.operator == ''Gt'' || x.operator ==
+                            ''Lt'' || x.operator == ''Gte'' || x.operator == ''Lte'')
+                            ? (x.values.size() == 1 && int(x.values[0]) >= 0) : true)'
+                        - message: requirements with 'minValues' must have at least
+                            that many values specified in the 'values' field
+                          rule: 'self.all(x, (x.operator == ''In'' && has(x.minValues))
+                            ? x.values.size() >= x.minValues : true)'
+                      startupTaints:
+                        items:
+                          properties:
+                            effect:
+                              enum:
+                              - NoSchedule
+                              - PreferNoSchedule
+                              - NoExecute
+                              type: string
+                            key:
+                              minLength: 1
+                              pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                              type: string
+                            timeAdded:
+                              format: date-time
+                              type: string
+                            value:
+                              pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                              type: string
+                          required:
+                          - effect
+                          - key
+                          type: object
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      taints:
+                        items:
+                          properties:
+                            effect:
+                              enum:
+                              - NoSchedule
+                              - PreferNoSchedule
+                              - NoExecute
+                              type: string
+                            key:
+                              minLength: 1
+                              pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                              type: string
+                            timeAdded:
+                              format: date-time
+                              type: string
+                            value:
+                              pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(\/))?([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$
+                              type: string
+                          required:
+                          - effect
+                          - key
+                          type: object
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      terminationGracePeriod:
+                        pattern: ^([0-9]+(s|m|h))+$
+                        type: string
+                    required:
+                    - nodeClassRef
+                    - requirements
+                    type: object
+                required:
+                - spec
+                type: object
+              weight:
+                format: int32
+                maximum: 100
+                minimum: 1
+                type: integer
+            required:
+            - template
+            type: object
+            x-kubernetes-validations:
+            - message: Cannot transition NodePool between static (replicas set) and
+                dynamic (replicas unset) provisioning modes
+              rule: has(self.replicas) == has(oldSelf.replicas)
+            - message: only 'limits.nodes' is supported on static NodePools
+              rule: '!has(self.replicas) || (!has(self.limits) || size(self.limits)
+                == 0 || (size(self.limits) == 1 && ''nodes'' in self.limits))'
+            - message: '''weight'' is not supported on static NodePools'
+              rule: '!has(self.replicas) || !has(self.weight)'
+          status:
+            properties:
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              nodeClassObservedGeneration:
+                format: int64
+                type: integer
+              nodes:
+                default: 0
+                format: int64
+                type: integer
+              resources:
+                additionalProperties:
+                  anyOf:
+                  - type: integer
+                  - type: string
+                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                  x-kubernetes-int-or-string: true
+                type: object
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      scale:
+        specReplicasPath: .spec.replicas
+        statusReplicasPath: .status.nodes
+      status: {}

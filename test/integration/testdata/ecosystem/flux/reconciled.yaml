@@ -1,0 +1,71 @@
+# What the real Flux controllers reconcile: one source and one Kustomization that work, one of each that fails, and one
+# suspended Kustomization. The Secret registry-ca (the registry's CA) is made by hack/it-ecosystem.sh.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: shop
+  namespace: flux-apps
+spec:
+  interval: 10m
+  url: oci://kubelook-it-registry:5000/charts/shop
+  ref: {tag: 0.1.0}
+  certSecretRef: {name: registry-ca}
+  layerSelector: {mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: extract}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: missing
+  namespace: flux-apps
+spec:
+  interval: 10m
+  url: oci://kubelook-it-registry:5000/charts/shop
+  ref: {tag: 9.9.9}
+  certSecretRef: {name: registry-ca}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: charts
+  namespace: flux-apps
+spec:
+  interval: 10m
+  url: http://kubelook-it-fakeidp:8300/charts
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: shop
+  namespace: flux-apps
+spec:
+  interval: 10m
+  path: ./shop/manifests
+  prune: true
+  wait: true
+  sourceRef: {kind: OCIRepository, name: shop}
+  targetNamespace: flux-apps
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: wrong-path
+  namespace: flux-apps
+spec:
+  interval: 10m
+  path: ./shop/no-such-directory
+  prune: true
+  sourceRef: {kind: OCIRepository, name: shop}
+  targetNamespace: flux-apps
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: suspended
+  namespace: flux-apps
+spec:
+  interval: 10m
+  path: ./shop/manifests
+  prune: true
+  suspend: true
+  sourceRef: {kind: OCIRepository, name: shop}
+  targetNamespace: flux-apps
