@@ -9,7 +9,8 @@ export const cluster = {
     sources: [
       {
         type: 'vault',
-        label: 'Vault',
+        vault: 'main',
+        label: 'vault.example.com',
         status: 'ok',
         clusters: [{ id: 'v:prod', name: 'prod', state, roles: ['devops-role'] }],
       },

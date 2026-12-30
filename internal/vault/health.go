@@ -169,6 +169,12 @@ func (o *observed) Capabilities(ctx context.Context, token string, paths []strin
 	return v, err
 }
 
+func (o *observed) Roles(ctx context.Context, token, mount string) ([]string, error) {
+	v, err := o.API.Roles(ctx, token, mount)
+	o.m.Observe(err)
+	return v, err
+}
+
 func (o *observed) ClusterConfig(ctx context.Context, token, mount string) (ClusterConfig, error) {
 	v, err := o.API.ClusterConfig(ctx, token, mount)
 	o.m.Observe(err)

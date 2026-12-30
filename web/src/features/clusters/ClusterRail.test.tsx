@@ -95,10 +95,15 @@ describe('ClusterRail', () => {
   });
 
   it('disables opening closed Vault clusters while Vault is unreachable, with the reason', () => {
-    renderApp(<ClusterRail sources={sources} favourites={[]} vaultUnreachable />);
+    renderApp(
+      <ClusterRail
+        sources={sources.map((x) => (x.type === 'vault' ? { ...x, status: 'unreachable' as const } : x))}
+        favourites={[]}
+      />,
+    );
     const closed = screen.getByRole('button', { name: /^Open b\./ });
     expect(closed).toBeDisabled();
-    expect(closed).toHaveAttribute('title', expect.stringContaining("new Vault clusters can't be opened"));
+    expect(closed).toHaveAttribute('title', expect.stringContaining("closed ones can't be opened"));
     expect(screen.queryByRole('link', { name: 'b' })).toBeNull();
     // open clusters and kubeconfig clusters are unaffected
     expect(screen.getByRole('link', { name: 'a' })).toBeInTheDocument();

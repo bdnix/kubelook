@@ -14,23 +14,17 @@ const STATES: Record<ClusterState, string> = {
 };
 
 /** The clusters the user can open, in one table: favourites first, with a star. */
-export function ClusterList({
-  sources,
-  favourites,
-  vaultUnreachable = false,
-}: {
-  sources: Source[];
-  favourites: string[];
-  /** Closed Vault clusters cannot be opened while Vault is down. */
-  vaultUnreachable?: boolean;
-}) {
+export function ClusterList({ sources, favourites }: { sources: Source[]; favourites: string[] }) {
   const rows = clusterRows(sources, favourites);
   if (rows.length === 0)
     return (
       <EmptyState
         title="Your credentials give access to no cluster."
         actions={[{ label: 'Settings', to: '/settings' }]}
-      />
+      >
+        {sources.some((s) => s.type === 'vault' && s.status === 'ok') &&
+          'If your Vault should show some, open Settings, press New token beside it and then “My Vault is set up differently”.'}
+      </EmptyState>
     );
   return (
     <Table aria-label="Clusters" maw={960} withTableBorder verticalSpacing={8} horizontalSpacing="md">
@@ -64,9 +58,9 @@ export function ClusterList({
               </Group>
             </Table.Td>
             <Table.Td w={180} ta="right">
-              {r.vault && vaultUnreachable && r.cluster.state === 'closed' ? (
+              {r.vaultDown ? (
                 <Text size="sm" c="dimmed">
-                  Vault is unreachable
+                  {r.vaultDown} is unreachable
                 </Text>
               ) : (
                 <Button

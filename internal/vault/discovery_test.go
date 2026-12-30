@@ -18,6 +18,8 @@ type memAPI struct {
 	mounts     map[string]string
 	caps       map[string][]string
 	mountsErr  error
+	roles      map[string][]string
+	rolesErr   error
 	capsCalled [][]string
 }
 
@@ -38,6 +40,9 @@ func (m *memAPI) Capabilities(_ context.Context, _ string, paths []string) (map[
 	}
 	return out, nil
 }
+func (m *memAPI) Roles(_ context.Context, _, mount string) ([]string, error) {
+	return m.roles[mount], m.rolesErr
+}
 func (m *memAPI) ClusterConfig(context.Context, string, string) (vault.ClusterConfig, error) {
 	return vault.ClusterConfig{}, nil
 }
@@ -49,7 +54,7 @@ var roles = []string{"devops-role", "platform-hub-role"}
 
 func discover(t *testing.T, api vault.API) ([]vault.Cluster, error) {
 	t.Helper()
-	return vault.Discover(t.Context(), api, "tok", "kubernetes/", roles)
+	return vault.Discover(t.Context(), api, "tok", vault.DiscoverOptions{Prefix: "kubernetes/", Roles: roles})
 }
 
 func prodAPI(caps map[string][]string) *memAPI {
@@ -121,9 +126,40 @@ func TestDiscover_NestedName(t *testing.T) {
 	assert.Equal(t, []vault.Cluster{{Name: "eu/prod", Mount: "kubernetes/eu/prod", Roles: []string{"devops-role"}}}, got)
 }
 
-func TestDiscover_NoCandidateRoles(t *testing.T) {
-	_, err := vault.Discover(t.Context(), prodAPI(nil), "tok", "kubernetes/", nil)
-	require.ErrorIs(t, err, vault.ErrNoCandidateRoles)
+func TestDiscover_NoRolesToTry_NoClusters(t *testing.T) {
+	got, err := vault.Discover(t.Context(), prodAPI(map[string][]string{"kubernetes/prod/config": {"root"}}), "tok", vault.DiscoverOptions{Prefix: "kubernetes/"})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestDiscover_LooksRolesUp_AfterTheNamedOnes_AndKeepsWhatTheTokenMayUse(t *testing.T) {
+	api := &memAPI{
+		mounts: map[string]string{"kubernetes/prod/": "kubernetes", "kubernetes/dev/": "kubernetes"},
+		roles:  map[string][]string{"kubernetes/prod": {"viewer", "admin", "devops-role", "secret-role"}},
+		caps: map[string][]string{
+			"kubernetes/prod/config": {"read"}, "kubernetes/prod/creds/viewer": {"update"}, "kubernetes/prod/creds/admin": {"update"},
+			"kubernetes/prod/creds/devops-role": {"update"},
+			"kubernetes/dev/config":             {"read"}, "kubernetes/dev/creds/devops-role": {"update"},
+		},
+	}
+	got, err := vault.Discover(t.Context(), api, "tok", vault.DiscoverOptions{Prefix: "kubernetes/", Roles: []string{"devops-role"}, LookupRoles: true})
+	require.NoError(t, err)
+	assert.Equal(t, []vault.Cluster{
+		{Name: "dev", Mount: "kubernetes/dev", Roles: []string{"devops-role"}},
+		{Name: "prod", Mount: "kubernetes/prod", Roles: []string{"devops-role", "admin", "viewer"}},
+	}, got)
+}
+
+func TestDiscover_RoleLookupFails_OnlyAnUnreachableVaultIsAnError(t *testing.T) {
+	api := prodAPI(map[string][]string{"kubernetes/prod/config": {"read"}, "kubernetes/prod/creds/devops-role": {"update"}})
+	o := vault.DiscoverOptions{Prefix: "kubernetes/", Roles: []string{"devops-role"}, LookupRoles: true}
+	api.rolesErr = &vault.ResponseError{Status: 400}
+	got, err := vault.Discover(t.Context(), api, "tok", o)
+	require.NoError(t, err)
+	assert.Len(t, got, 1)
+	api.rolesErr = vault.ErrUnreachable
+	_, err = vault.Discover(t.Context(), api, "tok", o)
+	require.ErrorIs(t, err, vault.ErrUnreachable)
 }
 
 func TestDiscover_NoMounts_EmptyResultNoCapabilityCall(t *testing.T) {
@@ -146,7 +182,7 @@ func TestDiscover_250Mounts_OneMountsCall_SortedResult(t *testing.T) {
 	}
 	f.AddToken("tok", fakevault.Token{Caps: caps})
 
-	got, err := vault.Discover(t.Context(), vault.NewClient(f.URL(), f.Client()), "tok", "kubernetes/", roles)
+	got, err := vault.Discover(t.Context(), vault.NewClient(f.URL(), f.Client()), "tok", vault.DiscoverOptions{Prefix: "kubernetes/", Roles: roles})
 	require.NoError(t, err)
 	require.Len(t, got, 250)
 	assert.Equal(t, "c000", got[0].Name)
@@ -159,7 +195,7 @@ func TestDiscover_VaultUnreachable_WrapsErrUnreachable(t *testing.T) {
 	f := fakevault.New()
 	defer f.Close()
 	f.HangUp(true)
-	_, err := vault.Discover(t.Context(), vault.NewClient(f.URL(), f.Client()), "tok", "kubernetes/", roles)
+	_, err := vault.Discover(t.Context(), vault.NewClient(f.URL(), f.Client()), "tok", vault.DiscoverOptions{Prefix: "kubernetes/", Roles: roles})
 	require.ErrorIs(t, err, vault.ErrUnreachable)
 }
 

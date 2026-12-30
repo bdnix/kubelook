@@ -60,7 +60,7 @@ verify them are in [Releasing](docs/releasing.md).
 
 1. **Sign in** with Google or GitHub. Only accounts of your allow lists (`auth.google.allowedDomains`, `auth.github.allowedOrgs`) are
    admitted.
-2. **Add a credential.** Paste a Vault token: Kubelook lists exactly the clusters its policies allow. Or upload a kubeconfig. The
+2. **Add a credential.** Paste a Vault token: Kubelook lists exactly the clusters its policies allow. You can add several Vaults. Or upload a kubeconfig. The
    browser keeps an encrypted copy that only the server can read, so you do not paste it again at your next sign-in in that browser.
 3. **Open a cluster** from the list and pick a role if the token allows more than one. Every request to the cluster uses your own
    credential: the console has no cluster rights of its own.

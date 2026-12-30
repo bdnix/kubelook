@@ -56,14 +56,15 @@ func newCredEnv(t *testing.T) *credEnv {
 	}}
 	h.deps.Config = cfg
 	cache := cluster.NewDiscoveryCache(h.fake, mgr.Registry())
-	vc := vault.NewClient(fv.URL(), fv.Client())
+	vc, err := vault.NewDirectory(vault.DirectoryConfig{Default: fv.URL(), Operator: fv.Client(), User: fv.Client()})
+	require.NoError(t, err)
 	h.deps.Credentials = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(h.db), Roles: store.NewClusterRoles(h.db, h.fake), Sealer: sealer, Vault: vc, Clock: h.fake, Config: cfg,
+		Sessions: store.NewSessions(h.db), Roles: store.NewClusterRoles(h.db, h.fake), Sealer: sealer, Vaults: vc, Clock: h.fake, Config: cfg,
 		Audit: audit.NewRecorder(h.db, h.fake, e.auditOut, func() string { return "audit-id" }), Registry: mgr.Registry(), Ender: mgr, Log: h.deps.Log,
 		Cache: cache,
 	})
 	h.deps.Clusters = cluster.NewRegistry(cluster.RegistryDeps{
-		Credentials: h.deps.Credentials, Vault: vc, Sessions: store.NewSessions(h.db), Cache: cache, Config: cfg, Log: h.deps.Log,
+		Credentials: h.deps.Credentials, Vaults: vc, Sessions: store.NewSessions(h.db), Cache: cache, Config: cfg, Log: h.deps.Log,
 	})
 	cfg.Vault.CredsNamespace = "itops"
 	cfg.Vault.TokenTTL = config.Duration(30 * time.Minute)
@@ -71,12 +72,14 @@ func newCredEnv(t *testing.T) *credEnv {
 	fv.SetConfig("kubernetes/prod", fakevault.ClusterConfig{Host: "https://api.prod.example:6443", CACert: "pem"})
 	fv.SetCreds("kubernetes/prod", "devops-role", fakevault.Creds{Token: "sa-token-A", LeaseID: "lease-A", LeaseDurationSeconds: 1800})
 	e.opener = cluster.NewOpener(cluster.OpenerDeps{
-		Registry: h.deps.Clusters, Credentials: h.deps.Credentials, Sessions: store.NewSessions(h.db), Sealer: sealer, Vault: vc, Clock: h.fake,
+		Registry: h.deps.Clusters, Credentials: h.deps.Credentials, Sessions: store.NewSessions(h.db), Sealer: sealer, Vaults: vc, Clock: h.fake,
 		Config: cfg, Audit: audit.NewRecorder(h.db, h.fake, e.auditOut, func() string { return "audit-id" }), Closers: mgr.Registry(), Log: h.deps.Log,
 	})
 	h.deps.Opener = e.opener
 	return e
 }
+
+func (e *credEnv) vaultID() string { return vault.AddressID(e.vault.URL()) }
 
 func (e *credEnv) post(method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -145,7 +148,7 @@ func TestCredentials_Restore_ReturnsResultsPerItem(t *testing.T) {
 	require.Len(t, got.Results, 2)
 	assert.Equal(t, "ok", got.Results[0].Status)
 	assert.Equal(t, "vault_token", got.Results[0].Kind)
-	assert.Equal(t, "oidc-grace", got.Results[0].Label)
+	assert.Equal(t, vault.AddressLabel(e.vault.URL()), got.Results[0].Label)
 	require.Len(t, got.Results[0].Clusters, 1)
 	assert.Equal(t, "prod", got.Results[0].Clusters[0].Name)
 	assert.Equal(t, "invalid", got.Results[1].Status)
@@ -155,18 +158,18 @@ func TestCredentials_Restore_ReturnsResultsPerItem(t *testing.T) {
 
 func TestCredentials_Renew_AndDelete(t *testing.T) {
 	e := newCredEnv(t)
-	assert.Equal(t, http.StatusNotFound, e.post(http.MethodPost, "/api/v1/credentials/vault/renew", "").Code, "no token yet")
+	assert.Equal(t, http.StatusNotFound, e.post(http.MethodPost, "/api/v1/credentials/vault/"+e.vaultID()+"/renew", "").Code, "no token yet")
 	e.post(http.MethodPost, "/api/v1/credentials/vault", `{"token":"`+apiVaultTok+`"}`)
 
-	rec := e.post(http.MethodPost, "/api/v1/credentials/vault/renew", "")
+	rec := e.post(http.MethodPost, "/api/v1/credentials/vault/"+e.vaultID()+"/renew", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var got struct{ Vault struct{ TTLSeconds int } }
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	assert.Equal(t, 3600, got.Vault.TTLSeconds)
 
-	del := e.post(http.MethodDelete, "/api/v1/credentials/vault", "")
+	del := e.post(http.MethodDelete, "/api/v1/credentials/vault/"+e.vaultID(), "")
 	assert.Equal(t, http.StatusNoContent, del.Code)
-	assert.Equal(t, http.StatusNotFound, e.post(http.MethodPost, "/api/v1/credentials/vault/renew", "").Code)
+	assert.Equal(t, http.StatusNotFound, e.post(http.MethodPost, "/api/v1/credentials/vault/"+e.vaultID()+"/renew", "").Code)
 }
 
 func TestCredentials_NotConfigured_AllFourEndpoints404(t *testing.T) {
@@ -174,7 +177,7 @@ func TestCredentials_NotConfigured_AllFourEndpoints404(t *testing.T) {
 	e.deps.Credentials = nil
 	for _, c := range []struct{ method, path string }{
 		{http.MethodPost, "/api/v1/credentials/vault"}, {http.MethodPost, "/api/v1/credentials/restore"},
-		{http.MethodPost, "/api/v1/credentials/vault/renew"}, {http.MethodDelete, "/api/v1/credentials/vault"},
+		{http.MethodPost, "/api/v1/credentials/vault/" + e.vaultID() + "/renew"}, {http.MethodDelete, "/api/v1/credentials/vault/" + e.vaultID()},
 	} {
 		rec := e.post(c.method, c.path, `{}`)
 		assert.Equal(t, http.StatusNotFound, rec.Code, c.path)
@@ -182,16 +185,29 @@ func TestCredentials_NotConfigured_AllFourEndpoints404(t *testing.T) {
 	}
 }
 
-func TestCredentials_NoVaultAddress_VaultEndpoints404ButKubeconfigStillWorks(t *testing.T) {
+func TestCredentials_AddVaultToken_TakesAnAddressAndSettings(t *testing.T) {
 	e := newCredEnv(t)
-	e.deps.Config.Vault.Address = ""
-	for _, c := range []struct{ method, path string }{
-		{http.MethodPost, "/api/v1/credentials/vault"}, {http.MethodPost, "/api/v1/credentials/vault/renew"}, {http.MethodDelete, "/api/v1/credentials/vault"},
-	} {
-		assert.Equal(t, http.StatusNotFound, e.post(c.method, c.path, `{"token":"x"}`).Code, c.path)
+	body, _ := json.Marshal(map[string]any{
+		"token": apiVaultTok, "address": e.vault.URL() + "/ui/", "roles": []string{"devops-role"}, "mountPrefix": "kubernetes", "credsNamespace": "ops",
+	})
+	rec := e.post(http.MethodPost, "/api/v1/credentials/vault", string(body))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got struct {
+		Vault struct {
+			ID, Label, Address, MountPrefix, CredsNamespace string
+			Roles                                           []string
+		}
 	}
-	b, _ := json.Marshal(map[string]string{"label": "work", "content": apiKubeconfig})
-	assert.Equal(t, http.StatusOK, e.post(http.MethodPost, "/api/v1/credentials/kubeconfig", string(b)).Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, e.vaultID(), got.Vault.ID)
+	assert.Equal(t, e.vault.URL(), got.Vault.Address)
+	assert.Equal(t, "kubernetes/", got.Vault.MountPrefix)
+	assert.Equal(t, "ops", got.Vault.CredsNamespace)
+	assert.Equal(t, []string{"devops-role"}, got.Vault.Roles)
+
+	rec = e.post(http.MethodPost, "/api/v1/credentials/vault", `{"token":"x","address":"ftp://vault"}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "not an address of a Vault")
 }
 
 func TestCredentials_RequireSessionAndCSRF(t *testing.T) {
@@ -287,7 +303,7 @@ func TestCredentials_HandlersWithoutASessionInContext_401(t *testing.T) {
 	e.deps.Sessions = nil // no session middleware: handlers must refuse by themselves
 	for _, c := range []struct{ method, path string }{
 		{http.MethodPost, "/api/v1/credentials/vault"}, {http.MethodPost, "/api/v1/credentials/restore"},
-		{http.MethodPost, "/api/v1/credentials/vault/renew"}, {http.MethodDelete, "/api/v1/credentials/vault"},
+		{http.MethodPost, "/api/v1/credentials/vault/" + e.vaultID() + "/renew"}, {http.MethodDelete, "/api/v1/credentials/vault/" + e.vaultID()},
 		{http.MethodPost, "/api/v1/credentials/kubeconfig"}, {http.MethodDelete, "/api/v1/credentials/kubeconfig/x"},
 	} {
 		req := httptest.NewRequest(c.method, c.path, strings.NewReader(`{}`))

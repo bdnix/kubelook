@@ -82,15 +82,26 @@ func newEnv(t *testing.T) *env {
 	}}
 	e.cache = cluster.NewDiscoveryCache(e.clock, e.sessions.Registry())
 	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vault: e.vaultClient(), Clock: e.clock, Config: e.cfg,
+		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vaults: e.directory(e.vaultClient()), Clock: e.clock, Config: e.cfg,
 		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, newID), Registry: e.sessions.Registry(), Ender: e.sessions, Log: log,
 		Cache: e.cache,
 	})
-	e.reg = cluster.NewRegistry(cluster.RegistryDeps{Credentials: e.c, Vault: e.vaultClient(), Sessions: store.NewSessions(e.db), Cache: e.cache, Config: e.cfg, Log: log})
+	e.reg = cluster.NewRegistry(cluster.RegistryDeps{Credentials: e.c, Vaults: e.directory(e.vaultClient()), Sessions: store.NewSessions(e.db), Cache: e.cache, Config: e.cfg, Log: log})
 	return e
 }
 
 func (e *env) vaultClient() *vault.Client { return vault.NewClient(e.vault.URL(), e.vault.Client()) }
+
+// directory knows the env's Vault as the operator's, reached through api, and any other Vault as one of a user.
+func (e *env) directory(api vault.API) *vault.Directory {
+	d, err := vault.NewDirectory(vault.DirectoryConfig{Default: e.vault.URL(), DefaultAPI: api, Operator: e.vault.Client(), User: e.vault.Client()})
+	if err != nil {
+		panic(err)
+	}
+	return d
+}
+
+func (e *env) vaultID() string { return vault.AddressID(e.vault.URL()) }
 
 func (e *env) openSaved(t *testing.T, sealed string) map[string]any {
 	t.Helper()
@@ -110,7 +121,7 @@ func (e *env) count(t *testing.T, kind string) int {
 
 func (e *env) add(t *testing.T) string {
 	t.Helper()
-	sealed, _, err := e.c.AddVaultToken(t.Context(), e.sess, vaultTok)
+	sealed, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, vaultTok)
 	require.NoError(t, err)
 	return sealed
 }
@@ -124,7 +135,7 @@ func apiErr(t *testing.T, err error) *apperr.APIError {
 
 func TestAdd_ValidToken_StoresSessionCredentialAndReturnsBrowserCopy(t *testing.T) {
 	e := newEnv(t)
-	sealed, st, err := e.c.AddVaultToken(t.Context(), e.sess, vaultTok)
+	sealed, st, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, vaultTok)
 	require.NoError(t, err)
 
 	got := e.openSaved(t, sealed)
@@ -143,7 +154,7 @@ func TestAdd_ValidToken_StoresSessionCredentialAndReturnsBrowserCopy(t *testing.
 	assert.False(t, st.Warning, "1800 s is not below the 1800 s warning threshold")
 	assert.False(t, st.Expired)
 
-	row, err := store.NewSessions(e.db).GetCredential(t.Context(), e.sess.Hash, "vault_token", "")
+	row, err := store.NewSessions(e.db).GetCredential(t.Context(), e.sess.Hash, "vault_token", e.vaultID())
 	require.NoError(t, err)
 	assert.NotContains(t, row.Sealed, vaultTok)
 	_, err = e.sealer.Open(row.Sealed, crypto.AAD(crypto.PurposeSessionCredential, e.sess.Hash))
@@ -153,7 +164,7 @@ func TestAdd_ValidToken_StoresSessionCredentialAndReturnsBrowserCopy(t *testing.
 
 func TestAdd_RejectedToken_BadRequest(t *testing.T) {
 	e := newEnv(t)
-	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, "wrong")
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "wrong")
 	a := apiErr(t, err)
 	assert.Equal(t, 400, a.Status)
 	assert.Equal(t, "bad_request", a.Code)
@@ -164,7 +175,7 @@ func TestAdd_RejectedToken_BadRequest(t *testing.T) {
 func TestAdd_VaultDown_ServiceUnavailable(t *testing.T) {
 	e := newEnv(t)
 	e.vault.HangUp(true)
-	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, vaultTok)
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, vaultTok)
 	a := apiErr(t, err)
 	assert.Equal(t, 503, a.Status)
 	assert.Equal(t, "vault_unreachable", a.Code)
@@ -173,10 +184,10 @@ func TestAdd_VaultDown_ServiceUnavailable(t *testing.T) {
 func TestAdd_PlaintextTokenNeverInLogsAuditOrErrors(t *testing.T) {
 	e := newEnv(t)
 	sealed := e.add(t)
-	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, vaultTok+"-bad")
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, vaultTok+"-bad")
 	require.Error(t, err)
 	e.c.Restore(t.Context(), e.sess, []string{sealed, "garbage"})
-	_, err = e.c.RenewVaultToken(t.Context(), e.sess)
+	_, err = e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	assert.NotContains(t, e.logs.String(), vaultTok)
 	assert.NotContains(t, e.auditOut.String(), vaultTok)
@@ -193,14 +204,14 @@ func err2s(err error) string {
 func TestRestore_OK_StoresTokenAndReturnsStatusAndClusters(t *testing.T) {
 	e := newEnv(t)
 	sealed := e.add(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	require.Equal(t, 0, e.count(t, "vault_token"))
 
 	res := e.c.Restore(t.Context(), e.sess, []string{sealed})
 	require.Len(t, res, 1)
 	assert.Equal(t, "ok", res[0].Status)
 	assert.Equal(t, "vault_token", res[0].Kind)
-	assert.Equal(t, "oidc-ada", res[0].Label)
+	assert.Equal(t, vault.AddressLabel(e.vault.URL()), res[0].Label)
 	require.NotNil(t, res[0].Vault)
 	assert.Equal(t, "ent-1", res[0].Vault.EntityID)
 	require.Len(t, res[0].Clusters, 1)
@@ -210,7 +221,7 @@ func TestRestore_OK_StoresTokenAndReturnsStatusAndClusters(t *testing.T) {
 
 func TestRestore_CopyOfAnotherUser_WrongUser_NothingStored(t *testing.T) {
 	e := newEnv(t)
-	foreign, err := e.sealer.Seal([]byte(`{"kind":"vault_token","token":"`+vaultTok+`","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, "someone-else"))
+	foreign, err := e.sealer.Seal([]byte(`{"kind":"vault_token","vault":{"address":"`+e.vault.URL()+`"},"token":"`+vaultTok+`","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, "someone-else"))
 	require.NoError(t, err)
 	res := e.c.Restore(t.Context(), e.sess, []string{foreign})
 	assert.Equal(t, "wrong_user", res[0].Status)
@@ -248,9 +259,9 @@ func TestRestore_CopyFromAnotherKey_KeyChanged_OneAuditRecordWithBothKeyIDs(t *t
 func TestRestore_ExpiredGarbageAndUnsupported(t *testing.T) {
 	e := newEnv(t)
 	sealed := e.add(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 
-	expired, err := e.sealer.Seal([]byte(`{"kind":"vault_token","token":"gone","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, e.user.ID))
+	expired, err := e.sealer.Seal([]byte(`{"kind":"vault_token","vault":{"address":"`+e.vault.URL()+`"},"token":"gone","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, e.user.ID))
 	require.NoError(t, err)
 	unsupported, err := e.sealer.Seal([]byte(`{"kind":"mystery"}`), crypto.AAD(crypto.PurposeSavedCredential, e.user.ID))
 	require.NoError(t, err)
@@ -270,7 +281,7 @@ func TestRestore_ExpiredGarbageAndUnsupported(t *testing.T) {
 func TestRestore_VaultDown_UnreachableAndTokenKept(t *testing.T) {
 	e := newEnv(t)
 	sealed := e.add(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	e.vault.HangUp(true)
 
 	res := e.c.Restore(t.Context(), e.sess, []string{sealed})
@@ -278,7 +289,7 @@ func TestRestore_VaultDown_UnreachableAndTokenKept(t *testing.T) {
 	assert.Equal(t, 1, e.count(t, "vault_token"), "kept so discovery can be retried")
 
 	e.vault.HangUp(false)
-	st, err := e.c.VaultStatus(t.Context(), e.sess)
+	st, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	require.NotNil(t, st, "the kept token is still the session's token")
 	assert.False(t, st.Expired, "and Vault still accepts it")
@@ -288,10 +299,10 @@ func TestRestore_VaultDown_UnreachableAndTokenKept(t *testing.T) {
 func TestRestore_DiscoveryUnreachable_TokenKept(t *testing.T) {
 	e := newEnv(t)
 	sealed := e.add(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	failing := &discoveryDown{Client: e.vaultClient()}
 	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vault: failing, Clock: e.clock, Config: e.cfg,
+		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vaults: e.directory(failing), Clock: e.clock, Config: e.cfg,
 		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }), Registry: e.sessions.Registry(), Ender: e.sessions,
 		Log: slog.New(slog.NewJSONHandler(e.logs, nil)),
 	})
@@ -303,10 +314,10 @@ func TestRestore_DiscoveryUnreachable_TokenKept(t *testing.T) {
 func TestRenew_Renewable_CallsRenewSelfAndReflectsNewTTL(t *testing.T) {
 	e := newEnv(t)
 	e.vault.AddToken("short", fakevault.Token{TTLSeconds: 600, Renewable: true, RenewTTLSeconds: 1800, EntityID: "e", DisplayName: "d"})
-	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, "short")
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "short")
 	require.NoError(t, err)
 
-	st, err := e.c.RenewVaultToken(t.Context(), e.sess)
+	st, err := e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	assert.Equal(t, 1, e.vault.Calls("renew-self"))
 	assert.Equal(t, 1800, st.TTLSeconds)
@@ -316,14 +327,14 @@ func TestRenew_Renewable_CallsRenewSelfAndReflectsNewTTL(t *testing.T) {
 func TestRenew_TTLNotIncreased_MaxReached_CanRenewFalse(t *testing.T) {
 	e := newEnv(t)
 	e.vault.AddToken("capped", fakevault.Token{TTLSeconds: 1800, Renewable: true, RenewTTLSeconds: 1800, EntityID: "e", DisplayName: "d"})
-	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, "capped")
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "capped")
 	require.NoError(t, err)
 
-	st, err := e.c.RenewVaultToken(t.Context(), e.sess)
+	st, err := e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	assert.False(t, st.CanRenew)
 
-	again, err := e.c.VaultStatus(t.Context(), e.sess)
+	again, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	require.NotNil(t, again)
 	assert.False(t, again.CanRenew, "remembered across requests")
@@ -337,10 +348,10 @@ func TestRenew_BatchOrNotRenewable_Conflict(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
 			e.vault.AddToken("t", tok)
-			_, st, err := e.c.AddVaultToken(t.Context(), e.sess, "t")
+			_, st, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "t")
 			require.NoError(t, err)
 			assert.False(t, st.CanRenew)
-			_, err = e.c.RenewVaultToken(t.Context(), e.sess)
+			_, err = e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 			require.ErrorIs(t, err, apperr.ErrConflict)
 			assert.Equal(t, 0, e.vault.Calls("renew-self"))
 		})
@@ -349,7 +360,7 @@ func TestRenew_BatchOrNotRenewable_Conflict(t *testing.T) {
 
 func TestRenew_NoVaultToken_NotFound(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.c.RenewVaultToken(t.Context(), e.sess)
+	_, err := e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.ErrorIs(t, err, apperr.ErrNotFound)
 }
 
@@ -357,14 +368,14 @@ func TestRenew_ExpiredToken_Conflict(t *testing.T) {
 	e := newEnv(t)
 	e.add(t)
 	e.vault.Forget(vaultTok)
-	_, err := e.c.RenewVaultToken(t.Context(), e.sess)
+	_, err := e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.ErrorIs(t, err, apperr.ErrConflict)
 }
 
 func TestVaultStatus_AndDiscoveryNeverRenew(t *testing.T) {
 	e := newEnv(t)
 	e.add(t)
-	_, err := e.c.VaultStatus(t.Context(), e.sess)
+	_, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	e.c.Restore(t.Context(), e.sess, []string{e.add(t)})
 	assert.Equal(t, 0, e.vault.Calls("renew-self"))
@@ -373,19 +384,19 @@ func TestVaultStatus_AndDiscoveryNeverRenew(t *testing.T) {
 func TestStatus_WarningNeverExpiresAndTTLFromClock(t *testing.T) {
 	e := newEnv(t)
 	e.vault.AddToken("t", fakevault.Token{TTLSeconds: 1200, Renewable: true, EntityID: "e", DisplayName: "d"})
-	_, st, err := e.c.AddVaultToken(t.Context(), e.sess, "t")
+	_, st, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "t")
 	require.NoError(t, err)
 	assert.True(t, st.Warning, "0 < ttl < expiryWarning")
 
 	e.clock.Advance(5 * time.Minute)
 	e.vault.SetTTL("t", 1200) // the number Vault reports is unchanged; the expiry is what counts
-	got, err := e.c.VaultStatus(t.Context(), e.sess)
+	got, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, 1200, got.TTLSeconds, "lookup-self now reports 1200 again with a fresh expire_time")
 
 	e.vault.AddToken("root", fakevault.Token{TTLSeconds: 0, Renewable: false, EntityID: "r", DisplayName: "root"})
-	_, st, err = e.c.AddVaultToken(t.Context(), e.sess, "root")
+	_, st, err = e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "root")
 	require.NoError(t, err)
 	assert.True(t, st.NeverExpires)
 	assert.False(t, st.Warning)
@@ -399,13 +410,13 @@ func TestStatus_TTLComputedFromExpireTimeAndClock(t *testing.T) {
 		TTLSeconds: 9999, Renewable: true, EntityID: "e", DisplayName: "d",
 		ExpireTime: e.clock.Now().Add(10 * time.Minute).Format(time.RFC3339),
 	})
-	_, st, err := e.c.AddVaultToken(t.Context(), e.sess, "fixed")
+	_, st, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, "fixed")
 	require.NoError(t, err)
 	assert.Equal(t, 600, st.TTLSeconds, "from expire_time and the clock, not the stale ttl number")
 	assert.True(t, st.Warning)
 
 	e.clock.Advance(11 * time.Minute)
-	got, err := e.c.VaultStatus(t.Context(), e.sess)
+	got, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	assert.True(t, got.Expired)
 	assert.Equal(t, 0, got.TTLSeconds)
@@ -414,7 +425,7 @@ func TestStatus_TTLComputedFromExpireTimeAndClock(t *testing.T) {
 
 func TestStatus_NoToken_Nil(t *testing.T) {
 	e := newEnv(t)
-	st, err := e.c.VaultStatus(t.Context(), e.sess)
+	st, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	assert.Nil(t, st)
 }
@@ -423,7 +434,7 @@ func TestStatus_VaultRejectsStoredToken_ExpiredStatus(t *testing.T) {
 	e := newEnv(t)
 	e.add(t)
 	e.vault.Forget(vaultTok)
-	st, err := e.c.VaultStatus(t.Context(), e.sess)
+	st, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	require.NotNil(t, st)
 	assert.True(t, st.Expired)
@@ -445,7 +456,7 @@ func TestRemove_DeletesTokenAndVaultClusterCredentialsAndClosesVaultStreams(t *t
 	e.sessions.Registry().Register(e.sess.Hash, "v:prod/logs", func() error { closedV++; return nil })
 	e.sessions.Registry().Register(e.sess.Hash, "k:local/dev/logs", func() error { closedK++; return nil })
 
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	assert.Equal(t, 0, e.count(t, "vault_token"))
 	assert.Equal(t, 1, e.count(t, "cluster_cred"), "only the kubeconfig cluster's credential stays")
 	assert.Equal(t, 0, e.count(t, "cluster_role"))
@@ -456,19 +467,15 @@ func TestRemove_DeletesTokenAndVaultClusterCredentialsAndClosesVaultStreams(t *t
 
 func TestRemove_NothingStored_NoError(t *testing.T) {
 	e := newEnv(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 }
 
-func TestVaultIdentity_FromTheStoredCredential(t *testing.T) {
+func TestVaultIdentities_FromTheStoredCredentials(t *testing.T) {
 	e := newEnv(t)
-	entity, name := e.c.VaultIdentity(t.Context(), e.sess)
-	assert.Empty(t, entity)
-	assert.Empty(t, name)
-
+	assert.Empty(t, e.c.VaultIdentities(t.Context(), e.sess))
 	e.add(t)
-	entity, name = e.c.VaultIdentity(t.Context(), e.sess)
-	assert.Equal(t, "ent-1", entity)
-	assert.Equal(t, "oidc-ada", name)
+	assert.Equal(t, []audit.VaultIdentity{{ClusterPrefix: "v:", EntityID: "ent-1", DisplayName: "oidc-ada"}},
+		e.c.VaultIdentities(t.Context(), e.sess))
 }
 
 func TestVaultStatus_SessionCredentialSealedWithAnotherKey_EndsSessionAnd401KeyChanged(t *testing.T) {
@@ -480,7 +487,7 @@ func TestVaultStatus_SessionCredentialSealedWithAnotherKey_EndsSessionAnd401KeyC
 	require.NoError(t, store.NewSessions(e.db).PutCredential(t.Context(), e.sess.Hash,
 		store.CredentialRow{Kind: "vault_token", Sealed: sealed}, e.clock.Now()))
 
-	_, err = e.c.VaultStatus(t.Context(), e.sess)
+	_, err = e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	a := apiErr(t, err)
 	assert.Equal(t, 401, a.Status)
 	assert.Equal(t, "key_changed", a.Code)
@@ -492,7 +499,7 @@ func TestVaultStatus_CorruptSessionCredential_Error(t *testing.T) {
 	e := newEnv(t)
 	require.NoError(t, store.NewSessions(e.db).PutCredential(t.Context(), e.sess.Hash,
 		store.CredentialRow{Kind: "vault_token", Sealed: "garbage"}, e.clock.Now()))
-	_, err := e.c.VaultStatus(t.Context(), e.sess)
+	_, err := e.c.VaultStatus(t.Context(), e.sess, e.vaultID())
 	require.Error(t, err)
 	var a *apperr.APIError
 	assert.NotErrorAs(t, err, &a, "corruption is an internal error, not a key change")
@@ -508,7 +515,7 @@ func (d *discoveryDown) Mounts(context.Context, string) (map[string]string, erro
 func TestAdd_VaultAnswersWithAnError_GenericErrorNotATokenRejection(t *testing.T) {
 	e := newEnv(t)
 	e.vault.ForceStatus(400)
-	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, vaultTok)
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, vaultTok)
 	require.Error(t, err)
 	var a *apperr.APIError
 	assert.NotErrorAs(t, err, &a)
@@ -519,7 +526,7 @@ func TestAdd_VaultAnswersWithAnError_GenericErrorNotATokenRejection(t *testing.T
 
 func (e *env) sealedCopy(t *testing.T) string {
 	t.Helper()
-	s, err := e.sealer.Seal([]byte(`{"kind":"vault_token","token":"`+vaultTok+`","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, e.user.ID))
+	s, err := e.sealer.Seal([]byte(`{"kind":"vault_token","vault":{"address":"`+e.vault.URL()+`"},"token":"`+vaultTok+`","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, e.user.ID))
 	require.NoError(t, err)
 	return s
 }
@@ -527,7 +534,7 @@ func (e *env) sealedCopy(t *testing.T) string {
 func TestRestore_DiscoveryFailsForAnotherReason_Invalid(t *testing.T) {
 	e := newEnv(t)
 	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vault: &discoveryBroken{Client: e.vaultClient()}, Clock: e.clock, Config: e.cfg,
+		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vaults: e.directory(&discoveryBroken{Client: e.vaultClient()}), Clock: e.clock, Config: e.cfg,
 		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }), Registry: e.sessions.Registry(), Ender: e.sessions,
 		Log: slog.New(slog.NewJSONHandler(e.logs, nil)),
 	})

@@ -253,6 +253,13 @@
 .jobs {
   padding: 8px 16px;
 }
+/* Fields that most people skip, behind a button. */
+.kl-more {
+  padding: 10px 0 0 12px;
+}
+.kl-rows form {
+  padding: 12px 0 6px;
+}
 .kl-form {
   display: flex;
   flex-direction: column;

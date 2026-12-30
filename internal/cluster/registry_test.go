@@ -121,11 +121,11 @@ func TestList_AddingOrRenewingTheTokenInvalidatesTheCache(t *testing.T) {
 	e.add(t)
 	list()
 	assert.Equal(t, 2, e.vault.Calls("mounts"), "adding a token")
-	_, err := e.c.RenewVaultToken(t.Context(), e.sess)
+	_, err := e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	list()
 	assert.Equal(t, 3, e.vault.Calls("mounts"), "renewing the token")
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	got, err := e.reg.List(t.Context(), e.sess)
 	require.NoError(t, err)
 	assert.Empty(t, got, "removing the token")
@@ -213,7 +213,7 @@ func TestResolve_VaultAndKubeconfigClusters(t *testing.T) {
 
 	ref, err := e.reg.Resolve(t.Context(), e.sess, "v:b")
 	require.NoError(t, err)
-	assert.Equal(t, cluster.Ref{ID: "v:b", Source: "vault", Mount: "kubernetes/b", Roles: []string{"devops-role"}}, ref)
+	assert.Equal(t, cluster.Ref{ID: "v:b", Source: "vault", Mount: "kubernetes/b", Roles: []string{"devops-role"}, VaultID: e.vaultID()}, ref)
 
 	ref, err = e.reg.Resolve(t.Context(), e.sess, "k:prod/ctx2")
 	require.NoError(t, err)

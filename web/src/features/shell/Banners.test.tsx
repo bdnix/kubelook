@@ -9,6 +9,9 @@ import { Banners } from './Banners';
 
 const NOW = '2026-11-14T12:00:00Z';
 const base: VaultStatus = {
+  id: 'main',
+  label: 'vault.example.com',
+  address: 'https://vault.example.com',
   displayName: 'ada',
   entityId: 'e',
   expiresAt: '2026-11-14T12:20:00Z',
@@ -61,7 +64,9 @@ describe('Banners', () => {
   it('warns with the remaining time when the expiry is within the warning window, and counts down each minute', () => {
     vaultStatusStore.getState().set(base);
     renderBanners();
-    expect(screen.getByRole('alert')).toHaveTextContent('Your Vault token expires in 20 minutes.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your token for vault.example.com expires in 20 minutes.',
+    );
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
@@ -90,12 +95,12 @@ describe('Banners', () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const client = fakeClient({
-      'POST /credentials/vault/renew': () =>
+      'POST /credentials/vault/main/renew': () =>
         jsonResponse({ vault: { ...base, expiresAt: '2026-11-14T12:50:00Z', ttlSeconds: 3000 } }),
     });
     renderBanners({}, { client, queryClient });
     await user.click(screen.getByRole('button', { name: 'Renew' }));
-    await waitFor(() => expect(vaultStatusStore.getState().status?.ttlSeconds).toBe(3000));
+    await waitFor(() => expect(vaultStatusStore.getState().vaults[0]?.ttlSeconds).toBe(3000));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clusters'] });
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -104,7 +109,7 @@ describe('Banners', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vaultStatusStore.getState().set(base);
     const client = fakeClient({
-      'POST /credentials/vault/renew': () =>
+      'POST /credentials/vault/main/renew': () =>
         jsonResponse({ error: { code: 'conflict', message: 'This Vault token cannot be renewed.' } }, 409),
     });
     renderBanners({}, { client });
@@ -117,7 +122,7 @@ describe('Banners', () => {
     renderBanners();
     expect(screen.queryByRole('button', { name: 'Renew' })).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Get a new token from Vault and paste it in settings.',
+      'Get a new one from that Vault and paste it in Settings.',
     );
   });
 
@@ -127,9 +132,9 @@ describe('Banners', () => {
     act(() => {
       vi.advanceTimersByTime(2 * 60_000);
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('Your Vault token has expired.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Your token for vault.example.com has expired.');
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Get a new token from Vault and paste it in settings.',
+      'Get a new one from that Vault and paste it in Settings.',
     );
     expect(screen.queryByRole('button', { name: 'Renew' })).toBeNull();
   });
@@ -137,32 +142,46 @@ describe('Banners', () => {
   it('says the token has expired when the server says so', () => {
     vaultStatusStore.getState().set({ ...base, expired: true, expiresAt: null, ttlSeconds: 0 });
     renderBanners();
-    expect(screen.getByRole('alert')).toHaveTextContent('Your Vault token has expired.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Your token for vault.example.com has expired.');
   });
 
   it('shows a banner when the Vault source is unreachable', () => {
-    const sources: Source[] = [{ type: 'vault', label: 'Vault', status: 'unreachable', clusters: [] }];
+    const sources: Source[] = [
+      { type: 'vault', label: 'eu.example.com', status: 'unreachable', clusters: [] },
+    ];
     renderBanners({ sources });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "Vault is unreachable. Open clusters keep working until their credentials expire; new Vault clusters can't be opened.",
+      "eu.example.com is unreachable. Its open clusters keep working until their credentials expire; closed ones can't be opened.",
     );
   });
 
   it('shows the Vault banner while the server reports Vault unreachable, and not otherwise', () => {
-    const { rerender } = renderBanners({ vaultUnreachable: true });
+    const { rerender } = renderBanners({ vaultDown: 'https://vault.example.com' });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Open clusters keep working until their credentials expire',
+      'vault.example.com is unreachable. Its open clusters keep working until their credentials expire',
     );
-    rerender(
-      <Banners
-        maintenanceBanner=""
-        sources={none}
-        vaultWarningSeconds={1800}
-        notices={[]}
-        vaultUnreachable={false}
-      />,
-    );
+    rerender(<Banners maintenanceBanner="" sources={none} vaultWarningSeconds={1800} notices={[]} />);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('names each Vault once, whoever noticed that it is down', () => {
+    const down = (label: string): Source => ({ type: 'vault', label, status: 'unreachable', clusters: [] });
+    renderBanners({
+      sources: [down('vault.example.com'), down('eu.example.com')],
+      vaultDown: 'https://vault.example.com',
+    });
+    expect(screen.getAllByRole('alert').map((a) => a.textContent.split(' ')[0])).toEqual([
+      'vault.example.com',
+      'eu.example.com',
+    ]);
+  });
+
+  it('warns about each Vault on its own', () => {
+    vaultStatusStore.getState().set(base);
+    vaultStatusStore.getState().set({ ...base, id: 'eu', label: 'eu.example.com', expired: true });
+    renderBanners();
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(screen.getByText(/Your token for eu.example.com has expired/)).toBeInTheDocument();
   });
 
   it('shows no unreachable banner for kubeconfig sources', () => {

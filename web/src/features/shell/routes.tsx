@@ -14,6 +14,7 @@ import { ClusterPage } from '../clusters/ClusterPage';
 import { useNotYet } from '../clusters/Roles';
 import { ClusterRail } from '../clusters/ClusterRail';
 import { ClusterList } from '../clusters/ClusterList';
+import { clusterRows } from '../clusters/clusterRows';
 import { useClusters, type Source } from '../clusters/useClusters';
 import { SmallScreenBanner } from '../../components/SmallScreenBanner';
 import { DockPage } from '../dock/DockPage';
@@ -39,22 +40,19 @@ function Home({
   restore,
   hasClusters,
   sources,
-  vaultDown,
 }: {
   me: Me;
   restore: RestoreState;
   hasClusters: boolean | undefined;
   sources: Source[];
-  vaultDown: boolean;
 }) {
   // React Router gives the first address of a visit the key "default"; a click inside the app has its own.
   const arrived = useLocation().key === 'default';
   if (restore.state === 'restoring' || hasClusters === undefined) return <Loading />;
   // Signing in with one cluster lands on it (D4); the logo and the breadcrumb still lead here.
-  const all = sources.flatMap((s) => s.clusters.map((c) => ({ ...c, vault: s.type === 'vault' })));
+  const all = clusterRows(sources, []);
   const only = all.length === 1 ? all[0] : undefined;
-  if (only && arrived && !(only.vault && vaultDown && only.state === 'closed'))
-    return <Navigate to={clusterPath(only.id)} replace />;
+  if (only && arrived && !only.vaultDown) return <Navigate to={clusterPath(only.cluster.id)} replace />;
   if (!hasClusters) {
     return (
       <>
@@ -62,18 +60,14 @@ function Home({
           title="Add your credentials"
           note="They show your clusters. They are used for this session; this browser can keep a copy that only the server can open."
         />
-        <AddCredentials features={me.features} />
+        <AddCredentials kubeconfig={me.features.kubeconfig} />
       </>
     );
   }
   return (
     <>
       <PageHeader title="Choose a cluster" />
-      <ClusterList
-        sources={sources}
-        favourites={me.settings.favouriteClusters ?? []}
-        vaultUnreachable={vaultDown}
-      />
+      <ClusterList sources={sources} favourites={me.settings.favouriteClusters ?? []} />
     </>
   );
 }
@@ -104,18 +98,20 @@ function SignedIn({ me }: { me: Me }) {
         ? [...s.favouriteClusters.filter((f) => f !== id), id]
         : s.favouriteClusters.filter((f) => f !== id),
     }));
-  const sources = clusters.data;
-  // A failed list reads as "no clusters": the user can still add credentials.
-  const hasClusters = clusters.isPending ? undefined : (sources?.length ?? 0) > 0;
   const status = useStatus();
   const vault = status.data?.vault as ServerStatus['vault'] | null | undefined;
   const vaultDown = vault?.configured === true && !vault.reachable;
+  // The server watches its own Vault, so it knows earlier than the last cluster list.
+  const sources = clusters.data?.map((s) =>
+    vaultDown && s.vault === me.vault.id ? { ...s, status: 'unreachable' as const } : s,
+  );
+  // A failed list reads as "no clusters": the user can still add credentials.
+  const hasClusters = clusters.isPending ? undefined : (sources?.length ?? 0) > 0;
   const page = currentPage(useLocation().pathname);
+  const name = clusterName(sources, page.cluster);
   useEffect(() => {
-    document.title = [page.object, page.title, clusterName(sources, page.cluster), 'Kubelook']
-      .filter((p) => p !== undefined)
-      .join(' · ');
-  }, [page.object, page.title, page.cluster, sources]);
+    document.title = [page.object, page.title, name, 'Kubelook'].filter((p) => p !== undefined).join(' · ');
+  }, [page.object, page.title, name]);
   // Reading anything of the cluster would open it with the default role.
   const waiting = useNotYet(page.cluster);
   const hasTabs = useDock().tabs.length > 0;
@@ -129,7 +125,6 @@ function SignedIn({ me }: { me: Me }) {
           sources={sources ?? []}
           favourites={me.settings.favouriteClusters ?? []}
           onToggleFavourite={toggleFavourite}
-          vaultUnreachable={vaultDown}
         />
       }
       resourceNav={page.cluster !== undefined && !waiting && <ResourceSidebar cluster={page.cluster} />}
@@ -140,7 +135,7 @@ function SignedIn({ me }: { me: Me }) {
             maintenanceBanner={me.maintenanceBanner}
             sources={sources}
             vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
-            vaultUnreachable={vaultDown}
+            vaultDown={vaultDown ? me.vault.address : undefined}
             notices={restore.notices}
           />
         </>
@@ -168,15 +163,7 @@ function SignedIn({ me }: { me: Me }) {
       <Routes>
         <Route
           path="/"
-          element={
-            <Home
-              me={me}
-              restore={restore}
-              hasClusters={hasClusters}
-              sources={sources ?? []}
-              vaultDown={vaultDown}
-            />
-          }
+          element={<Home me={me} restore={restore} hasClusters={hasClusters} sources={sources ?? []} />}
         />
         <Route path="/settings" element={<SettingsPage me={me} />} />
         <Route path="/c/:cluster/*" element={<ClusterPage />} />

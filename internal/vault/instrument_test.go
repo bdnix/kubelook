@@ -33,6 +33,7 @@ func (a slowAPI) Mounts(context.Context, string) (map[string]string, error) {
 func (a slowAPI) Capabilities(context.Context, string, []string) (map[string][]string, error) {
 	return nil, a.take()
 }
+func (a slowAPI) Roles(context.Context, string, string) ([]string, error) { return nil, a.take() }
 func (a slowAPI) ClusterConfig(context.Context, string, string) (vault.ClusterConfig, error) {
 	return vault.ClusterConfig{}, a.take()
 }
@@ -56,10 +57,11 @@ func TestInstrument_EveryCallIsObservedWithItsEndpointOutcomeAndDuration(t *test
 	_, _ = api.RenewSelf(ctx, "t")
 	_, _ = api.Mounts(ctx, "t")
 	_, _ = api.Capabilities(ctx, "t", nil)
+	_, _ = api.Roles(ctx, "t", "kubernetes/prod")
 	_, _ = api.ClusterConfig(ctx, "t", "kubernetes/prod")
 	_, _ = api.Creds(ctx, "t", "kubernetes/prod", "role", vault.CredsRequest{})
 
-	want := []string{"lookup_self", "renew_self", "mounts", "capabilities", "cluster_config", "creds"}
+	want := []string{"lookup_self", "renew_self", "mounts", "capabilities", "roles", "cluster_config", "creds"}
 	require.Len(t, got, len(want))
 	for i, w := range want {
 		assert.Equal(t, obs{w, "ok", 40 * time.Millisecond}, got[i])

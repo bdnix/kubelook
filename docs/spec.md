@@ -10,7 +10,7 @@ Kubelook is a browser-based Kubernetes console. Users sign in with Google or Git
 
 **Goals**
 
-- Sign-in with a Google or GitHub account, which identifies the user and keeps their settings. Then two ways to reach clusters: a Vault token, or a kubeconfig file.
+- Sign-in with a Google or GitHub account, which identifies the user and keeps their settings. Then two ways to reach clusters: the token of a Vault, of any number of Vaults, or a kubeconfig file.
 - A Vault token loads every cluster the token's policies can get credentials for. A kubeconfig loads every context in the file.
 - Day-2 operations in the browser: logs, container shells, live manifest editing, Helm releases, FluxCD objects, CRDs, and status and editing for all core workload, storage and networking objects.
 - Troubleshooting tools: a debug toolkit, a pod file browser and a live resource map.
@@ -54,11 +54,19 @@ Sign-in has two steps. First the user signs in with Google or GitHub, which says
 
 Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster-name>/`. The mount holds everything needed to build a client: `GET kubernetes/<cluster>/config` returns the API server URL (`kubernetes_host`) and CA (`kubernetes_ca_cert`), and `POST kubernetes/<cluster>/creds/<role>` mints a short-lived service account token. So there is no separate cluster registry: the mounts *are* the registry. Vault returns only the `kubernetes_host` and `kubernetes_ca_cert` values the Vault admin set on the mount. A mount that relies on Vault's in-cluster defaults returns them empty, and Kubelook can't open that cluster (see Opening a cluster).
 
+**Which Vault**
+
+- The form for a token starts with the Vault's address, filled in with `vault.address` when the deployer sets one. A user may enter any other address and have several Vaults at once; the clusters of all of them are one list. A cluster whose name occurs in two Vaults shows its Vault beside it.
+- Some Vaults are set up in another way than the deployment expects. For its own Vault a user may name the roles, the path of the cluster mounts and the namespace of the temporary service accounts. What they leave empty is as the deployer configured it (`vault.candidateRoles`, `vault.kubernetesMountPrefix`, `vault.credsNamespace`). The other Vault settings are the same for every Vault.
+- Each Vault has its own token with its own expiry, renewal and removal. A token is stored together with the address it was entered for, in the session and in the browser's encrypted copy, and is sent to no other address.
+- Whoever deploys the console can limit the choice: with `vault.allowedAddresses` users can use only those and `vault.address`.
+- An address that the deployer did not configure is a user's input. It is under the same guard as the servers in kubeconfigs (`egress.blockLocalAddresses`), and so are the API servers of the clusters found in such a Vault. The Kubelook server must trust the certificate of the Vault.
+
 **Discovery (at sign-in)**
 
-1. The user pastes a Vault token. The backend validates it with `auth/token/lookup-self`, records its TTL and policies, and gives the browser an encrypted copy to keep (see Storage under Sessions), so it is still there at the next sign-in in that browser until it expires or the user removes it. An expired token is dropped and the user is asked for a new one.
+1. The user pastes a Vault token. The backend validates it with `auth/token/lookup-self`, records its TTL and policies, and gives the browser an encrypted copy to keep (see Storage under Sessions), so it is still there at the next sign-in in that browser until it expires or the user removes it. The copy of an expired token is kept, with the address and settings of its Vault, until the user pastes a new token or removes the Vault.
 2. The backend calls `GET sys/internal/ui/mounts` with the user's token and keeps the mounts of type `kubernetes` under the configured prefix (default `kubernetes/`). This needs no `sys/mounts` permission: with a token, the response includes every mount the token has path capabilities on, which covers each cluster the user can read config or mint creds for. It lists only mounts in the Vault namespace the request is made in, so mounts in a child namespace are not found; Kubelook has no Vault namespace setting. Vault documents it as [an internal endpoint with no backwards-compatibility guarantee](https://developer.hashicorp.com/vault/api-docs/system/internal-ui-mounts), so every Vault upgrade must be tested against it before rollout.
-3. For each mount, the backend checks the configured candidate roles with `POST sys/capabilities-self` on `kubernetes/<cluster>/creds/<role>` and `kubernetes/<cluster>/config` ([Vault API](https://developer.hashicorp.com/vault/api-docs/system/capabilities-self)). The endpoint takes a list of paths, so the paths of many mounts go in one call.
+3. For each mount, the backend checks the configured candidate roles with `POST sys/capabilities-self` on `kubernetes/<cluster>/creds/<role>` and `kubernetes/<cluster>/config` ([Vault API](https://developer.hashicorp.com/vault/api-docs/system/capabilities-self)). The endpoint takes a list of paths, so the paths of many mounts go in one call. The candidate roles are the ones the user named for this Vault. Without any, they are `vault.candidateRoles` and, unless those are set and this is the deployer's own Vault, also the roles each mount lists (`LIST kubernetes/<cluster>/roles`), where the token may list them.
 4. A cluster appears in the sidebar if the token can `read` its config and `update` at least one role's creds path. `create` alone is not enough: the creds path handles only the update operation and has no existence check, so Vault treats every write to it as an update. If more than one role is allowed, the user picks one the first time they open the cluster. The console remembers it in its database, per user and cluster, and uses it in every later session until the user switches it. It asks again only when that role is no longer allowed or does not open the cluster. Opening through the API without a role uses the remembered one, or else the first allowed role in the configured order.
 
 **Opening a cluster**
@@ -77,13 +85,15 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 - Clusters that are already open keep working until their current Kubernetes credentials expire, because those credentials were minted before the outage. They can't be re-minted until Vault is back.
 - Opening a new Vault cluster fails with a clear message ("Vault is unreachable, so this cluster can't be opened right now"). The console can't open it without Vault, because the Kubernetes credentials come from `kubernetes/<cluster>/creds/<role>`.
 - Kubeconfig clusters keep working, since they don't use Vault.
-- A banner says Vault is unreachable. The console retries in the background, and when Vault answers again it removes the banner and lets the user open clusters again.
+- With several Vaults this concerns only the clusters of the one that is down.
+- A banner says which Vault is unreachable. The console retries in the background, and when Vault answers again it removes the banner and lets the user open clusters again.
 
 **Helm chart settings for Vault**
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `vault.address` | none | Vault URL |
+| `vault.address` | none | URL of the deployer's Vault: the one the form suggests |
+| `vault.allowedAddresses` | none | When set, users can use only these Vaults and `vault.address` |
 | `vault.kubernetesMountPrefix` | `kubernetes/` | Where cluster mounts live |
 | `vault.credsNamespace` | `itops` | `kubernetes_namespace` sent when minting tokens, where Vault creates the temporary service account |
 | `vault.clusterRoleBinding` | `true` | `cluster_role_binding` sent when minting tokens |
@@ -113,10 +123,10 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 - **User settings:** favourite clusters, saved filter sets, column presets and namespace filters stay with the user record across sessions and machines.
 - **Vault token renewal:** the console never renews a Vault token on its own. The user renews it with a **Renew** button, which calls `auth/token/renew-self`. Each renewal extends the token's TTL, but never past its maximum TTL as set in the user's Vault. Vault can't report that limit in advance in the usual case, because it works out the maximum at each renewal ([Vault token TTLs](https://developer.hashicorp.com/vault/docs/concepts/tokens)), so the console learns it has been reached when a renewal no longer extends the TTL. An expired token can't be renewed: Vault revokes it when its TTL runs out. Batch tokens can't be renewed at all, so for them the banner never shows the button. A token whose TTL is 0 never expires and gets no expiry warning.
 - **Cluster credential renewal:** while a session is active, the backend re-mints each open cluster's Kubernetes token shortly before it expires.
-- **Expiry warnings:** when a saved Vault token has less than `vault.expiryWarning` left, the console shows a banner on every page with the time left and the **Renew** button. If the token isn't renewable, or a renewal no longer extends its TTL, the banner drops the button and tells the user to get a new token from Vault (for example by logging in to Vault again) and paste it into their Kubelook settings. The settings page has a box to paste the new token without closing open terminals, log streams or editors.
+- **Expiry warnings:** when a saved Vault token has less than `vault.expiryWarning` left, the console shows a banner on every page with the time left and the **Renew** button. If the token isn't renewable, or a renewal no longer extends its TTL, the banner drops the button and tells the user to get a new token from Vault (for example by logging in to Vault again) and paste it into their Kubelook settings. The settings page lists the user's Vaults, each with a box to paste a new token without closing open terminals, log streams or editors.
 - **After expiry:** once the token has expired, the banner says so, its Vault clusters show as disconnected in the cluster rail, and the user sees the same instructions at every sign-in until they paste a new token or remove the old one.
 - **Idle sessions:** a session ends after an idle timeout (proposed 30 min with no interaction and no open stream), which stops cluster credential re-minting and closes its connections. A session also ends 12 hours after sign-in (proposed) whatever is open, so a forgotten tab with a log stream can't keep it alive.
-- **Sources:** a user can hold a Vault token and uploaded kubeconfigs at the same time. The clusters are shown as one list, which does not say where the access to a cluster comes from; the credentials are managed in Settings.
+- **Sources:** a user can hold the tokens of several Vaults and uploaded kubeconfigs at the same time. The clusters are shown as one list, which does not say where the access to a cluster comes from; the credentials are managed in Settings.
 
 ## Architecture
 

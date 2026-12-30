@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 
+	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
+	"github.com/bdnix/kubelook/internal/vault"
 )
 
 type meUser struct {
@@ -18,7 +21,6 @@ type meFeatures struct {
 	Kubeconfig  bool              `json:"kubeconfig"`
 	FileBrowser bool              `json:"fileBrowser"`
 	NodeShell   bool              `json:"nodeShell"`
-	Vault       bool              `json:"vault"`
 	HelmVersion int               `json:"helmVersion"`
 	Modules     map[string]string `json:"modules"` // module name → "auto" | "false"
 }
@@ -31,6 +33,16 @@ type meLimits struct {
 	VaultExpiryWarningSeconds int `json:"vaultExpiryWarningSeconds"`
 }
 
+// meVault is what the form for a Vault token starts with.
+type meVault struct {
+	ID      string `json:"id"`      // of the operator's Vault, as in the cluster list, or empty
+	Address string `json:"address"` // the operator's Vault, or empty
+	// AllowedAddresses are all the Vaults that may be used; empty → any.
+	AllowedAddresses []string `json:"allowedAddresses"`
+	MountPrefix      string   `json:"mountPrefix"`
+	CredsNamespace   string   `json:"credsNamespace"`
+}
+
 type meResponse struct {
 	User              meUser         `json:"user"`
 	CSRFToken         string         `json:"csrfToken"`
@@ -38,7 +50,7 @@ type meResponse struct {
 	MaintenanceBanner string         `json:"maintenanceBanner"`
 	Features          meFeatures     `json:"features"`
 	Limits            meLimits       `json:"limits"`
-	Vault             any            `json:"vault"` // null until a Vault identity is attached (Step 2.7)
+	Vault             meVault        `json:"vault"`
 	KeyID             string         `json:"keyId"`
 }
 
@@ -71,12 +83,36 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 		MaintenanceBanner: c.Maintenance.Banner,
 		Features: meFeatures{
 			Kubeconfig: c.Kubeconfig.IsEnabled(), FileBrowser: c.FileBrowser.IsEnabled(), NodeShell: c.NodeShell.IsEnabled(),
-			Vault: c.Vault.Address != "", HelmVersion: c.Helm.Version, Modules: modules,
+			HelmVersion: c.Helm.Version, Modules: modules,
 		},
 		Limits: meLimits{
 			FileTransferBytes: c.FileBrowser.MaxTransferBytes, LogsHistoryMaxLines: c.Logs.HistoryMaxLines,
 			LogsLiveBufferLines: c.Logs.LiveBufferLines, VaultExpiryWarningSeconds: int(c.Vault.ExpiryWarning.D().Seconds()),
 		},
+		Vault: meVault{
+			ID: vaultID(c.Vault.Address), Address: c.Vault.Address, AllowedAddresses: allowedVaults(c.Vault),
+			MountPrefix: c.Vault.KubernetesMountPrefix, CredsNamespace: c.Vault.CredsNamespace,
+		},
 		KeyID: d.KeyID,
 	})
+}
+
+// allowedVaults lists every Vault that may be used, or none when any may.
+func allowedVaults(c config.Vault) []string {
+	if len(c.AllowedAddresses) == 0 {
+		return []string{}
+	}
+	all := slices.Clone(c.AllowedAddresses)
+	if c.Address != "" && !slices.Contains(all, c.Address) {
+		all = append([]string{c.Address}, all...)
+	}
+	return all
+}
+
+func vaultID(address string) string {
+	n, err := vault.NormalizeAddress(address)
+	if err != nil {
+		return "" // no address: the configuration refuses a wrong one
+	}
+	return vault.AddressID(n)
 }

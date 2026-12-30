@@ -7,7 +7,7 @@ import { vaultStatusStore, type VaultStatus } from '../../state/vaultStatus';
 import { fakeClient, jsonResponse, makeWrapper } from '../../test/render';
 import { useVaultStore } from './context';
 import { openVaultStore, type SavedCredential, type VaultStore } from './vaultStore';
-import { KEY_CHANGED_NOTICE, TOKEN_EXPIRED_NOTICE, useRestore } from './useRestore';
+import { KEY_CHANGED_NOTICE, useRestore } from './useRestore';
 
 const vaultCopy: SavedCredential = {
   id: 'vault_token',
@@ -24,6 +24,9 @@ const kubeCopy: SavedCredential = {
   savedAt: '2026-11-14T12:00:00Z',
 };
 const status: VaultStatus = {
+  id: 'main',
+  label: 'vault.example.com',
+  address: 'https://vault.example.com',
   displayName: 'ada',
   entityId: 'e1',
   expiresAt: '2026-11-14T12:30:00Z',
@@ -87,7 +90,7 @@ describe('useRestore', () => {
     await waitFor(() => expect(hook.result.current.state).toBe('done'));
     expect(sent).toEqual([{ items: [{ sealed: 'S2' }, { sealed: 'S1' }] }]);
     expect((await store.list()).length).toBe(2);
-    expect(vaultStatusStore.getState().status).toEqual(status);
+    expect(vaultStatusStore.getState().vaults).toEqual([status]);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clusters'] });
     expect(hook.result.current.notices).toEqual([]);
   });
@@ -104,12 +107,20 @@ describe('useRestore', () => {
     );
   });
 
-  it('an expired Vault token is removed with an instruction to paste a new one', async () => {
+  it('an expired Vault token stays, so its Vault is still known and can be given a new token', async () => {
     await store.put(vaultCopy);
-    const { hook } = setup([{ status: 'expired', kind: 'vault_token' }]);
+    const { hook } = setup([{ status: 'expired', kind: 'vault_token', vault: { ...status, expired: true } }]);
     await waitFor(() => expect(hook.result.current.state).toBe('done'));
+    expect(await store.list()).toHaveLength(1);
+    expect(vaultStatusStore.getState().vaults).toEqual([{ ...status, expired: true }]);
+  });
+
+  it('says why the token of a Vault was refused', async () => {
+    await store.put(vaultCopy);
+    const { hook } = setup([{ status: 'invalid', kind: 'vault_token', message: 'Not allowed here.' }]);
+    await waitFor(() => expect(hook.result.current.state).toBe('done'));
+    expect(hook.result.current.notices).toEqual(['Not allowed here.']);
     expect(await store.list()).toEqual([]);
-    expect(hook.result.current.notices).toEqual([TOKEN_EXPIRED_NOTICE]);
   });
 
   it.each(['wrong_user', 'invalid'])('%s removes that copy silently', async (code) => {

@@ -46,10 +46,10 @@ func TestControl_AnAddressItCannotParse_IsRefused(t *testing.T) {
 }
 
 func TestErrBlocked_SaysWhyAndIsUnprocessable(t *testing.T) {
-	assert.Equal(t, "unprocessable: This address isn't allowed: Kubelook doesn't connect to local or link-local addresses from a kubeconfig.", egress.ErrBlocked.Error())
+	assert.Equal(t, "unprocessable: This address isn't allowed: Kubelook doesn't connect to local or link-local addresses that a user entered.", egress.ErrBlocked.Error())
 	assert.Equal(t, 422, egress.ErrBlocked.Status)
 	assert.Equal(t, "unprocessable", egress.ErrBlocked.Code)
-	assert.Equal(t, "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses from a kubeconfig.", egress.ErrBlocked.Message)
+	assert.Equal(t, "This address isn't allowed: Kubelook doesn't connect to local or link-local addresses that a user entered.", egress.ErrBlocked.Message)
 }
 
 func get(t *testing.T, tr *http.Transport, url string) error {

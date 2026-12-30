@@ -20,7 +20,6 @@ export interface MeFeatures {
   kubeconfig: boolean;
   fileBrowser: boolean;
   nodeShell: boolean;
-  vault: boolean;
   helmVersion: number;
   modules: Record<string, string>;
 }
@@ -32,6 +31,17 @@ export interface MeLimits {
   vaultExpiryWarningSeconds: number;
 }
 
+/** The Vault the server suggests, and what it assumes about any Vault. */
+export interface MeVault {
+  /** Of the server's Vault, as in the cluster list; empty when it has none. */
+  id: string;
+  address: string;
+  /** All the Vaults that may be used; empty when any may. */
+  allowedAddresses: string[];
+  mountPrefix: string;
+  credsNamespace: string;
+}
+
 /** The answer of `GET /api/v1/me`: who is signed in and what the server offers. */
 export interface Me {
   user: MeUser;
@@ -40,7 +50,7 @@ export interface Me {
   maintenanceBanner: string;
   features: MeFeatures;
   limits: MeLimits;
-  vault: unknown;
+  vault: MeVault;
   keyId: string;
 }
 

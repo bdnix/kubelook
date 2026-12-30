@@ -73,9 +73,9 @@ func newOpenerEnv(t *testing.T) *openerEnv {
 	e.add(t)
 	sig := make(chan struct{}, 64)
 	vc := credsSignal{API: e.vaultClient(), done: sig}
-	e.reg = cluster.NewRegistry(cluster.RegistryDeps{Credentials: e.c, Vault: vc, Sessions: store.NewSessions(e.db), Cache: e.cache, Config: e.cfg, Log: e.logger()})
+	e.reg = cluster.NewRegistry(cluster.RegistryDeps{Credentials: e.c, Vaults: e.directory(vc), Sessions: store.NewSessions(e.db), Cache: e.cache, Config: e.cfg, Log: e.logger()})
 	op := cluster.NewOpener(cluster.OpenerDeps{
-		Registry: e.reg, Credentials: e.c, Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vault: vc, Clock: e.clock,
+		Registry: e.reg, Credentials: e.c, Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vaults: e.directory(vc), Clock: e.clock,
 		Config: e.cfg, Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }),
 		Closers: e.sessions.Registry(), Log: e.logger(),
 	})
@@ -134,7 +134,7 @@ func TestOpen_TheChosenRole_IsRememberedInEverySession(t *testing.T) {
 		t.Helper()
 		_, sess, err := e.sessions.Create(t.Context(), e.user.ID)
 		require.NoError(t, err)
-		_, _, err = e.c.AddVaultToken(t.Context(), sess, vaultTok)
+		_, _, err = e.c.AddVaultToken(t.Context(), sess, cluster.VaultSettings{}, vaultTok)
 		require.NoError(t, err)
 		return sess
 	}
@@ -203,7 +203,7 @@ func TestList_ReportsTheRoleAVaultClusterWasOpenedWith(t *testing.T) {
 	assert.Equal(t, "ops-role", selected())
 
 	e.cfg.Vault.CandidateRoles = []string{"devops-role"}
-	e.cache.Invalidate(e.sess.Hash)
+	e.cache.Invalidate(e.sess.Hash, e.vaultID())
 	assert.Empty(t, selected(), "a role that is no longer allowed is not reported")
 }
 
@@ -262,7 +262,7 @@ func TestOpen_VaultRefusesCreds_422WithVaultMessage(t *testing.T) {
 
 func TestOpen_VaultTokenMissing_Unavailable(t *testing.T) {
 	e := newOpenerEnv(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess))
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
 	require.ErrorIs(t, err, apperr.ErrClusterUnavailable)
 }

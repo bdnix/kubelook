@@ -52,14 +52,14 @@ type OpenerDeps struct {
 	Credentials *Credentials
 	Sessions    *store.Sessions
 	Sealer      *crypto.Sealer
-	Vault       vault.API
+	Vaults      *vault.Directory
 	Clock       clock.Clock
 	Config      *config.Config
 	Audit       *audit.Recorder
 	Closers     *session.Registry
 	Log         *slog.Logger
 	// BlockLocal refuses loopback, link-local and unspecified addresses as the server of a cluster in the kubeconfigs
-	// of users (egress.blockLocalAddresses). Vault clusters are never guarded.
+	// of users and of the clusters of Vaults the operator did not choose (egress.blockLocalAddresses).
 	BlockLocal bool
 }
 
@@ -86,6 +86,7 @@ type entry struct {
 	expires  time.Time
 	lastUsed time.Time
 	vcred    vaultClusterCred // vault
+	guarded  bool             // vault: the server address goes through the egress guard
 	// remintPausedUntil: while Vault is unreachable, no re-mint is tried before this time (vault)
 	remintPausedUntil time.Time
 	kube              *kubeState // kubeconfig
@@ -350,10 +351,10 @@ func (f *flights) do(key string, fn func() error) error {
 	return c.err
 }
 
-func (o *Opener) auditIssued(ctx context.Context, id, mountPath, role, lease string) {
+func (o *Opener) auditIssued(ctx context.Context, id, vaultAddress, mountPath, role, lease string) {
 	err := o.d.Audit.Record(ctx, audit.Event{
 		Cluster: id, Verb: audit.VerbVaultCredentialIssued, Outcome: "success",
-		Details: map[string]any{"path": mountPath, "leaseId": lease, "role": role},
+		Details: map[string]any{"vault": vaultAddress, "path": mountPath, "leaseId": lease, "role": role},
 	})
 	if err != nil {
 		o.d.Log.Warn("recording credential issue", "error", err.Error())

@@ -9,6 +9,7 @@ import (
 )
 
 type addVaultRequest struct {
+	cluster.VaultSettings
 	Token string `json:"token"`
 }
 
@@ -19,18 +20,15 @@ type restoreRequest struct {
 }
 
 // registerCredentials mounts the credential endpoints. Without Credentials nothing is mounted;
-// the Vault endpoints need vault.address, and the kubeconfig endpoints answer 404 themselves
-// when kubeconfig.enabled is false. Unmounted paths get the standard API 404.
+// the kubeconfig endpoints answer 404 themselves when kubeconfig.enabled is false. Unmounted paths get the standard API 404.
 func (d Deps) registerCredentials(mux *http.ServeMux) {
 	if d.Credentials == nil {
 		return
 	}
 	mux.HandleFunc("POST /api/v1/credentials/restore", d.restoreCredentials)
-	if d.Config.Vault.Address != "" {
-		mux.HandleFunc("POST /api/v1/credentials/vault", d.addVaultToken)
-		mux.HandleFunc("POST /api/v1/credentials/vault/renew", d.renewVaultToken)
-		mux.HandleFunc("DELETE /api/v1/credentials/vault", d.removeVaultToken)
-	}
+	mux.HandleFunc("POST /api/v1/credentials/vault", d.addVaultToken)
+	mux.HandleFunc("POST /api/v1/credentials/vault/{id}/renew", d.renewVaultToken)
+	mux.HandleFunc("DELETE /api/v1/credentials/vault/{id}", d.removeVaultToken)
 	mux.HandleFunc("POST /api/v1/credentials/kubeconfig", d.addKubeconfig)
 	mux.HandleFunc("DELETE /api/v1/credentials/kubeconfig/{label}", d.removeKubeconfig)
 }
@@ -50,7 +48,7 @@ func (d Deps) addVaultToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, d.Log, fmt.Errorf("token is required: %w", ErrInvalid))
 		return
 	}
-	sealed, st, err := d.Credentials.AddVaultToken(r.Context(), s, req.Token)
+	sealed, st, err := d.Credentials.AddVaultToken(r.Context(), s, req.VaultSettings, req.Token)
 	if err != nil {
 		writeError(w, r, d.Log, err)
 		return
@@ -82,7 +80,7 @@ func (d Deps) renewVaultToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, d.Log, ErrUnauthenticated)
 		return
 	}
-	st, err := d.Credentials.RenewVaultToken(r.Context(), s)
+	st, err := d.Credentials.RenewVaultToken(r.Context(), s, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, d.Log, err)
 		return
@@ -96,7 +94,7 @@ func (d Deps) removeVaultToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, d.Log, ErrUnauthenticated)
 		return
 	}
-	if err := d.Credentials.RemoveVaultToken(r.Context(), s); err != nil {
+	if err := d.Credentials.RemoveVaultToken(r.Context(), s, r.PathValue("id")); err != nil {
 		writeError(w, r, d.Log, err)
 		return
 	}

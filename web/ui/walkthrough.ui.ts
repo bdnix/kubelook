@@ -173,9 +173,10 @@ test('12: find Settings, switch to the dark theme and replace the Vault token', 
   await page.getByRole('menuitem', { name: 'Settings' }).click();
   await page.getByLabel('Theme').selectOption('dark');
   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark');
-  await page.getByLabel('Paste a new Vault token').fill('hvs.example');
-  await button(page, 'Replace Vault token').click();
-  await expect(page.getByLabel('Paste a new Vault token')).toHaveValue('');
+  await button(page, 'New token for vault.example.com').click();
+  await page.getByLabel('New token', { exact: true }).fill('hvs.example');
+  await button(page, 'Use the new token').click();
+  await closeToast(page, 'Replaced the token for vault.example.com');
   await screen(page, '12-settings');
 });
 

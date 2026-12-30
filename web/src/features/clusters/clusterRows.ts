@@ -2,8 +2,8 @@ import type { ClusterEntry, Source } from './useClusters';
 
 export interface ClusterRow {
   cluster: ClusterEntry;
-  /** Opens with a Vault credential: it can have roles, and cannot be opened while Vault is down. */
-  vault: boolean;
+  /** Its Vault cannot be reached, so it cannot be opened: the name of that Vault. */
+  vaultDown?: string;
   favourite: boolean;
   /** Tells apart clusters that share a name; absent when the name says enough. */
   note?: string;
@@ -14,18 +14,24 @@ export interface ClusterRow {
  * from is not part of the list.
  */
 export function clusterRows(sources: Source[], favourites: string[]): ClusterRow[] {
-  const all = sources.flatMap((s) => s.clusters.map((cluster) => ({ cluster, vault: s.type === 'vault' })));
+  const all = sources.flatMap((s) => s.clusters.map((cluster) => ({ cluster, source: s })));
   const pinned = new Set(favourites);
   const seen = new Map<string, number>();
-  for (const { cluster } of all) seen.set(cluster.name, (seen.get(cluster.name) ?? 0) + 1);
+  const inVaults = new Map<string, number>();
+  for (const { cluster, source } of all) {
+    seen.set(cluster.name, (seen.get(cluster.name) ?? 0) + 1);
+    if (source.type === 'vault') inVaults.set(cluster.name, (inVaults.get(cluster.name) ?? 0) + 1);
+  }
   return all
-    .map((row): ClusterRow => {
-      const { id, name } = row.cluster;
-      const favourite = pinned.has(id);
+    .map(({ cluster, source }): ClusterRow => {
+      const row: ClusterRow = { cluster, favourite: pinned.has(cluster.id) };
+      const vault = source.type === 'vault';
+      if (vault && source.status === 'unreachable' && cluster.state === 'closed')
+        row.vaultDown = source.label;
+      if (vault && (inVaults.get(cluster.name) ?? 0) > 1) row.note = source.label;
       // The rest of the ID of a kubeconfig cluster, "file/context", is unique.
-      return !row.vault && (seen.get(name) ?? 0) > 1
-        ? { ...row, favourite, note: id.replace(/^k:/, '') }
-        : { ...row, favourite };
+      if (!vault && (seen.get(cluster.name) ?? 0) > 1) row.note = cluster.id.replace(/^k:/, '');
+      return row;
     })
     .sort(
       (a, b) =>

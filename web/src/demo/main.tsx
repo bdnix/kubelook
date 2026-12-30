@@ -5,8 +5,9 @@ import '../styles/theme.css';
 import { App } from '../App';
 import { createClient } from '../api/client';
 import { Toasts } from '../components/Toasts';
+import { vaultStatusStore } from '../state/vaultStatus';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { demoFetch, signIn } from './api';
+import { demoFetch, signIn, startVaults } from './api';
 import { DemoSocket } from './socket';
 
 // The whole app on the made-up cluster of data.ts, without a server: demo.html#/c/v%3Aprod/core/Pod opens a page.
@@ -28,6 +29,7 @@ const render = (visit: number) =>
     </StrictMode>,
   );
 
+startVaults().forEach(vaultStatusStore.getState().set);
 render(0);
 // Signing in leaves for GitHub or Google and comes back to a fresh page; here only the second half happens.
 let visits = 0;

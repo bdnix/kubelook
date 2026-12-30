@@ -13,7 +13,6 @@ const me = {
     kubeconfig: true,
     fileBrowser: true,
     nodeShell: false,
-    vault: true,
     helmVersion: 4,
     modules: {},
   },
@@ -23,7 +22,13 @@ const me = {
     logsLiveBufferLines: 3,
     vaultExpiryWarningSeconds: 1800,
   },
-  vault: null,
+  vault: {
+    id: 'main',
+    address: 'https://vault.example.com',
+    allowedAddresses: [],
+    mountPrefix: 'kubernetes/',
+    credsNamespace: 'itops',
+  },
   keyId: 'k1',
 };
 

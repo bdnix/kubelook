@@ -49,13 +49,17 @@ In the chart these come from Secrets that you create and name in the values: `en
 
 ### Vault
 
+Users can enter the roles, the mount prefix and the credentials namespace themselves for a Vault that is set up differently. The other
+settings hold for every Vault.
+
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `vault.address` | none | Vault URL. When empty the Vault path is off |
+| `vault.address` | none | Your Vault's URL. Users see it filled in when they add a token, and may enter another one |
+| `vault.allowedAddresses` | none | When set, users can use only these Vaults and `vault.address`. Without it a signed-in user can enter any address, which `egress.blockLocalAddresses` guards |
 | `vault.kubernetesMountPrefix` | `kubernetes/` | Where the cluster mounts live. A missing trailing slash is added |
 | `vault.credsNamespace` | `itops` | `kubernetes_namespace` sent when minting a credential: where Vault creates the temporary service account. The namespace must exist in the cluster |
 | `vault.clusterRoleBinding` | `true` | `cluster_role_binding` sent when minting. `true` needs Vault roles with `kubernetes_role_type=ClusterRole` |
-| `vault.candidateRoles` | none | The Vault roles checked on every cluster, in order of preference; the first allowed one is the default |
+| `vault.candidateRoles` | none | The Vault roles checked on every cluster, in order of preference; the first allowed one is the default. When empty, and for Vaults other than `vault.address`, Kubelook also lists the roles of each mount where the user's token may |
 | `vault.tokenTTL` | `30m` | `ttl` sent when minting. Credentials are not revoked at sign-out, so this is how long they outlive a session |
 | `vault.expiryWarning` | `30m` | Time left on a saved Vault token at which the console starts to warn the user |
 | `vault.remintBefore` | `5m` | A cluster credential with less than this left is replaced by a fresh one. `0s` is read as the default |

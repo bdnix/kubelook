@@ -43,6 +43,9 @@ const VAULT = ['prod', 'staging', 'dev'].map((name) => ({
 }));
 
 const VAULT_STATUS = {
+  id: 'main',
+  label: 'vault.example.com',
+  address: 'https://vault.example.com',
   displayName: 'ada',
   entityId: 'demo',
   expiresAt: ago(-480),
@@ -54,6 +57,9 @@ const VAULT_STATUS = {
   expired: false,
 };
 
+/** The Vaults the user has tokens of when the demo starts. */
+export const startVaults = () => (state.empty ? [] : [VAULT_STATUS]);
+
 /** Signs the demo's user in, as the round trip to GitHub or Google would. */
 export function signIn(): void {
   state.signedIn = true;
@@ -63,7 +69,7 @@ const sources = () =>
   state.empty
     ? []
     : [
-        { type: 'vault', label: 'Vault', status: 'ok', clusters: VAULT },
+        { type: 'vault', vault: 'main', label: 'vault.example.com', status: 'ok', clusters: VAULT },
         {
           type: 'kubeconfig',
           label: 'laptop',
@@ -83,7 +89,6 @@ const me = () => ({
     kubeconfig: true,
     fileBrowser: true,
     nodeShell: true,
-    vault: true,
     helmVersion: 4,
     modules: {},
   },
@@ -93,7 +98,13 @@ const me = () => ({
     logsLiveBufferLines: 5000,
     vaultExpiryWarningSeconds: 1800,
   },
-  vault: null,
+  vault: {
+    id: 'main',
+    address: 'https://vault.example.com',
+    allowedAddresses: [],
+    mountPrefix: 'kubernetes/',
+    credsNamespace: 'itops',
+  },
   keyId: 'demo',
 });
 

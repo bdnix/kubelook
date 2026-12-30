@@ -6,12 +6,12 @@ import { useVaultStore } from './context';
 
 export const KEY_CHANGED_NOTICE =
   "Kubelook's encryption key was changed, so your saved Vault token and kubeconfigs can't be used anymore. Please paste your token and upload your kubeconfigs again.";
-export const TOKEN_EXPIRED_NOTICE = 'Your saved Vault token has expired. Paste a new token to continue.';
 
 interface RestoreResult {
   status: 'ok' | 'key_changed' | 'wrong_user' | 'expired' | 'invalid' | 'vault_unreachable';
   kind?: string;
   vault?: VaultStatus;
+  message?: string;
 }
 
 export interface RestoreState {
@@ -50,12 +50,13 @@ export function useRestore(): RestoreState {
                 if (!notices.includes(KEY_CHANGED_NOTICE)) notices.push(KEY_CHANGED_NOTICE);
                 break;
               case 'expired':
-                await store.remove(item.id);
-                if (r.kind === 'vault_token' && !notices.includes(TOKEN_EXPIRED_NOTICE))
-                  notices.push(TOKEN_EXPIRED_NOTICE);
+                // The copy stays, with the address and settings, until the user pastes a new token or removes it.
+                if (r.vault) vaultStatusStore.getState().set(r.vault);
+                else await store.remove(item.id);
                 break;
               case 'wrong_user':
               case 'invalid':
+                if (r.kind === 'vault_token' && r.message) notices.push(r.message);
                 await store.remove(item.id);
                 break;
               case 'vault_unreachable':

@@ -31,7 +31,8 @@ test('a cluster asks for the role the first time, and the top bar switches it', 
           sources: [
             {
               type: 'vault',
-              label: 'Vault',
+              vault: 'main',
+              label: 'vault.example.com',
               status: 'ok',
               clusters: [
                 {

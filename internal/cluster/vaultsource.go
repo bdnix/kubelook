@@ -13,6 +13,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/bdnix/kubelook/internal/apperr"
+	"github.com/bdnix/kubelook/internal/egress"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/vault"
@@ -90,18 +91,23 @@ func (s *vaultSource) open(ctx context.Context, sess session.Session, ref Ref, r
 	if err != nil {
 		return nil, err
 	}
-	vc, err := o.d.Credentials.getVaultCred(ctx, sess)
+	saved, err := o.d.Credentials.getVault(ctx, sess, ref.VaultID)
 	if err != nil {
 		return nil, err
 	}
-	cc, err := o.d.Vault.ClusterConfig(ctx, vc.Token, ref.Mount)
+	vc := saved.Cred
+	cc, err := o.d.Vaults.API(vc.Address).ClusterConfig(ctx, vc.Token, ref.Mount)
 	if err != nil {
 		return nil, mapVaultError(err)
 	}
 	if cc.Host == "" || cc.CACert == "" {
 		return nil, errNoAPIConfig
 	}
-	cred, err := s.mint(ctx, ref, role, vc.Token, cc.Host, cc.CACert)
+	guarded := o.d.BlockLocal && !o.d.Vaults.Trusted(vc.Address)
+	if err := egress.CheckURL(cc.Host, guarded); err != nil {
+		return nil, err
+	}
+	cred, err := s.mint(ctx, ref, role, vc, cc.Host, cc.CACert)
 	if err != nil {
 		return nil, err
 	}
@@ -121,15 +127,15 @@ func (s *vaultSource) open(ctx context.Context, sess session.Session, ref Ref, r
 			return nil, err
 		}
 	}
-	return &entry{vcred: cred, role: role, server: cc.Host, expires: cred.ExpiresAt}, nil
+	return &entry{guarded: guarded, vcred: cred, role: role, server: cc.Host, expires: cred.ExpiresAt}, nil
 }
 
 // mint asks Vault for a new service account token and audits it.
-func (s *vaultSource) mint(ctx context.Context, ref Ref, role, vaultToken, host, ca string) (vaultClusterCred, error) {
+func (s *vaultSource) mint(ctx context.Context, ref Ref, role string, vc vaultCred, host, ca string) (vaultClusterCred, error) {
 	o := s.o
 	cfg := o.d.Config.Vault
-	c, err := o.d.Vault.Creds(ctx, vaultToken, ref.Mount, role, vault.CredsRequest{
-		Namespace: cfg.CredsNamespace, ClusterRoleBinding: cfg.ClusterRoleBinding(), TTL: cfg.TokenTTL.D(),
+	c, err := o.d.Vaults.API(vc.Address).Creds(ctx, vc.Token, ref.Mount, role, vault.CredsRequest{
+		Namespace: o.d.Credentials.credsNamespace(vc.VaultSettings), ClusterRoleBinding: cfg.ClusterRoleBinding(), TTL: cfg.TokenTTL.D(),
 	})
 	if err != nil {
 		return vaultClusterCred{}, mapVaultError(err)
@@ -139,7 +145,7 @@ func (s *vaultSource) mint(ctx context.Context, ref Ref, role, vaultToken, host,
 	if lease <= 0 {
 		lease = cfg.TokenTTL.D()
 	}
-	o.auditIssued(ctx, ref.ID, ref.Mount+"/creds/"+role, role, c.LeaseID)
+	o.auditIssued(ctx, ref.ID, vc.Address, ref.Mount+"/creds/"+role, role, c.LeaseID)
 	return vaultClusterCred{
 		Host: host, CACert: ca, Token: c.Token, ServiceAccount: c.ServiceAccount, LeaseID: c.LeaseID,
 		Role: role, MintedAt: now.UTC(), ExpiresAt: now.Add(lease).UTC(),
@@ -212,11 +218,11 @@ func (s *vaultSource) remint(ctx context.Context, e *entry) error {
 	if cur.ExpiresAt.Sub(o.d.Clock.Now()) > o.d.Config.Vault.RemintBefore.D() {
 		return nil // another caller got there first
 	}
-	vc, err := o.d.Credentials.getVaultCred(ctx, e.sess)
+	saved, err := o.d.Credentials.getVault(ctx, e.sess, e.ref.VaultID)
 	if err != nil {
 		return err
 	}
-	cred, err := s.mint(ctx, e.ref, cur.Role, vc.Token, cur.Host, cur.CACert)
+	cred, err := s.mint(ctx, e.ref, cur.Role, saved.Cred, cur.Host, cur.CACert)
 	if errors.Is(err, errVaultTokenGone) {
 		o.setDisconnected(e)
 	}
@@ -234,5 +240,6 @@ func (s *vaultSource) remint(ctx context.Context, e *entry) error {
 
 func (s *vaultSource) restConfig(e *entry) (*rest.Config, error) {
 	c := s.current(e)
-	return &rest.Config{Host: c.Host, TLSClientConfig: rest.TLSClientConfig{CAData: []byte(c.CACert)}}, nil
+	cfg := &rest.Config{Host: c.Host, TLSClientConfig: rest.TLSClientConfig{CAData: []byte(c.CACert)}}
+	return guardedRESTConfig(cfg, e.guarded), nil
 }

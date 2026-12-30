@@ -114,7 +114,7 @@ The console has no egress allowlist of its own. It refuses loopback and link-loc
 firewall or a NetworkPolicy. It must reach:
 
 - the API servers of every cluster (the `kubernetes_host` of each Vault mount, and the servers of uploaded kubeconfigs),
-- Vault (`vault.address`),
+- Vault (`vault.address`), and the other Vaults your users add (`vault.allowedAddresses` limits them),
 - the database (PostgreSQL),
 - Google and GitHub (`accounts.google.com`, `github.com`, `api.github.com`, or your GitHub Enterprise Server),
 - the Helm chart repositories and OCI registries your users add or you list in `helm.repositories`,

@@ -20,7 +20,6 @@ function me(over: Record<string, unknown> = {}) {
       kubeconfig: true,
       fileBrowser: true,
       nodeShell: false,
-      vault: true,
       helmVersion: 4,
       modules: {},
     },
@@ -30,7 +29,13 @@ function me(over: Record<string, unknown> = {}) {
       logsLiveBufferLines: 3,
       vaultExpiryWarningSeconds: 1800,
     },
-    vault: null,
+    vault: {
+      id: 'main',
+      address: 'https://vault.example.com',
+      allowedAddresses: [],
+      mountPrefix: 'kubernetes/',
+      credsNamespace: 'itops',
+    },
     keyId: 'k',
     ...over,
   };
@@ -115,19 +120,11 @@ describe('AppRoutes (signed in)', () => {
     expect(screen.getByRole('button', { name: 'Kubeconfig' })).toBeInTheDocument();
   });
 
-  it('the landing page hides the forms the server does not offer', async () => {
-    const features = {
-      kubeconfig: false,
-      fileBrowser: true,
-      nodeShell: false,
-      vault: false,
-      helmVersion: 4,
-      modules: {},
-    };
+  it('the landing page asks for a Vault token at once when the server takes no kubeconfigs', async () => {
+    const features = { kubeconfig: false, fileBrowser: true, nodeShell: false, helmVersion: 4, modules: {} };
     renderApp(<AppRoutes />, { client: signedIn({ sources: [], me: { features } }) });
-    expect(
-      await screen.findByText('This server accepts no credentials. Ask an administrator.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByLabelText('Vault token')).toBeInTheDocument();
+    expect(screen.queryByText('Which type of credentials?')).toBeNull();
   });
 
   it('treats a failing cluster list like an empty one', async () => {
@@ -198,7 +195,8 @@ describe('AppRoutes (signed in)', () => {
     const vaultSources = [
       {
         type: 'vault',
-        label: 'Vault',
+        vault: 'main',
+        label: 'vault.example.com',
         status: 'ok',
         clusters: [{ id: 'v:prod', name: 'prod', state: 'closed' }],
       },
@@ -214,13 +212,13 @@ describe('AppRoutes (signed in)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderApp(<AppRoutes />, { client, queryClient });
     expect(
-      await screen.findByText(/Open clusters keep working until their credentials expire/),
+      await screen.findByText(/open clusters keep working until their credentials expire/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Open prod\./ })).toBeDisabled();
 
     reachable = true;
     await queryClient.invalidateQueries({ queryKey: ['status'] });
-    await waitFor(() => expect(screen.queryByText(/Open clusters keep working/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/open clusters keep working/)).toBeNull());
     expect(screen.getByRole('link', { name: 'prod' })).toBeInTheDocument();
   });
 
@@ -233,7 +231,7 @@ describe('AppRoutes (signed in)', () => {
     });
     renderApp(<AppRoutes />, { client });
     await screen.findByRole('heading', { name: 'Choose a cluster' });
-    expect(screen.queryByText(/Open clusters keep working/)).toBeNull();
+    expect(screen.queryByText(/open clusters keep working/)).toBeNull();
   });
 
   it('unknown paths show "Page not found"', async () => {

@@ -48,4 +48,18 @@ describe('clusterRows', () => {
     );
     expect(rows.map(rowName)).toEqual(['dev', 'prod', 'prod (home/me)', 'prod (work/admin)']);
   });
+
+  it('names the Vault of clusters that share a name across Vaults', () => {
+    const eu = { ...vault(entry('v-1:prod', 'prod'), entry('v-1:eu', 'eu')), label: 'eu.example.com' };
+    const rows = clusterRows([{ ...vault(entry('v:prod', 'prod')), label: 'vault.example.com' }, eu], []);
+    expect(rows.map(rowName)).toEqual(['eu', 'prod (eu.example.com)', 'prod (vault.example.com)']);
+  });
+
+  it('says which Vault keeps a closed cluster from opening', () => {
+    const down: Source = {
+      ...vault(entry('v:a', 'a'), { ...entry('v:b', 'b'), state: 'open' }),
+      status: 'unreachable',
+    };
+    expect(clusterRows([down], []).map((r) => r.vaultDown)).toEqual(['Vault', undefined]);
+  });
 });

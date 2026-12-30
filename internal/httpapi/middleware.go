@@ -203,7 +203,7 @@ func securityHeaders(hsts bool) middleware {
 // audit record written while handling the request names who acted. A request whose user row
 // cannot be read carries no identity; the handler decides what that means.
 //
-// When the session holds a Vault token (creds != nil), the Vault entity ID and display name are added.
+// When the session holds a Vault token (creds != nil), its Vault identities are added.
 func auditIdentity(users *store.Users, creds *cluster.Credentials) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -211,7 +211,7 @@ func auditIdentity(users *store.Users, creds *cluster.Credentials) middleware {
 				if u, err := users.Get(r.Context(), s.UserID); err == nil {
 					id := audit.UserIdentity(u)
 					if creds != nil {
-						id.VaultEntityID, id.VaultDisplayName = creds.VaultIdentity(r.Context(), s)
+						id = id.WithVaults(creds.VaultIdentities(r.Context(), s))
 					}
 					r = r.WithContext(audit.WithIdentity(r.Context(), id))
 				}

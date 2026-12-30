@@ -44,6 +44,7 @@ type Server struct {
 	mounts       map[string]string        // "kubernetes/prod/" → type
 	configs      map[string]ClusterConfig // "kubernetes/prod" → config; missing → 404
 	creds        map[string]Creds         // "kubernetes/prod/creds/role" → creds
+	roles        map[string][]string      // "kubernetes/prod" → role names; missing → 403
 	credsErr     map[string]string        // same key → error message answered with HTTP 500
 	counts       map[string]int
 	capCalls     [][]string
@@ -103,6 +104,16 @@ func (s *Server) SetCreds(mount, role string, c Creds) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.creds[mount+"/creds/"+role] = c
+}
+
+// SetRoles lets every token list the roles of the mount.
+func (s *Server) SetRoles(mount string, names ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.roles == nil {
+		s.roles = map[string][]string{}
+	}
+	s.roles[mount] = names
 }
 
 // SetCredsError makes creds on mount and role fail with HTTP 500 and this message.
@@ -278,6 +289,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			data[p] = caps
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"data": data}, s.padBytes)
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/roles") && r.URL.Query().Get("list") == "true":
+		s.counts["roles"]++
+		names, found := s.roles[strings.TrimSuffix(path, "/roles")]
+		if !found {
+			writeErrors(w, http.StatusForbidden, "permission denied")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"keys": names}}, s.padBytes)
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/config"):
 		s.counts["config"]++
 		c, found := s.configs[strings.TrimSuffix(path, "/config")]

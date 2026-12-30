@@ -9,6 +9,7 @@ import {
   podOf,
   signIn,
   signInWithToken,
+  token,
 } from "../helpers";
 
 test.describe("the real stack in a browser", () => {
@@ -44,6 +45,44 @@ test.describe("the real stack in a browser", () => {
     const rail = clusterRail(page);
     await expect(rail.getByRole("link", { name: "alpha" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "beta" })).toHaveCount(0);
+  });
+
+  test("1b. add a second Vault with its own path; clusters of the same name show their Vault", async ({
+    page,
+  }) => {
+    await signInWithToken(page, "e2e-two-vaults");
+    const second = "kubelook-it-vault-two:8200";
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Vault token", exact: true }).click();
+    await page.getByLabel("Vault address").fill(`http://${second}`);
+    await page
+      .getByLabel("Vault token", { exact: true })
+      .fill(token("ERIN_TOKEN"));
+    await page
+      .getByRole("button", { name: "My Vault is set up differently" })
+      .click();
+    await page.getByLabel("Path of the clusters").fill("teams");
+    await page.getByRole("button", { name: "Add Vault token" }).click();
+    const rail = clusterRail(page);
+    await expect(
+      rail.getByRole("link", { name: "alpha (kubelook-it-vault:8200)" }),
+    ).toBeVisible();
+    await rail.getByRole("link", { name: `alpha (${second})` }).click();
+    await expect(
+      page
+        .getByRole("navigation", { name: "Resources" })
+        .getByRole("link", { name: "Pods" }),
+    ).toBeVisible();
+
+    // both come back after a reload, and removing one leaves the other
+    await page.goto("/settings");
+    await page.getByRole("button", { name: `Remove ${second}` }).click();
+    await expect(
+      rail.getByRole("link", { name: "alpha", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Remove kubelook-it-vault:8200" }),
+    ).toBeVisible();
   });
 
   test("2. pods are listed live: a new pod appears and a deleted one disappears without a reload", async ({

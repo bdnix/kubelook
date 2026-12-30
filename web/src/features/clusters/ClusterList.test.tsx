@@ -68,7 +68,12 @@ describe('ClusterList', () => {
   });
 
   it('does not offer to open a closed Vault cluster while Vault is unreachable', () => {
-    renderApp(<ClusterList sources={sources} favourites={[]} vaultUnreachable />);
+    renderApp(
+      <ClusterList
+        sources={sources.map((x) => (x.type === 'vault' ? { ...x, status: 'unreachable' as const } : x))}
+        favourites={[]}
+      />,
+    );
     expect(screen.queryByRole('link', { name: 'Open dev' })).toBeNull();
     expect(screen.getByRole('row', { name: /^dev/ })).toHaveTextContent('Vault is unreachable');
     expect(screen.getByRole('link', { name: 'Open prod' })).toBeInTheDocument();

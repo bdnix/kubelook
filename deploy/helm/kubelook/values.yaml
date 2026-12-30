@@ -41,7 +41,10 @@ auth:
     allowedOrgs: []
 
 vault:
+  # Your Vault. Users see it filled in when they add a token, and may enter another one.
   address: ""
+  # When set, users can use only these Vaults and the one above.
+  allowedAddresses: []
 
 debug:
   # The toolbox image of the debug toolkit and node shells, pinned to a digest by hack/pin-netshoot.sh.

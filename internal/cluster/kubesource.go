@@ -51,8 +51,8 @@ func (s *kubeSource) restConfig(e *entry) (*rest.Config, error) {
 	return guardedRESTConfig(cfg, s.o.d.BlockLocal), nil
 }
 
-// guardedRESTConfig makes every connection of cfg go through the egress guard. The address of a kubeconfig is
-// the user's, so connections to local and link-local addresses are refused when they are made, whatever name they
+// guardedRESTConfig makes every connection of cfg go through the egress guard. The address comes from
+// the user, so connections to local and link-local addresses are refused when they are made, whatever name they
 // were reached by, and a proxy of the environment or of the kubeconfig cannot move them elsewhere. This covers
 // the WebSocket exec dialer of client-go too, which dials through cfg.Dial.
 func guardedRESTConfig(cfg *rest.Config, blocked bool) *rest.Config {

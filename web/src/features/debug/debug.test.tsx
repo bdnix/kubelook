@@ -18,14 +18,20 @@ const meBody = (nodeShell: boolean) => ({
   csrfToken: 'c',
   settings: { favouriteClusters: null, watchIdleSeconds: 30, theme: 'light' },
   maintenanceBanner: '',
-  features: { kubeconfig: true, fileBrowser: true, nodeShell, vault: true, helmVersion: 4, modules: {} },
+  features: { kubeconfig: true, fileBrowser: true, nodeShell, helmVersion: 4, modules: {} },
   limits: {
     fileTransferBytes: 1,
     logsHistoryMaxLines: 1,
     logsLiveBufferLines: 1,
     vaultExpiryWarningSeconds: 1,
   },
-  vault: null,
+  vault: {
+    id: 'main',
+    address: 'https://vault.example.com',
+    allowedAddresses: [],
+    mountPrefix: 'kubernetes/',
+    credsNamespace: 'itops',
+  },
   keyId: 'k',
 });
 
