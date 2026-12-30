@@ -52,6 +52,8 @@ export interface Me {
   limits: MeLimits;
   vault: MeVault;
   keyId: string;
+  /** Kubelook runs on the user's own computer (`kubelook local`) and reads their kubeconfigs there. */
+  local?: { kubeconfigs: string };
 }
 
 export type MeState =

@@ -78,6 +78,9 @@ type Config struct {
 	GoogleSecret  string `json:"-"`
 	GitHubSecret  string `json:"-"`
 
+	// Local is set by NewLocal alone (kubelook local); nil on a server.
+	Local *Local `json:"-"`
+
 	warnings []string
 }
 

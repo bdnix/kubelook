@@ -36,6 +36,8 @@ type Deps struct {
 	HTTPClient   *http.Client // used for the code exchange; nil → http.DefaultClient
 	// Fail writes an error response (httpapi supplies it; auth cannot import httpapi).
 	Fail func(w http.ResponseWriter, r *http.Request, err error)
+	// Local says that a Link signs in instead of the providers.
+	Local bool
 }
 
 // Handlers serve the sign-in routes.
@@ -74,7 +76,10 @@ func (h *Handlers) names() []string {
 
 func (h *Handlers) listProviders(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string][]string{"providers": h.names()})
+	_ = json.NewEncoder(w).Encode(struct {
+		Providers []string `json:"providers"`
+		Local     bool     `json:"local,omitempty"`
+	}{h.names(), h.d.Local})
 }
 
 func (h *Handlers) redirectURL(provider string) string {

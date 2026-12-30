@@ -64,7 +64,7 @@ function roleOf(cluster: ClusterEntry | undefined): string | undefined {
   return cluster.selectedRole ?? (cluster.roles?.length === 1 ? cluster.roles[0] : undefined);
 }
 
-function UserMenu({ user }: { user: User }) {
+function UserMenu({ user, local }: { user: User; local: boolean }) {
   const signOut = useSignOut();
   const popup = usePopup();
   const showShortcuts = useShortcutHelp((s) => s.show);
@@ -96,16 +96,18 @@ function UserMenu({ user }: { user: User }) {
         <Menu.Item leftSection={<IconKeyboard size={14} />} onClick={() => showShortcuts(true)}>
           Keyboard shortcuts
         </Menu.Item>
-        <Menu.Item leftSection={<IconLogout size={14} />} onClick={() => void signOut()}>
-          Sign out
-        </Menu.Item>
+        {!local && (
+          <Menu.Item leftSection={<IconLogout size={14} />} onClick={() => void signOut()}>
+            Sign out
+          </Menu.Item>
+        )}
       </Menu.Dropdown>
     </Menu>
   );
 }
 
 /** The bar along the top: where the user is, the namespaces in view, the palette and the account. */
-export function TopBar({ user }: { user: User }) {
+export function TopBar({ user, local = false }: { user: User; local?: boolean }) {
   const page = currentPage(useLocation().pathname);
   const clusters = useClusters();
   const cluster = clusters.data?.flatMap((s) => s.clusters).find((c) => c.id === page.cluster);
@@ -136,7 +138,7 @@ export function TopBar({ user }: { user: User }) {
         <PageNamespaces page={page} open={cluster?.state === 'open'} />
         <CommandPalette />
         {cluster && role && <RoleMenu cluster={cluster} role={role} />}
-        <UserMenu user={user} />
+        <UserMenu user={user} local={local} />
       </div>
     </div>
   );

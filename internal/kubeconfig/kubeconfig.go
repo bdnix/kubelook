@@ -30,6 +30,7 @@ const (
 	Certificate AuthKind = "certificate"
 	Token       AuthKind = "token"
 	None        AuthKind = "none"
+	Plugin      AuthKind = "plugin" // only in the kubeconfigs of a Local
 )
 
 // ContextInfo describes one usable context.
@@ -151,7 +152,7 @@ func checkUser(name string, u *clientcmdapi.AuthInfo) (AuthKind, error) {
 	return None, nil
 }
 
-// RESTConfig builds a client configuration for one context from the in-memory data only. It
+// RESTConfig builds a client configuration for one context from the in-memory data. For an uploaded kubeconfig it
 // never reads files or the environment.
 func (f *File) RESTConfig(context string) (*rest.Config, error) {
 	if _, ok := f.raw.Contexts[context]; !ok {
@@ -160,6 +161,11 @@ func (f *File) RESTConfig(context string) (*rest.Config, error) {
 	cfg, err := clientcmd.NewNonInteractiveClientConfig(*f.raw, context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
 	if err != nil {
 		return nil, fmt.Errorf("building client config for context %q: %w", context, err)
+	}
+	if cfg.ExecProvider != nil { // only from a Local: Parse refuses them
+		// The terminal belongs to Kubelook, so a plugin cannot ask questions there. Most open a browser instead.
+		cfg.ExecProvider.StdinUnavailable = true
+		cfg.ExecProvider.StdinUnavailableMessage = "it asks for input: log in with it in a terminal first"
 	}
 	return cfg, nil
 }
