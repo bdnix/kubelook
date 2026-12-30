@@ -18,7 +18,19 @@ against fakes so far. The interface works but its screens are still being design
 each stage). The product has not been used against a real organisation's Vault. That gate is open ([`docs/security-review.md`](docs/security-review.md)), so only release candidates are
 published. Nothing has had an external security review.
 
-## Install
+## Try it on your computer
+
+No sign-in, no configuration, nothing to install in a cluster. Download the
+[release](https://github.com/bdnix/kubelook/releases) for your system and run it (macOS and Linux):
+
+```bash
+curl -fL https://github.com/bdnix/kubelook/releases/download/v<version>/kubelook-darwin-arm64.tar.gz | tar xz
+./kubelook local
+```
+
+Your browser opens with the clusters of `~/.kube`. More in [Kubelook on your own computer](docs/local.md).
+
+## Install it for a team
 
 Kubelook runs as one container. The supported way to run it is the Helm chart, on Kubernetes 1.35 or newer. You need:
 
@@ -73,9 +85,9 @@ verify them are in [Releasing](docs/releasing.md).
 Every action that changes something is written to the audit log with your account and the Vault identity behind it
 ([Operations](docs/operations.md)).
 
-## Try it on your machine
+## Run the whole stack for development
 
-The integration environment is the way to run the whole stack locally, against real systems.
+The integration environment runs a server installation locally, against real systems.
 It needs Docker on a cgroup v2 host, and Go.
 
 ```bash
@@ -86,6 +98,7 @@ make it-down
 
 ## Documentation
 
+- [Kubelook on your own computer](docs/local.md): `kubelook local`
 - [Deployment](docs/deployment.md): prerequisites, Secrets, install with a database file or a database server, ingress, outbound traffic, upgrades
 - [Configuration](docs/configuration.md): every setting, every environment variable, and the chart values
 - [Vault policy](docs/vault-policy.md): what users' tokens and Vault roles need

@@ -25,7 +25,7 @@ export function SignInPage() {
   const [params] = useSearchParams();
   const providers = useQuery({
     queryKey: ['auth', 'providers'],
-    queryFn: () => api.get<{ providers: string[] }>('/auth/providers'),
+    queryFn: () => api.get<{ providers: string[]; local?: boolean }>('/auth/providers'),
   });
   const error = signinErrorMessage(params.get('signin_error'));
 
@@ -39,7 +39,15 @@ export function SignInPage() {
         <p className="signin-tag">Kubernetes cluster explorer</p>
         <ErrorText message={error} />
         {providers.isError && <p>The sign-in options could not be loaded.</p>}
-        {providers.data?.providers.length === 0 && <p>No sign-in provider is configured.</p>}
+        {providers.data?.local && (
+          <p>
+            Go to the terminal where Kubelook runs, press Enter, and open the link it prints. If Kubelook has
+            stopped, start it again with <code>kubelook local</code>.
+          </p>
+        )}
+        {providers.data?.providers.length === 0 && !providers.data.local && (
+          <p>No sign-in provider is configured.</p>
+        )}
         <ul>
           {providers.data?.providers.map((p) => (
             <li key={p}>

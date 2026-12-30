@@ -58,7 +58,11 @@ function Home({
       <>
         <PageHeader
           title="Add your credentials"
-          note="They show your clusters. They are used for this session; this browser can keep a copy that only the server can open."
+          note={
+            me.local
+              ? `Kubelook found no kubeconfig in ${me.local.kubeconfigs}. Put one there and reload this page, or add a Vault token.`
+              : 'They show your clusters. They are used for this session; this browser can keep a copy that only the server can open.'
+          }
         />
         <AddCredentials kubeconfig={me.features.kubeconfig} />
       </>
@@ -105,6 +109,8 @@ function SignedIn({ me }: { me: Me }) {
   const sources = clusters.data?.map((s) =>
     vaultDown && s.vault === me.vault.id ? { ...s, status: 'unreachable' as const } : s,
   );
+  // Somebody who has other clusters and no token of that Vault does not care.
+  const usesServerVault = !sources?.length || sources.some((s) => s.vault === me.vault.id);
   // A failed list reads as "no clusters": the user can still add credentials.
   const hasClusters = clusters.isPending ? undefined : (sources?.length ?? 0) > 0;
   const page = currentPage(useLocation().pathname);
@@ -119,7 +125,7 @@ function SignedIn({ me }: { me: Me }) {
   const hasJobs = jobs.length > 0;
   return (
     <Layout
-      header={<TopBar user={me.user} />}
+      header={<TopBar user={me.user} local={me.local !== undefined} />}
       clusterRail={
         <ClusterRail
           sources={sources ?? []}
@@ -135,7 +141,7 @@ function SignedIn({ me }: { me: Me }) {
             maintenanceBanner={me.maintenanceBanner}
             sources={sources}
             vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
-            vaultDown={vaultDown ? me.vault.address : undefined}
+            vaultDown={vaultDown && usesServerVault ? me.vault.address : undefined}
             notices={restore.notices}
           />
         </>

@@ -73,6 +73,8 @@ type Deps struct {
 	Ender    Ender
 	Log      *slog.Logger
 	Cache    *DiscoveryCache // dropped when the Vault token changes; nil → none
+	// Local adds the kubeconfigs on this machine to every session (kubelook local); nil on a server.
+	Local *kubeconfig.Local
 }
 
 // Credentials manages the credentials of one signed-in user's sessions.
@@ -202,13 +204,17 @@ func (c *Credentials) openSessionCredential(ctx context.Context, sess session.Se
 	return pt, nil
 }
 
-// loadKubeconfigs returns the session's kubeconfigs sorted by label. One that no longer parses is skipped.
+// loadKubeconfigs returns the kubeconfigs of this machine, on one that has them, and the session's sorted by label. One
+// that no longer parses is skipped.
 func (c *Credentials) loadKubeconfigs(ctx context.Context, sess session.Session) ([]*kubeconfig.File, error) {
 	rows, err := c.d.Sessions.ListCredentials(ctx, sess.Hash, kindKubeconfig)
 	if err != nil {
 		return nil, err
 	}
 	files := make([]*kubeconfig.File, 0, len(rows))
+	if c.d.Local != nil {
+		files = append(files, c.d.Local.Files()...)
+	}
 	for _, r := range rows {
 		pt, err := c.openSessionCredential(ctx, sess, r.Sealed)
 		if err != nil {

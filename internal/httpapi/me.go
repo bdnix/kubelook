@@ -43,6 +43,11 @@ type meVault struct {
 	CredsNamespace   string   `json:"credsNamespace"`
 }
 
+// meLocal is there when Kubelook runs on the user's own machine (kubelook local).
+type meLocal struct {
+	Kubeconfigs string `json:"kubeconfigs"` // where they are read
+}
+
 type meResponse struct {
 	User              meUser         `json:"user"`
 	CSRFToken         string         `json:"csrfToken"`
@@ -52,6 +57,7 @@ type meResponse struct {
 	Limits            meLimits       `json:"limits"`
 	Vault             meVault        `json:"vault"`
 	KeyID             string         `json:"keyId"`
+	Local             *meLocal       `json:"local,omitempty"`
 }
 
 // me describes the session: who is signed in, the CSRF token, the user's settings and what the server offers.
@@ -76,7 +82,12 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 	for name, m := range c.Modules {
 		modules[name] = m.Enabled
 	}
+	var local *meLocal
+	if c.Local != nil {
+		local = &meLocal{Kubeconfigs: c.Local.Source()}
+	}
 	writeJSON(w, http.StatusOK, meResponse{
+		Local:             local,
 		User:              meUser{ID: u.ID, Provider: u.Provider, Email: u.Email, Name: u.Name},
 		CSRFToken:         s.CSRFToken,
 		Settings:          settings,

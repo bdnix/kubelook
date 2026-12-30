@@ -308,3 +308,13 @@ func TestLoad_VaultAddresses_MustBeAddresses(t *testing.T) {
 		require.ErrorContains(t, err, field+": This is not an address of a Vault")
 	}
 }
+
+func TestLocal_NoConfigurationFileCanSetIt(t *testing.T) {
+	for _, key := range []string{"local", "Local", "-"} {
+		_, err := config.Load(write(t, base+"\""+key+"\": {kubeDir: /home/ada/.kube}\n"), env(nil))
+		require.Error(t, err, key)
+	}
+	c, err := config.Load(write(t, base), env(nil))
+	require.NoError(t, err)
+	assert.Nil(t, c.Local)
+}

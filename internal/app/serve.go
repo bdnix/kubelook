@@ -71,6 +71,9 @@ type ServeOptions struct {
 type Ready struct {
 	Addr     string
 	Registry *session.Registry
+	// NewLink makes a sign-in link, and Kubeconfigs says where they are read (kubelook local only).
+	NewLink     func() (string, error)
+	Kubeconfigs string
 }
 
 // components are the constructed parts of the server; later steps wire more of them here.
@@ -90,6 +93,7 @@ type components struct {
 	hub          *watch.Hub
 	jobs         *jobs.Runner
 	handler      http.Handler
+	link         *auth.Link // kubelook local only
 }
 
 func (o *ServeOptions) defaults() {
@@ -148,6 +152,12 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		return fail(err)
 	}
 
+	if cfg.Local != nil {
+		if err := tidyLocal(ctx, cfg, db, o.Clock); err != nil {
+			return fail(err)
+		}
+	}
+
 	sealer, err := crypto.NewSealer(cfg.EncryptionKey, o.Rand)
 	if err != nil {
 		return fail(err)
@@ -187,7 +197,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	cache := cluster.NewDiscoveryCache(o.Clock, mgr.Registry())
 	creds := cluster.NewCredentials(cluster.Deps{
 		Sessions: store.NewSessions(db), Roles: store.NewClusterRoles(db, o.Clock), Sealer: sealer, Vaults: vaults,
-		Clock: o.Clock, Config: cfg, Audit: c.audit, Registry: mgr.Registry(), Ender: mgr, Log: log, Cache: cache,
+		Clock: o.Clock, Config: cfg, Audit: c.audit, Registry: mgr.Registry(), Ender: mgr, Log: log, Cache: cache, Local: newLocalKubeconfigs(cfg, log),
 	})
 	clusters := cluster.NewRegistry(cluster.RegistryDeps{
 		Credentials: creds, Vaults: vaults, Sessions: store.NewSessions(db), Cache: cache, Config: cfg, Log: log,
@@ -199,7 +209,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	})
 	clusters.SetStates(opener.StateOf)
 	c.opener = opener
-	kubeClients := kube.NewClients(kube.Deps{Config: opener, Clock: o.Clock, Closers: mgr.Registry(), Observe: c.metrics.ObserveKube, WrapTransport: tracing.Transport})
+	kubeClients := kube.NewClients(kube.Deps{Config: opener, Clock: o.Clock, Closers: mgr.Registry(), Observe: c.metrics.ObserveKube, WrapTransport: tracing.Transport, Explain: cfg.Local != nil})
 	publicURL, err := url.Parse(cfg.Server.PublicURL)
 	if err != nil {
 		return fail(fmt.Errorf("parsing server.publicURL: %w", err))
@@ -266,14 +276,22 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit, Enabled: cfg.FileBrowser.IsEnabled(),
 		MaxTransferBytes: cfg.FileBrowser.MaxTransferBytes, KeepAlive: mgr.KeepAlive,
 	}))
+	var signIn interface{ Register(*http.ServeMux) } = authHandlers
+	if cfg.Local != nil {
+		c.link = auth.NewLink(authHandlers, cfg.Local.UserName)
+		signIn = c.link
+	}
 	c.handler = httpapi.New(httpapi.Deps{
 		Config: cfg, Clock: o.Clock, Log: log, WebFS: webui.FS(), Sessions: mgr, Users: c.users,
-		Auth: authHandlers, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
+		Auth: signIn, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
 		Metrics:  metrics.New(metrics.Deps{Clients: kubeClients, Access: access, Clock: o.Clock, Prometheus: cfg.Prometheus}),
 		Debugger: execs.NewDebugger(execs.DebuggerDeps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit, Rand: o.Rand, Debug: cfg.Debug, NodeShell: cfg.NodeShell}), VaultMonitor: c.vaultMonitor, KeyID: sealer.KeyID(),
 		Ready:     func(ctx context.Context) error { return db.PingContext(ctx) },
 		Telemetry: c.metrics, Tracer: tracing.Tracer(),
 	})
+	if cfg.Local != nil {
+		c.handler = onlyHost(publicURL, c.handler)
+	}
 	return c, nil
 }
 
@@ -345,7 +363,7 @@ func newAuth(ctx context.Context, cfg *config.Config, o ServeOptions, log *slog.
 	return auth.NewHandlers(auth.Deps{
 		Providers: providers, PublicURL: cfg.Server.PublicURL, Sealer: sealer, Clock: o.Clock, Rand: o.Rand,
 		CookieSecure: cfg.CookieSecure(), Users: c.users, Sessions: c.sessions, Audit: c.audit, Log: log,
-		HTTPClient: hc, Fail: httpapi.ErrorWriter(log),
+		HTTPClient: hc, Fail: httpapi.ErrorWriter(log), Local: cfg.Local != nil,
 	}), nil
 }
 
@@ -378,6 +396,11 @@ func Serve(ctx context.Context, cfg *config.Config, o ServeOptions) error {
 			return fmt.Errorf("listening on %s: %w", cfg.Server.ListenAddress, err)
 		}
 	}
+	if cfg.Local != nil {
+		if err := checkLoopback(ln.Addr()); err != nil {
+			return err
+		}
+	}
 	for _, w := range cfg.Warnings() {
 		c.log.Warn(w)
 	}
@@ -394,7 +417,11 @@ func Serve(ctx context.Context, cfg *config.Config, o ServeOptions) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 	if o.OnReady != nil {
-		o.OnReady(Ready{Addr: ln.Addr().String(), Registry: c.sessions.Registry()})
+		r := Ready{Addr: ln.Addr().String(), Registry: c.sessions.Registry()}
+		if c.link != nil {
+			r.NewLink, r.Kubeconfigs = c.link.New, cfg.Local.Source()
+		}
+		o.OnReady(r)
 	}
 
 	select {

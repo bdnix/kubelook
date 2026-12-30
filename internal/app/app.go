@@ -18,7 +18,7 @@ import (
 	"github.com/bdnix/kubelook/internal/version"
 )
 
-const usage = "usage: kubelook <serve|audit-cleanup|version>"
+const usage = "usage: kubelook <local|serve|audit-cleanup|version>"
 
 // Main is the whole program. args excludes the program name. It returns the exit code.
 func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -41,6 +41,8 @@ func mainWithContext(ctx context.Context, args []string, stdout, stderr io.Write
 	case "version":
 		_, _ = fmt.Fprintln(stdout, version.String())
 		return 0
+	case "local":
+		return local(ctx, args[1:], os.Stdin, stdout, stderr, getenv)
 	case "serve":
 		return serve(ctx, stdout, stderr, getenv)
 	case "audit-cleanup":

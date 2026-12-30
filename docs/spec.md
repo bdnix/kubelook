@@ -6,6 +6,8 @@ Last updated: 2026-11-15
 
 Kubelook is a browser-based Kubernetes console. Users sign in with Google or GitHub, then add a Vault token or an uploaded kubeconfig, and get full day-2 operations on every cluster that credential reaches, with no desktop install.
 
+It also runs on a person's own computer, for that person alone: `kubelook local` ([local.md](local.md)).
+
 **Problem.** Engineers need to investigate and operate many Kubernetes clusters, and cluster access is brokered through Vault. They need one place in the browser where a Vault token, or a kubeconfig, opens exactly the clusters they are allowed to see. They shouldn't need a kubeconfig or cluster credentials set up on their machines: a Vault token they already have, or an uploaded kubeconfig, is enough.
 
 **Goals**
@@ -108,6 +110,17 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 3. Supported auth: embedded client certificates and bearer tokens. These are static: the console never renews or rewrites a kubeconfig.
 4. Rejected with a clear message: file-path references (`client-certificate`, `client-key`, `certificate-authority`, `tokenFile`), username and password, any `auth-provider` (OIDC included), and any user entry that uses an `exec` credential plugin. The console never runs commands from a kubeconfig; `exec` plugins are not supported. This rules out the kubeconfigs that EKS and GKE generate, and the ones AKS generates for clusters that use Microsoft Entra ID, because they use `exec` plugins and would also need cloud credentials on the server. (AKS clusters without Entra ID hand out certificate-based kubeconfigs, which work.) Those clusters are reached through Vault, or through a kubeconfig with an embedded token, such as one built from a Vault-minted service account token.
 5. The console blocks only local addresses itself. A kubeconfig's server URL may not resolve to a loopback or link-local address, which includes the cloud metadata address `169.254.169.254` (`egress.blockLocalAddresses`, on by default; see the Security model). Beyond that it connects to whatever address a kubeconfig names, so whoever deploys it must restrict its outbound traffic with a firewall or network policy, for example to the cluster API servers, Vault, the database, Google or GitHub, and the Helm repositories and OCI registries users may install from. A plain Kubernetes NetworkPolicy filters by IP address and port, not by host name. An allowlist that leaves out Helm sources disables installing charts from them.
+
+### Path C: `kubelook local`
+
+`kubelook local` is for one person on their own computer.
+
+1. It listens on the loopback address only, and answers requests for that address only.
+2. A link that it prints and opens takes the place of Google and GitHub sign-in. It works once; Enter in the terminal makes a new one. Every start ends the sessions of the one before.
+3. The kubeconfigs of the person are read where they are (`~/.kube`, `KUBECONFIG` or `--kube-dir`), by kubectl's rules: file references and `exec` credential plugins work, and so do clusters on local addresses. Nothing is uploaded.
+4. Vault works as in Path A.
+5. The key, the database and the log are in the person's configuration directory. There is nothing to configure.
+6. None of it is reachable from a configuration file, so a server can't be switched into it.
 
 ### Sessions
 

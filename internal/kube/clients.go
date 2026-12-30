@@ -56,6 +56,8 @@ type Deps struct {
 	Observe Observer                          // nil → requests are not observed
 	// WrapTransport wraps the transport of every cluster\'s client (tracing); nil → none. It runs inside Observe.
 	WrapTransport func(http.RoundTripper) http.RoundTripper
+	// Explain tells the user why a cluster cannot be reached (kubelook local). A server keeps that in its log.
+	Explain bool
 }
 
 type cached struct {
@@ -188,7 +190,7 @@ func (f *factory) Discovery(ctx context.Context, sess session.Session, id string
 	f.mu.Unlock()
 	d, err := BuildDiscovery(c.built.Discovery)
 	if err != nil {
-		return nil, err
+		return nil, unreachable(err, f.d.Explain)
 	}
 	f.mu.Lock()
 	c.disco, c.discAt = d, f.d.Clock.Now()

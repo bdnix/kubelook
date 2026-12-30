@@ -2,7 +2,10 @@ import { EmptyState } from '../../components/EmptyState';
 import { Loading } from '../../components/Loading';
 import { clusterPath } from '../../lib/paths';
 import { Route, Routes, useParams } from 'react-router';
+import { IconPlugConnectedX } from '@tabler/icons-react';
+import { errorText } from '../credentials/errors';
 import { ApiError } from '../../api/client';
+import { useDiscovery } from '../../api/discovery';
 import { useOpenCluster } from '../../api/open';
 import { Banner } from '../../components/Banner';
 import { ChooseRole, useUndecided } from './Roles';
@@ -30,6 +33,8 @@ export function ClusterPage() {
   // Every page of the cluster needs it open: this is the one place that opens it.
   const undecided = useUndecided(cluster);
   const opened = useOpenCluster(cluster, known && !undecided);
+  // Without what the cluster serves no page can show anything, and an empty page would look like an empty cluster.
+  const discovery = useDiscovery(cluster, opened.status === 'open');
   // A link to a cluster that is not in the session (a kubeconfig that was never uploaded, or one that is gone).
   if (clusters.data && !clusters.data.some((s) => s.clusters.some((c) => c.id === cluster))) {
     return <NoAccessPage reason="unknown" />;
@@ -52,6 +57,20 @@ export function ClusterPage() {
     return <Banner kind="error">{opened.error.message}</Banner>;
   }
   if (opened.status === 'opening') return <Loading label="Opening the cluster…" lines={8} />;
+  if (discovery.isError && !discovery.data)
+    return (
+      <EmptyState
+        title="No connection to the cluster"
+        icon={<IconPlugConnectedX size={24} stroke={1.5} />}
+        actions={[
+          { label: 'Try again', primary: true, onClick: () => void discovery.refetch() },
+          { label: 'All clusters', to: '/' },
+        ]}
+      >
+        {errorText(discovery.error)}
+      </EmptyState>
+    );
+  if (discovery.isPending) return <Loading label="Opening the cluster…" lines={8} />;
   return (
     <Routes>
       {/* Absolute: a relative link would encode the already encoded ID a second time. */}

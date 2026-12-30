@@ -234,6 +234,29 @@ describe('AppRoutes (signed in)', () => {
     expect(screen.queryByText(/open clusters keep working/)).toBeNull();
   });
 
+  it('does not mention a Vault that is down to somebody who does not use it', async () => {
+    const client = signedIn({
+      sources: twoClusters.map((s) => ({ ...s, type: 'kubeconfig', vault: undefined })),
+      extra: {
+        'GET /status': () => jsonResponse({ vault: { configured: true, reachable: false, since: null } }),
+      },
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp(<AppRoutes />, { client, queryClient });
+    await screen.findByRole('heading', { name: 'Choose a cluster' });
+    await waitFor(() => expect(queryClient.getQueryData(['status'])).toBeDefined());
+    expect(screen.queryByText(/is unreachable/)).toBeNull();
+  });
+
+  it("on the user's own computer, says where kubeconfigs are read and offers no sign-out", async () => {
+    const local = { local: { kubeconfigs: '/home/ada/.kube' } };
+    renderApp(<AppRoutes />, { client: signedIn({ sources: [], me: local }) });
+    expect(await screen.findByText(/found no kubeconfig in \/home\/ada\/\.kube/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Account: Ann' }));
+    expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
+  });
+
   it('unknown paths show "Page not found"', async () => {
     renderApp(<AppRoutes />, { client: signedIn(), route: '/nope/never' });
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
