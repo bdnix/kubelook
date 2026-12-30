@@ -121,7 +121,7 @@ PLAN.md              the current implementation plan, with the status of every s
 ### The whole stack, on your machine
 
 `make it-up` builds the image (or loads the archive named by `KUBELOOK_IMAGE_ARCHIVE`) and starts everything the product talks
-to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and two mounts of that cluster (`kubernetes/alpha` and
+to: one kind cluster (`alpha`, Kubernetes 1.37), Vault with tokens, policies and three mounts of that cluster (`teams/alpha`, for the tests of a second Vault, `kubernetes/alpha` and
 `kubernetes/beta`, so Kubelook sees two clusters with different roles), a database server (PostgreSQL), an OCI registry, and a
 stand-in for Google and GitHub sign-in. Kubelook runs next to them as two replicas sharing that database: replica 1 at `http://localhost:18080` and
 `:18081`, replica 2 at `:18082`. `hack/it-kubelook.sh` creates, restarts, stops and kills the

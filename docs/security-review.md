@@ -38,8 +38,10 @@ fills fixed queries with escaped names.
 
 ## What the egress guard does not cover
 
-The guard checks addresses that a user supplies. It does not apply to the addresses of the deployment's own settings (Vault, Google,
-GitHub, the database, per-cluster Prometheus, organisation-wide Helm repositories) or to the API servers of Vault clusters, which Vault
+The guard checks addresses that a user supplies: also a Vault that is neither `vault.address` nor in `vault.allowedAddresses`, and the API
+servers of the clusters found in such a Vault. A signed-in user can therefore make the console send a request to any other address it can
+reach, as with a kubeconfig; `vault.allowedAddresses` ends that for Vaults. The guard does not apply to the addresses of the deployment's own settings (Vault, Google,
+GitHub, the database, per-cluster Prometheus, organisation-wide Helm repositories) or to the API servers of the clusters in the deployment's Vaults, which Vault
 administrators set. Private ranges stay reachable on purpose, because clusters live there, so the console has no egress allowlist of its
 own: whoever deploys it restricts its outbound traffic with a firewall or a NetworkPolicy ([deployment.md](deployment.md)). A
 NetworkPolicy filters by IP address and cannot express "Google and GitHub" by name.

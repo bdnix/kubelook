@@ -312,9 +312,9 @@ walkthrough show it.
 
 | Step | What | Status |
 | --- | --- | --- |
-| U12.1 | **Several Vaults on the server.** A token is added with an address (none: `vault.address`) and, for that Vault only, optional role names, mount path and credentials namespace. Each Vault has its own expiry, Renew and Remove. `vault.allowedAddresses` limits the addresses. Addresses that are not the operator's, and the API servers of their clusters, are under the egress guard. A token is only ever sent to the address it was added for. An audit record names the identity of the Vault its cluster belongs to | todo |
-| U12.2 | **Role names are looked up.** Without configured or entered role names, Kubelook lists the roles of each mount where the token may; the configured ones are tried as well | todo |
-| U12.3 | **The interface.** The form asks for the address (filled in with the server's) and the token, with the optional settings folded away; Settings lists every Vault with its state, Renew, a new token and Remove; banners name the Vault; clusters of the same name show their Vault | todo |
+| U12.1 | **Several Vaults on the server.** A token is added with an address (none: `vault.address`) and, for that Vault only, optional role names, mount path and credentials namespace. Each Vault has its own expiry, Renew and Remove. `vault.allowedAddresses` limits the addresses. Addresses that are not the operator's, and the API servers of their clusters, are under the egress guard. A token is only ever sent to the address it was added for. An audit record names the identity of the Vault its cluster belongs to | done |
+| U12.2 | **Role names are looked up.** Without configured or entered role names, Kubelook lists the roles of each mount where the token may; the configured ones are tried as well | done |
+| U12.3 | **The interface.** The form asks for the address (filled in with the server's) and the token, with the optional settings folded away; Settings lists every Vault with its state, Renew, a new token and Remove; banners name the Vault; clusters of the same name show their Vault | done |
 | U12.4 | **Whole-stack tests and documents.** An integration test with two Vault addresses, the chart, the spec, the configuration, Vault and security documents | todo |
 
 **Acceptance.** `make verify`, `make test-ui`, `make it`, `make e2e` green; CI green.

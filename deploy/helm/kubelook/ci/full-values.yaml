@@ -32,6 +32,7 @@ auth:
     apiBaseURL: https://ghe.example.org/api/v3
 vault:
   address: https://vault.example.org
+  allowedAddresses: [https://vault.eu.example.org]
   kubernetesMountPrefix: k8s/
   credsNamespace: ops
   clusterRoleBinding: false

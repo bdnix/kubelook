@@ -49,8 +49,8 @@ With a database file there is one replica: a restart ends every connection, and 
 ## When Vault is unreachable
 
 Clusters that are already open keep working until their current Kubernetes credentials expire; they cannot be re-minted until Vault is
-back. Opening a new Vault cluster fails with "Vault is unreachable, so this cluster can't be opened right now". Kubeconfig clusters keep
-working. A banner says that Vault is unreachable, and the console retries in the background (the integration test
+back. Opening a new Vault cluster fails with "Vault is unreachable, so this cluster can't be opened right now". Kubeconfig clusters and the
+clusters of other Vaults keep working. A banner says which Vault is unreachable, and the console retries in the background (the integration test
 `TestKubeconfig_KeepsWorkingWhileVaultIsDown_AndRestoresFromTheSealedCopy` covers the kubeconfig part).
 
 ## Metrics
@@ -87,7 +87,7 @@ header. Secrets, tokens, Secret values, file contents and log lines are never lo
 
 Every audit record is also one JSON line, with `"audit": true`, and a row of the table `audit_events`. The fields are: `time`,
 `recorded` (false when the database insert failed), `account` (provider, subject, email of the Google or GitHub account), `vault` (the
-identity behind the Vault token), `kube` (the kubeconfig context and user, for kubeconfig clusters), `cluster`, `namespace`, `verb`,
+identity in the Vault the cluster comes from), `kube` (the kubeconfig context and user, for kubeconfig clusters), `cluster`, `namespace`, `verb`,
 `resource` (kind and name), `outcome` and `details`. An action that changes something has two records with the same
 `details.requestId`: one before it with outcome `requested` (if it cannot be written, the action is refused) and one after with
 `success` or `failure`. Details never carry a token, a password, a secret, content or a value. `TestAudit_EveryMutationHasARequestedAndAnOutcomeRecordWithTheAccountAndTheVaultIdentity`

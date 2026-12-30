@@ -18,6 +18,7 @@ For each cluster the user may use:
 | --- | --- |
 | `kubernetes/<cluster>/config` | `read` |
 | `kubernetes/<cluster>/creds/<role>` | `update` |
+| `kubernetes/<cluster>/roles` | `list`, only when Kubelook should find the role names itself |
 
 `create` on the creds path is not enough: the path handles only the update operation, so Vault treats every write to it as an update
 and Kubelook counts only `update`. The integration test `TestVault_Discovery_ListsExactlyTheClustersThePoliciesAllow` checks this on a
@@ -43,7 +44,9 @@ path "kubernetes/beta/creds/devops-role"  { capabilities = ["update"] }
   Both settings are global, so every role on every cluster must fit them.
 - Kubelook asks for `ttl` equal to `vault.tokenTTL`. Vault caps it at the role's `token_max_ttl`. Kubernetes refuses service account
   tokens shorter than 10 minutes.
-- The roles to try are listed in `vault.candidateRoles`, in order of preference. A role that is not in the list is never offered.
+- The roles to try are listed in `vault.candidateRoles`, in order of preference. On `vault.address` a role that is
+  not in the list is never offered. Without a list, and for any other Vault a user adds, Kubelook also tries the roles the mount lists,
+  where the token may list them, unless the user names the roles.
 
 ## Several roles on one cluster
 

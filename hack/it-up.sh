@@ -31,7 +31,7 @@ fi
 # 2. Vault, PostgreSQL and the identity stand-in, while the cluster starts. kind creates the Docker network "kind".
 for _ in $(seq 1 120); do docker network inspect kind >/dev/null 2>&1 && break; sleep 1; done
 docker network inspect kind >/dev/null 2>&1 || { cat "$ROOT/.it/kind-alpha.log" >&2; exit 1; }
-container_running kubelook-it-vault || { remove_container kubelook-it-vault; docker run -d --name kubelook-it-vault --network kind --cap-add IPC_LOCK \
+container_running kubelook-it-vault || { remove_container kubelook-it-vault; docker run -d --name kubelook-it-vault --network kind --network-alias kubelook-it-vault-two --cap-add IPC_LOCK \
   -p 127.0.0.1:18200:8200 -e VAULT_DEV_ROOT_TOKEN_ID=root -e VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200 \
   hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6 >/dev/null; }
 container_running kubelook-it-db || { remove_container kubelook-it-db; docker run -d --name kubelook-it-db --network kind \

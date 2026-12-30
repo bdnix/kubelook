@@ -17,9 +17,10 @@ import (
 type vaultAnswer struct {
 	Sealed string `json:"sealed"`
 	Vault  struct {
-		TTLSeconds int  `json:"ttlSeconds"`
-		CanRenew   bool `json:"canRenew"`
-		Renewable  bool `json:"renewable"`
+		ID         string `json:"id"`
+		TTLSeconds int    `json:"ttlSeconds"`
+		CanRenew   bool   `json:"canRenew"`
+		Renewable  bool   `json:"renewable"`
 	} `json:"vault"`
 }
 
@@ -179,12 +180,12 @@ func TestVault_Renew_ExtendsTheTokenUntilItsExplicitMaximum(t *testing.T) {
 			CanRenew   bool `json:"canRenew"`
 		} `json:"vault"`
 	}
-	require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, "/api/v1/credentials/vault/renew", nil, &renewed))
+	require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, "/api/v1/credentials/vault/"+first.Vault.ID+"/renew", nil, &renewed))
 	assert.Greater(t, renewed.Vault.TTLSeconds, first.Vault.TTLSeconds-60, "the renewed token has its time back")
 
 	// the token's explicit maximum is 25 minutes: renewing keeps working until it is reached
 	it.Eventually(t, 60*time.Second, func() bool {
-		c.JSON(http.MethodPost, "/api/v1/credentials/vault/renew", nil, &renewed)
+		c.JSON(http.MethodPost, "/api/v1/credentials/vault/"+first.Vault.ID+"/renew", nil, &renewed)
 		return !renewed.Vault.CanRenew
 	}, "canRenew becomes false once the explicit maximum TTL is reached")
 }
@@ -269,4 +270,47 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 		return s == http.StatusOK
 	}, "opening beta works again")
 	assert.True(t, reachable(), "a successful call marks Vault reachable again")
+}
+
+// TestVault_ASecondVault_WithItsOwnPathAndRoles is a user who brings a Vault the operator did not configure.
+func TestVault_ASecondVault_WithItsOwnPathAndRoles(t *testing.T) {
+	c := signedIn(t, "vault-second")
+	status, main, _ := addToken(t, c, "ALICE_TOKEN")
+	require.Equal(t, http.StatusOK, status)
+
+	add := func(address string) (int, vaultAnswer, it.APIError) {
+		var ok vaultAnswer
+		var bad it.APIError
+		in := map[string]string{"address": address, "token": it.Token("ERIN_TOKEN"), "mountPrefix": "teams"}
+		status, data := c.Do(http.MethodPost, "/api/v1/credentials/vault", mustJSON(t, in), nil)
+		unmarshal(data, &ok)
+		unmarshal(data, &bad)
+		return status, ok, bad
+	}
+	status, second, apiErr := add("http://kubelook-it-vault-two:8200/ui/")
+	require.Equal(t, http.StatusOK, status, "%+v", apiErr)
+	assert.NotEqual(t, main.Vault.ID, second.Vault.ID)
+
+	id := "v-" + second.Vault.ID + ":alpha"
+	got := vaultClusters(t, c)
+	require.Len(t, got, 2, "clusters: %+v", got)
+	assert.Equal(t, id, got[0].ID)
+	assert.Equal(t, []string{"oncall"}, got[0].Roles, "the role was looked up in Vault")
+	assert.Equal(t, "v:alpha", got[1].ID)
+
+	status, st, apiErr := open(t, c, id, "")
+	require.Equal(t, http.StatusOK, status, "%+v", apiErr)
+	assert.Equal(t, "oncall", st.Role)
+	status, items := listItems(t, c, id, "core", "v1", "pods", "demo")
+	assert.Equal(t, http.StatusOK, status)
+	assert.NotEmpty(t, items)
+
+	require.Equal(t, http.StatusNoContent, c.JSON(http.MethodDelete, "/api/v1/credentials/vault/"+second.Vault.ID, nil, nil))
+	assert.Len(t, vaultClusters(t, c), 1, "the first Vault stays")
+
+	for _, address := range []string{"http://127.0.0.1:8200", "http://localhost:8200", "http://169.254.169.254"} {
+		status, _, apiErr = add(address)
+		assert.Equal(t, http.StatusUnprocessableEntity, status, address)
+		assert.Contains(t, apiErr.Error.Message, "local or link-local", address)
+	}
 }
