@@ -2,7 +2,7 @@
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please-action) from the Conventional Commit messages on
 `main`. Merging the release pull request publishes a release; nothing else publishes. Kubelook is
-deployed as a container (the image or the chart); standalone binaries are not published. Nothing is published from pull requests,
+deployed as a container (the image or the chart), and published as one binary per system for `kubelook local`. Nothing is published from pull requests,
 the merge queue, other branches or tags.
 
 ## How a release happens
@@ -23,6 +23,7 @@ Only a release publishes. Pull requests, the merge queue and builds of `main` th
 | --- | --- |
 | Image `ghcr.io/bdnix/kubelook` (amd64 and arm64) | tag `<version>`, and `<major>.<minor>` for a final version; a cosign signature, provenance, an SBOM per architecture |
 | Chart `oci://ghcr.io/bdnix/charts/kubelook` | version `<version>`, with `image.digest` set to that image's digest; the archive is also attached to the GitHub release |
+| Binaries for `kubelook local` (macOS and Linux, amd64 and arm64) | attached to the GitHub release as `kubelook-<system>.tar.gz`, with `checksums.txt` and provenance. They are not signed with an Apple certificate |
 
 The image that is published is the one the `build` job made and the tests used: the publishing job loads those archives and pushes
 them; nothing is rebuilt. Both jobs then check what they published: the signature and the attestations are verified from the registry
@@ -71,7 +72,7 @@ A released version is never published again. Fix forward: merge the fix, and mer
 
 ## Settings of the repository
 
-- **The `production` environment.** The release and publishing jobs (`release`, `publish-image`, `publish-deployment`) and the `netshoot`
+- **The `production` environment.** The release and publishing jobs (`release`, `publish-image`, `publish-cli`, `publish-deployment`) and the `netshoot`
   workflow declare `environment: production`. Restrict it to the `main` branch (*Settings → Environments → production → Deployment
   branches and tags*), so that a workflow edited on another branch cannot publish. Optionally add required reviewers: every
   publishing run then waits for an approval.

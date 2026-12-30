@@ -46,6 +46,16 @@ administrators set. Private ranges stay reachable on purpose, because clusters l
 own: whoever deploys it restricts its outbound traffic with a firewall or a NetworkPolicy ([deployment.md](deployment.md)). A
 NetworkPolicy filters by IP address and cannot express "Google and GitHub" by name.
 
+## Kubelook on a person's own computer
+
+`kubelook local` ([local.md](local.md)) gives up two protections of a server on purpose: it runs the credential plugins in the person's
+kubeconfigs, and it connects to local addresses. In exchange nobody else can reach it: it listens on the loopback address, refuses requests
+for any other host name (DNS rebinding) and signs in only whoever opens the one-time link from the terminal. Other programs of the same
+user are not kept out; they can read the kubeconfigs themselves. The link is visible for a moment in the arguments of the program that
+opens the browser; `--no-browser` avoids that on a computer with several users. Only `config.NewLocal` sets this mode, no
+configuration key does, and `Serve` refuses it on any address that is not loopback
+(`TestLocal_AnswersOnlyToItsOwnAddress`, `TestServe_LocalConfigurationOnAnotherAddress_IsRefused`).
+
 ## Open human gate
 
 The plan covers this with the integration suite, but a person must do it. The sign-off line is filled in by the repository owner.
