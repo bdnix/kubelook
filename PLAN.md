@@ -115,8 +115,8 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 3 | The whole interface: shell and every screen | code | 2 | done | [#84](https://github.com/bdnix/kubelook/pull/84) |
 | 9 | Prove the platform features on real systems | code | 1 | done | [#86](https://github.com/bdnix/kubelook/pull/86) |
 | 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | done | [#87](https://github.com/bdnix/kubelook/pull/87) |
-| 12 | Users bring their own Vaults | code + docs | 11 | in review | [#88](https://github.com/bdnix/kubelook/pull/88) |
-| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | todo | – |
+| 12 | Users bring their own Vaults | code + docs | 11 | done | [#88](https://github.com/bdnix/kubelook/pull/88) |
+| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | in progress | – |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | todo | – |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
@@ -306,7 +306,7 @@ walkthrough show it.
 
 # Stage 12 — Users bring their own Vaults
 
-**Status:** in review · **Pull request:** [#88](https://github.com/bdnix/kubelook/pull/88) · **Depends on:** 11 · **Needs:** D30
+**Status:** done · **Pull request:** [#88](https://github.com/bdnix/kubelook/pull/88) · **Depends on:** 11 · **Needs:** D30
 
 **Goal.** A user adds tokens of any number of Vaults, each with its address, and sees all their clusters in one list.
 
@@ -323,7 +323,7 @@ walkthrough show it.
 
 # Stage 13 — `kubelook local`: run it on a laptop
 
-**Status:** todo · **Pull request:** – · **Depends on:** 12 · **Needs:** D31
+**Status:** in progress · **Pull request:** – · **Depends on:** 12 · **Needs:** D31
 
 **Goal.** One command, and the browser shows the user's clusters. None of it can be switched on in `kubelook serve`.
 
@@ -332,6 +332,7 @@ walkthrough show it.
 | U13.1 | **The command.** Listens on the loopback address only, makes its own key and database in the user's configuration directory, and opens the browser with a one-time private link instead of a sign-in | todo |
 | U13.2 | **The user's kubeconfigs.** Every kubeconfig of `~/.kube`, or of `--kube-dir` or `KUBECONFIG`, with credential plugins, certificate files and local addresses, which `kubelook serve` keeps refusing | todo |
 | U13.3 | **Vault.** `--vault-url` fills in the form of Stage 12; the token is only ever entered in the browser | todo |
+| U13.3b | **A cluster that cannot be reached says so.** Found while trying the command with a stopped cluster: its overview showed zeros and "Everything runs as it should". Every page of such a cluster now says that there is no connection, with Try again; `kubelook local` adds the cause | todo |
 | U13.4 | **Published** as one file for macOS and Linux with each release; tests and documents | todo |
 
 **Acceptance.** `make verify`, `make test-ui`, `make it`, `make e2e` green; CI green.
