@@ -460,9 +460,37 @@ describe('ClusterPage', () => {
       </Routes>,
       {
         route: '/c/v%3Aprod/a/b/c/d',
-        client: fakeClient({ 'GET /clusters': () => jsonResponse(clusters('open')) }),
+        client: fakeClient({
+          'GET /clusters': () => jsonResponse(clusters('open')),
+          'GET /clusters/v%3Aprod/discovery': () => jsonResponse(discovery),
+        }),
       },
     );
+    expect(await screen.findByText('Page not found')).toBeInTheDocument();
+  });
+
+  it('says that there is no connection, on every page, until the cluster answers', async () => {
+    let up = false;
+    const message = "This cluster can't be reached.";
+    renderApp(
+      <Routes>
+        <Route path="/c/:cluster/*" element={<ClusterPage />} />
+      </Routes>,
+      {
+        route: '/c/v%3Aprod/a/b/c/d',
+        client: fakeClient({
+          'GET /clusters': () => jsonResponse(clusters('open')),
+          'GET /clusters/v%3Aprod/discovery': () =>
+            up
+              ? jsonResponse(discovery)
+              : jsonResponse({ error: { code: 'cluster_unreachable', message } }, 503),
+        }),
+      },
+    );
+    expect(await screen.findByText('No connection to the cluster')).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    up = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
   });
 });
