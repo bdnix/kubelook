@@ -35,7 +35,7 @@ main, after every job passed:  Release: prepare ──► Release: publish image
   multi-architecture image a release publishes. Each image is smoke-tested and scanned before it is handed over, so what is
   published is what was tested.
 - **Kubelook as a user meets it.** `e2e` runs the image as two replicas sharing a database server, next to real Vault, the sign-in
-  stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster twice, as `alpha` and `beta`, so Kubelook sees two
+  stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster as `alpha` and `beta`, so Kubelook sees two
   clusters with different roles. In it metrics-server and Flux run for real; of the other ecosystem components (cert-manager, KEDA,
   External Secrets, the Vault Secrets Operator, Gateway API, Trivy Operator, Karpenter) it has the real definitions
   and objects as their controllers write them (`hack/it-ecosystem.sh`). The browser suite runs first; then `make it` runs the store's and the audit log's tests against

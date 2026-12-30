@@ -253,7 +253,9 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 	// Vault leaves the network, so every call to it fails at once. (A paused Vault makes each call wait for the client's
 	// timeout instead; the handling is the same, only slower.)
 	it.Docker(t, "network", "disconnect", "kind", "kubelook-it-vault")
-	t.Cleanup(func() { it.TryDocker("network", "connect", "kind", "kubelook-it-vault") })
+	t.Cleanup(func() {
+		it.TryDocker("network", "connect", "--alias", "kubelook-it-vault-two", "kind", "kubelook-it-vault")
+	})
 
 	status, items := listItems(t, c, "v:alpha", "core", "v1", "pods", "demo")
 	assert.Equal(t, http.StatusOK, status, "an open cluster keeps working")
@@ -264,7 +266,7 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 	assert.Equal(t, "vault_unreachable", apiErr.Error.Code)
 	assert.False(t, reachable(), "a failed call marks Vault unreachable at once in /status")
 
-	it.Docker(t, "network", "connect", "kind", "kubelook-it-vault")
+	it.Docker(t, "network", "connect", "--alias", "kubelook-it-vault-two", "kind", "kubelook-it-vault")
 	it.Eventually(t, 30*time.Second, func() bool {
 		s, _, _ := open(t, c, "v:beta", "")
 		return s == http.StatusOK
