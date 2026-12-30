@@ -35,6 +35,14 @@ describe('SignInPage', () => {
     expect(await screen.findByText('No sign-in provider is configured.')).toBeInTheDocument();
   });
 
+  it("on the user's own computer, says how to get a new link", async () => {
+    const local = fakeClient({ 'GET /auth/providers': () => jsonResponse({ providers: [], local: true }) });
+    renderApp(<SignInPage />, { client: local, route: '/?signin_error=link' });
+    expect(await screen.findByText(/press Enter, and open the link it prints/)).toBeInTheDocument();
+    expect(screen.getByText('This link was used already.')).toBeInTheDocument();
+    expect(screen.queryByText('No sign-in provider is configured.')).toBeNull();
+  });
+
   it('says so when the providers cannot be loaded', async () => {
     const broken = fakeClient({
       'GET /auth/providers': () => jsonResponse({ error: { code: 'internal', message: 'x' } }, 500),
