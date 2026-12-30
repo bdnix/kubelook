@@ -43,7 +43,10 @@ export function mapNodes(nodes: MapNode[]): GraphNode[] {
 
 const KINDS = [
   'Ingress',
+  'Gateway',
+  'VirtualService',
   'HTTPRoute',
+  'GRPCRoute',
   'Service',
   'Deployment',
   'StatefulSet',
@@ -54,6 +57,8 @@ const KINDS = [
   'PersistentVolumeClaim',
   'HelmRelease',
 ];
+/** Explained only when the map shows one: few clusters have them. */
+const WHEN_SHOWN = ['Gateway', 'VirtualService', 'GRPCRoute'];
 const STATES: [GraphStatus & ('ok' | 'warning' | 'error'), string][] = [
   ['ok', 'Pod running'],
   ['warning', 'Pod pending'],
@@ -61,10 +66,11 @@ const STATES: [GraphStatus & ('ok' | 'warning' | 'error'), string][] = [
 ];
 
 /** What the icons and the dots mean. */
-export function Legend() {
+export function Legend({ nodes = [] }: { nodes?: { kind: string }[] }) {
+  const kinds = KINDS.filter((k) => !WHEN_SHOWN.includes(k) || nodes.some((n) => n.kind === k));
   return (
     <section aria-label="Legend" className="dash-legend">
-      {KINDS.map((kind) => (
+      {kinds.map((kind) => (
         <span key={kind}>
           <IconBadge icon={kindLook(kind).Icon} colour={kindLook(kind).colour} size={22} />
           {kind}

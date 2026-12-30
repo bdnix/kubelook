@@ -56,6 +56,7 @@ const MAP_KINDS = ['Deployment', 'DaemonSet', 'StatefulSet', 'Pod', 'Service', '
 function hasMap(group: string, kind: string): boolean {
   const core = group === '' || group === 'core';
   if (kind === 'Pod' || kind === 'Service') return core;
+  if (kind === 'VirtualService') return group === 'networking.istio.io';
   return MAP_KINDS.includes(kind) && !core;
 }
 

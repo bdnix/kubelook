@@ -35,7 +35,7 @@ export function ResourceMapPage({ cluster }: { cluster: string }) {
           <Banner kind="info">{`You may not list ${map.graph.omittedKinds.join(', ')}, so the map is drawn without them.`}</Banner>
         )}
         {map.graph?.leftOutNamespaces && map.graph.leftOutNamespaces.length > 0 && (
-          <Banner kind="info">{`${map.graph.leftOutNamespaces.join(', ')} could not be shown: a map watches at most 24 lists. Select fewer namespaces.`}</Banner>
+          <Banner kind="info">{`${map.graph.leftOutNamespaces.join(', ')} could not be shown: a map watches at most 28 lists. Select fewer namespaces.`}</Banner>
         )}
         {map.status === 'loading' && <Loading />}
         {map.graph && (
@@ -49,7 +49,7 @@ export function ResourceMapPage({ cluster }: { cluster: string }) {
             }}
           />
         )}
-        <Legend />
+        <Legend nodes={nodes} />
       </div>
     </>
   );

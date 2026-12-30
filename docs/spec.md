@@ -310,10 +310,11 @@ A live graph of the objects in the selected namespaces and the links between the
   | Service | the pods its selector matches |
   | Ingress | the Services of its backends and its TLS Secrets |
   | HTTPRoute, GRPCRoute | the Services of their backend references |
+  | Istio VirtualService | the Istio Gateways it takes traffic from, the Services it sends traffic to (mirrored traffic included) and the VirtualServices it delegates to. A host is matched by Istio's rule: a name without a dot is a Service in the same namespace, any other the full `<service>.<namespace>.svc.<cluster domain>` |
   | PersistentVolumeClaim, ConfigMap, Secret | the objects above that use them |
 
   A Helm release is not a cluster object, so the map derives it from the labels and annotations Helm puts on workloads and from its release Secrets.
-- **Where:** a "Resource Map" page per cluster, a panel in the Workloads overview, and a "Resources" map of related objects in the details of a Deployment, DaemonSet, StatefulSet, Pod, Service or Ingress.
+- **Where:** a "Resource Map" page per cluster, a panel in the Workloads overview, and a "Resources" map of related objects in the details of a Deployment, DaemonSet, StatefulSet, Pod, Service, Ingress or Istio VirtualService. Istio's objects have no pages of their own: they are under Custom Resources.
 - **Look and behaviour:** a force-directed graph with zoom, pan and drag. Each kind has its own colour and icon. Pods take the colour of their phase, with failed pods marked clearly. Hovering a node shows its main facts and a click opens its details view.
 - **Permissions:** a kind the user cannot list is left out, and the map draws the others. The backend never sends Secret or ConfigMap data to the browser for the map, only names and links.
 - **Known limits to document:** some references give no link (for example `configMapKeyRef`, projected volumes and an Ingress default backend), and a pod whose containers restart in a loop still shows the colour of its phase.

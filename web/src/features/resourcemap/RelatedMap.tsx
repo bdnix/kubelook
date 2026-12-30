@@ -42,7 +42,7 @@ export function RelatedMap({
           }}
         />
       )}
-      <Legend />
+      <Legend nodes={nodes} />
     </section>
   );
 }
