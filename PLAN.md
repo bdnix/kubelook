@@ -116,7 +116,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 9 | Prove the platform features on real systems | code | 1 | done | [#86](https://github.com/bdnix/kubelook/pull/86) |
 | 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | done | [#87](https://github.com/bdnix/kubelook/pull/87) |
 | 12 | Users bring their own Vaults | code + docs | 11 | done | [#88](https://github.com/bdnix/kubelook/pull/88) |
-| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | in progress | – |
+| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | in review | [#89](https://github.com/bdnix/kubelook/pull/89) |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | todo | – |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
@@ -323,7 +323,7 @@ walkthrough show it.
 
 # Stage 13 — `kubelook local`: run it on a laptop
 
-**Status:** in progress · **Pull request:** – · **Depends on:** 12 · **Needs:** D31
+**Status:** in review · **Pull request:** [#89](https://github.com/bdnix/kubelook/pull/89) · **Depends on:** 12 · **Needs:** D31
 
 **Goal.** One command, and the browser shows the user's clusters. None of it can be switched on in `kubelook serve`.
 
