@@ -117,7 +117,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | done | [#87](https://github.com/bdnix/kubelook/pull/87) |
 | 12 | Users bring their own Vaults | code + docs | 11 | done | [#88](https://github.com/bdnix/kubelook/pull/88) |
 | 13 | `kubelook local`: run it on a laptop | code + docs | 12 | done | [#89](https://github.com/bdnix/kubelook/pull/89) |
-| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | in progress | – |
+| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | in progress | [#91](https://github.com/bdnix/kubelook/pull/91) |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
 everything else runs in the order of the table. Stages 4–8 were folded into Stage 3 on 2026-12-25 (D17); their numbers
@@ -342,7 +342,7 @@ walkthrough show it.
 
 # Stage 10 — Documentation refresh, owner acceptance
 
-**Status:** in progress · **Pull request:** – · **Depends on:** 3, 9, 11, 12, 13
+**Status:** in progress · **Pull request:** [#91](https://github.com/bdnix/kubelook/pull/91) · **Depends on:** 3, 9, 11, 12, 13
 
 | Step | What | Status |
 | --- | --- | --- |
