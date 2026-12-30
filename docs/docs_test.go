@@ -145,11 +145,11 @@ func TestEveryEnvironmentVariableIsDocumented(t *testing.T) {
 }
 
 var (
-	link  = regexp.MustCompile(`\]\(([^)\s]+)[^)]*\)`)
+	link  = regexp.MustCompile(`(?:\]\(|src(?:set)?=")([^)\s"]+)`)
 	fence = regexp.MustCompile("(?ms)^```.*?^```")
 )
 
-// TestEveryRelativeLinkLeadsToAFile ignores links inside code fences, which are examples.
+// TestEveryRelativeLinkLeadsToAFile covers Markdown links and the pictures of HTML in it. It ignores links inside code fences, which are examples.
 func TestEveryRelativeLinkLeadsToAFile(t *testing.T) {
 	for _, f := range markdown(t) {
 		data, err := os.ReadFile(f)
