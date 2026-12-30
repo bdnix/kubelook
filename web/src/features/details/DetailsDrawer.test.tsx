@@ -35,6 +35,7 @@ const discovery = {
     res('apps', 'v1', 'deployments', 'Deployment'),
     res('apps', 'v1', 'replicasets', 'ReplicaSet'),
     res('batch', 'v1', 'jobs', 'Job'),
+    res('networking.istio.io', 'v1', 'virtualservices', 'VirtualService'),
     res('events.k8s.io', 'v1', 'events', 'Event'),
   ],
 };
@@ -165,6 +166,25 @@ describe('DetailsDrawer', () => {
     snapshot(1, [pod]);
     expect(await screen.findByRole('link', { name: 'ReplicaSet/web-abc' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Deployment/web' })).toBeInTheDocument();
+  });
+
+  it('an Istio VirtualService has the map of what it routes to, and no logs', async () => {
+    mount({ group: 'networking.istio.io', kind: 'VirtualService', name: 'web' });
+    await connected();
+    snapshot(1, [
+      {
+        apiVersion: 'networking.istio.io/v1',
+        kind: 'VirtualService',
+        metadata: { uid: 'v', name: 'web', namespace: 'ns' },
+      },
+    ]);
+    expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual([
+      'Overview',
+      'YAML',
+      'Events',
+      'Related',
+      'Resources',
+    ]);
   });
 
   it('non-pod kinds have no Files tab, and workloads have Logs', async () => {

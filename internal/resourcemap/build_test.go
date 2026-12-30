@@ -2,6 +2,7 @@ package resourcemap_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -203,6 +204,45 @@ func TestBuild_RoutesToTheirBackendServices(t *testing.T) {
 		"HTTPRoute/ns/r1 -> Service/ns/web (routes)",
 		"HTTPRoute/ns/r1 -> Service/ns2/api (routes)",
 	}, edges(g))
+}
+
+func TestBuild_IstioVirtualService_FromItsGatewaysToItsServices(t *testing.T) {
+	const api = "networking.istio.io/v1"
+	to := func(host string) map[string]any { return map[string]any{"destination": map[string]any{"host": host}} }
+	vs := o(api, "VirtualService", "shop", "store", map[string]any{"spec": map[string]any{
+		"gateways": []any{"mesh", "local", "istio-system/public", "missing"},
+		"http": []any{
+			map[string]any{"route": []any{to("web"), to("canary.shop.svc.cluster.local")}, "mirror": map[string]any{"host": "shadow"}},
+			map[string]any{"route": []any{to("web")}, "mirrors": []any{to("audit.ops.svc.corp.internal")}},
+			map[string]any{"delegate": map[string]any{"name": "checkout"}},
+			map[string]any{"delegate": map[string]any{"name": "api", "namespace": "ops"}},
+			map[string]any{"route": []any{to("api.example.com"), to("half.shop"), to("short.shop.svc"), to("")}},
+		},
+		"tls": []any{map[string]any{"route": []any{to("secure")}}},
+		"tcp": []any{map[string]any{"route": []any{to("db.shop.svc.cluster.local")}}},
+	}})
+	in := []*unstructured.Unstructured{
+		vs, o(api, "Gateway", "shop", "local", nil), o(api, "Gateway", "istio-system", "public", nil), o(api, "Gateway", "ops", "public", nil),
+		o(api, "VirtualService", "shop", "checkout", nil), o(api, "VirtualService", "ops", "api", nil), o("v1", "Service", "ops", "audit", nil),
+	}
+	for _, name := range []string{"web", "canary", "shadow", "secure", "db", "api", "half", "short"} {
+		in = append(in, o("v1", "Service", "shop", name, nil))
+	}
+	g := resourcemap.Build(in)
+	assert.Equal(t, []string{
+		"Gateway/istio-system/public -> VirtualService/shop/store (routes)",
+		"Gateway/shop/local -> VirtualService/shop/store (routes)",
+		"VirtualService/shop/store -> Service/ops/audit (routes)",
+		"VirtualService/shop/store -> Service/shop/canary (routes)",
+		"VirtualService/shop/store -> Service/shop/db (routes)",
+		"VirtualService/shop/store -> Service/shop/secure (routes)",
+		"VirtualService/shop/store -> Service/shop/shadow (routes)",
+		"VirtualService/shop/store -> Service/shop/web (routes)",
+		"VirtualService/shop/store -> VirtualService/ops/api (routes)",
+		"VirtualService/shop/store -> VirtualService/shop/checkout (routes)",
+	}, edges(g), "half.shop and short.shop.svc are not names Istio finds a Service by")
+	i := slices.IndexFunc(g.Nodes, func(n resourcemap.Node) bool { return n.Kind == "VirtualService" })
+	assert.Equal(t, "networking.istio.io", g.Nodes[i].Group, "the browser opens it by its group")
 }
 
 func TestBuild_PodNodesCarryThePhase_OthersNone(t *testing.T) {

@@ -72,6 +72,21 @@ kind: Service
 metadata: {name: app, namespace: %[1]s}
 spec: {selector: {app: app}, ports: [{port: 80}]}
 ---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata: {name: public, namespace: %[1]s}
+spec:
+  selector: {istio: ingressgateway}
+  servers: [{port: {number: 80, name: http, protocol: HTTP}, hosts: ["app.example.org"]}]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: app, namespace: %[1]s}
+spec:
+  hosts: [app.example.org]
+  gateways: [public]
+  http: [{route: [{destination: {host: app.%[1]s.svc.cluster.local, port: {number: 80}}}]}]
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -103,6 +118,8 @@ spec:
 	pod := "Pod/" + ns + "/app-*"
 	assert.ElementsMatch(t, []string{
 		"owns Deployment/" + ns + "/app -> " + pod,
+		"routes Gateway/" + ns + "/public -> VirtualService/" + ns + "/app",
+		"routes VirtualService/" + ns + "/app -> Service/" + ns + "/app",
 		"selects Service/" + ns + "/app -> " + pod,
 		"uses " + pod + " -> ConfigMap/" + ns + "/app-config",
 		"uses " + pod + " -> Secret/" + ns + "/app-secret",
@@ -114,7 +131,7 @@ spec:
 	it.Eventually(t, 30*time.Second, func() bool {
 		var next mapGraph
 		require.NoError(t, json.Unmarshal(ch.Next("graph", 30*time.Second), &next))
-		return !strings.Contains(strings.Join(next.links("app"), "\n"), "Service/")
+		return !strings.Contains(strings.Join(next.links("app"), "\n"), " Service/")
 	}, "the map is sent again without the deleted Service")
 }
 

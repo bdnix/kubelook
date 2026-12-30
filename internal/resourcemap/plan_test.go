@@ -61,7 +61,7 @@ func TestPlanWatches_AKindThatCannotBeListedClusterWide_FallsBackToNamespaces(t 
 	ks := kinds(11)
 	cannot := func(k resourcemap.Kind) bool { return k.Kind != "K3" }
 	ws, left := resourcemap.PlanWatches(ks, namespaces(3), cannot)
-	assert.LessOrEqual(t, len(ws), 24)
+	assert.LessOrEqual(t, len(ws), resourcemap.MaxWatches)
 	assert.Len(t, ws, 10+3)
 	assert.Empty(t, left)
 	for _, w := range ws {
@@ -73,19 +73,23 @@ func TestPlanWatches_AKindThatCannotBeListedClusterWide_FallsBackToNamespaces(t 
 	}
 }
 
-func TestPlanWatches_NeverMoreThan24_AndTheNamespacesDroppedAreReported(t *testing.T) {
+func TestPlanWatches_NeverMoreThanTheBudget_AndTheNamespacesDroppedAreReported(t *testing.T) {
 	ks := kinds(11)
 	cannot := func(k resourcemap.Kind) bool { return k.Kind != "K3" }
 	ws, left := resourcemap.PlanWatches(ks, namespaces(30), cannot)
-	assert.LessOrEqual(t, len(ws), 24)
-	assert.Equal(t, 24-10, count(ws, "ns0")+count(ws, "ns1")+count(ws, "ns2")+count(ws, "ns3")+count(ws, "ns4")+count(ws, "ns5")+count(ws, "ns6")+count(ws, "ns7")+count(ws, "ns8")+count(ws, "ns9")+count(ws, "ns10")+count(ws, "ns11")+count(ws, "ns12")+count(ws, "ns13"))
-	assert.Len(t, left, 30-14)
-	assert.Equal(t, "ns14", left[0], "the first namespaces are kept, the rest are left out")
+	assert.Len(t, ws, resourcemap.MaxWatches, "10 kinds in all namespaces, and one in 18 of them")
+	assert.Len(t, left, 30-18)
+	assert.Equal(t, "ns18", left[0], "the first namespaces are kept, the rest are left out")
 
 	two := func(k resourcemap.Kind) bool { return k.Kind != "K3" && k.Kind != "K4" }
 	ws, left = resourcemap.PlanWatches(ks, namespaces(30), two)
-	assert.LessOrEqual(t, len(ws), 24)
-	assert.Len(t, left, 30-7, "14 watches left for two kinds: 7 namespaces each")
+	assert.LessOrEqual(t, len(ws), resourcemap.MaxWatches)
+	assert.Len(t, left, 30-9, "19 watches left for two kinds: 9 namespaces each")
+}
+
+func TestPlanWatches_EveryKindInTwoNamespaces_FitsForSomebodyWhoSeesNoOthers(t *testing.T) {
+	_, left := resourcemap.PlanWatches(resourcemap.Kinds, namespaces(2), func(resourcemap.Kind) bool { return false })
+	assert.Empty(t, left)
 }
 
 func TestPlanWatches_NoNamespaces_NoWatches(t *testing.T) {
@@ -99,7 +103,7 @@ func TestPlanWatches_ManyKindsAndNamespaces_StaysWithinTheBudget(t *testing.T) {
 		for _, nn := range []int{1, 2, 3, 10, 50} {
 			for _, listable := range []bool{true, false} {
 				ws, _ := resourcemap.PlanWatches(kinds(nk), namespaces(nn), func(resourcemap.Kind) bool { return listable })
-				assert.LessOrEqual(t, len(ws), 24, "kinds=%d namespaces=%d listable=%v", nk, nn, listable)
+				assert.LessOrEqual(t, len(ws), resourcemap.MaxWatches, "kinds=%d namespaces=%d listable=%v", nk, nn, listable)
 			}
 		}
 	}
