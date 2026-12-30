@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -290,6 +291,27 @@ func TestLocalCommand_Flags(t *testing.T) {
 	assert.NotEmpty(t, msg)
 }
 
+func TestLocalCommand_RunsUntilItIsStopped(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	out, done := &output{}, make(chan int, 1)
+	go func() {
+		done <- app.MainWithContext(ctx, []string{"local", "--no-browser", "--port", "0", "--kube-dir", dir, "--data-dir", filepath.Join(dir, "data")},
+			out, out, envFn(nil))
+	}()
+	require.Eventually(t, func() bool { return linkRE.MatchString(out.String()) }, 10*time.Second, 5*time.Millisecond)
+	cancel()
+	assert.Equal(t, 0, <-done)
+}
+
+func TestLocal_WithoutABrowser_SaysToOpenTheLink(t *testing.T) {
+	r := startLocal(t, t.TempDir(), func(o *app.LocalOptions) {
+		o.OpenBrowser = func(string) error { return errors.New("no browser") }
+	})
+	assert.Contains(t, r.out.String(), "open the link yourself")
+}
+
 func TestLocalOptions_WhereTheKubeconfigsAre(t *testing.T) {
 	t.Setenv("HOME", "/home/ada")
 	t.Setenv("XDG_CONFIG_HOME", "/home/ada/.config")
@@ -310,6 +332,14 @@ func TestLocalOptions_WhereTheKubeconfigsAre(t *testing.T) {
 func TestBrowserOpener(t *testing.T) {
 	assert.Nil(t, app.BrowserOpener(t.Context(), "linux", envFn(nil)), "no desktop")
 	assert.NotNil(t, app.BrowserOpener(t.Context(), "darwin", envFn(nil)))
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":/bin:/usr/bin")
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "xdg-open"), []byte("#!/bin/sh\necho \"$1\" > "+bin+"/opened\n"), 0o700)) //nolint:gosec // a program
+	require.NoError(t, app.BrowserOpener(t.Context(), "linux", envFn(map[string]string{"DISPLAY": ":0"}))("http://link"))
+	require.Eventually(t, func() bool {
+		b, _ := os.ReadFile(filepath.Join(bin, "opened")) //nolint:gosec // in a temporary directory
+		return string(b) == "http://link\n"
+	}, 10*time.Second, 5*time.Millisecond)
 	t.Setenv("PATH", t.TempDir())
 	require.Error(t, app.BrowserOpener(t.Context(), "linux", envFn(map[string]string{"DISPLAY": ":0"}))("http://x"))
 }

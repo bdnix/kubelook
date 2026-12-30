@@ -111,3 +111,15 @@ func TestLocal_SeveralFilesOfKUBECONFIG_AreOneConfiguration(t *testing.T) {
 	put(t, dir, "contexts", "{")
 	assert.Empty(t, kubeconfig.NewLocal("", []string{a, b}, quiet).Files())
 }
+
+func TestLocal_SaysHowEachContextSignsIn(t *testing.T) {
+	for user, want := range map[string]kubeconfig.AuthKind{
+		"{token: t}": kubeconfig.Token, "{tokenFile: /t}": kubeconfig.Token, "{client-certificate: /c, client-key: /k}": kubeconfig.Certificate,
+		"{username: a, password: b}": kubeconfig.None,
+	} {
+		files := kubeconfig.NewLocal(put(t, t.TempDir(), "config", localConfig("a", "https://a", user)), nil, quiet).Files()
+		require.Len(t, files, 1, user)
+		assert.Equal(t, want, files[0].Contexts[0].Auth, user)
+	}
+	assert.Empty(t, kubeconfig.NewLocal("/does/not/exist", nil, quiet).Files())
+}

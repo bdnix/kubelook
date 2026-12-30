@@ -100,3 +100,13 @@ func TestMe_AllowedVaults_IncludeTheServersOwn(t *testing.T) {
 		httpapi.AllowedVaults(config.Vault{Address: "https://main", AllowedAddresses: []string{"https://eu"}}))
 	assert.Equal(t, []string{"https://eu"}, httpapi.AllowedVaults(config.Vault{AllowedAddresses: []string{"https://eu"}}))
 }
+
+func TestMe_OnThePersonsOwnComputer_SaysWhereTheKubeconfigsAre(t *testing.T) {
+	h, id, _ := withSessions(t)
+	h.deps.Users = store.NewUsers(h.db, h.fake, func() string { return "unused" })
+	h.deps.Config = &config.Config{Local: &config.Local{KubeDir: "/home/ada/.kube"}}
+	rec := h.doWithSession(http.MethodGet, "/api/v1/me", id, "")
+	assert.Contains(t, rec.Body.String(), `"local":{"kubeconfigs":"/home/ada/.kube"}`)
+	h.deps.Config = &config.Config{}
+	assert.NotContains(t, h.doWithSession(http.MethodGet, "/api/v1/me", id, "").Body.String(), `"local"`)
+}
