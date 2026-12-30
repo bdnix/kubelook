@@ -3,14 +3,14 @@ import { IconArrowLeft, IconChevronRight, IconFileText, IconKey, type Icon } fro
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { IconBadge } from '../../components/Dashboard';
-import { EmptyState } from '../../components/EmptyState';
 import { Section } from '../../components/Page';
 import { toast } from '../../components/Toasts';
 import { KubeconfigForm } from './KubeconfigForm';
 import { VaultTokenForm } from './VaultTokenForm';
 
 export interface AddCredentialsProps {
-  features: { vault: boolean; kubeconfig: boolean };
+  /** Whether the server accepts kubeconfigs. Any server accepts a Vault token. */
+  kubeconfig: boolean;
 }
 
 interface CredentialType {
@@ -45,8 +45,8 @@ const TYPES: CredentialType[] = [
 ];
 
 /** Asks for the type of the credentials first, then only for what that type needs. An only type is not asked for. */
-export function AddCredentials({ features }: AddCredentialsProps) {
-  const offered = TYPES.filter((t) => features[t.id]);
+export function AddCredentials({ kubeconfig }: AddCredentialsProps) {
+  const offered = TYPES.filter((t) => t.id === 'vault' || kubeconfig);
   const [chosen, setChosen] = useState<CredentialType['id']>();
   const only = offered.length === 1 ? offered[0] : undefined;
   const type = only ?? offered.find((t) => t.id === chosen);
@@ -58,16 +58,11 @@ export function AddCredentials({ features }: AddCredentialsProps) {
     if (last.current === chosen) return;
     const target = chosen ? 'input, textarea' : `[data-type="${last.current ?? ''}"]`;
     last.current = chosen;
-    body.current?.querySelector<HTMLElement>(target)?.focus();
+    const all = [...(body.current?.querySelectorAll<HTMLElement>(target) ?? [])];
+    // Past a field that is filled in already.
+    (all.find((e) => !(e instanceof HTMLInputElement && e.value !== '')) ?? all[0])?.focus();
   }, [chosen]);
 
-  if (offered.length === 0) {
-    return (
-      <EmptyState title="No credentials accepted">
-        This server accepts no credentials. Ask an administrator.
-      </EmptyState>
-    );
-  }
   return (
     <div ref={body} className="kl-credentials">
       <Section

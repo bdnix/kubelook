@@ -16,7 +16,7 @@ import (
 func TestNormalizeAddress(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://vault.example.org":                      "https://vault.example.org",
-		" https://Vault.Example.org:443/ ":               "https://vault.example.org",
+		"https://Vault.Example.org:443/":                 "https://vault.example.org",
 		"http://vault:80":                                "http://vault",
 		"http://vault:8200/":                             "http://vault:8200",
 		"vault.example.org":                              "https://vault.example.org",
@@ -29,6 +29,9 @@ func TestNormalizeAddress(t *testing.T) {
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got, in)
 	}
+	got, err := vault.NormalizeAddress(" https://vault ")
+	require.NoError(t, err)
+	assert.Equal(t, "https://vault", got)
 	for _, in := range []string{"", "  ", "ftp://vault", "https://", "file:///etc/passwd", "https://user:pw@vault", "https://a b", "://x"} {
 		_, err := vault.NormalizeAddress(in)
 		var ae *apperr.APIError

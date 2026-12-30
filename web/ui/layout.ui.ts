@@ -24,7 +24,8 @@ const sources = {
   sources: [
     {
       type: 'vault',
-      label: 'Vault',
+      vault: 'main',
+      label: 'vault.example.com',
       status: 'ok',
       clusters: [
         vault('prod', 'open'),

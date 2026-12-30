@@ -6,8 +6,8 @@ import { ErrorText } from '../../components/ErrorText';
 import { themeStore, type Theme } from '../../state/theme';
 import { AddCredentials } from '../credentials/AddCredentials';
 import { SavedCredentials } from '../credentials/SavedCredentials';
+import { Vaults } from '../credentials/Vaults';
 import { ColumnPresets } from './ColumnPresets';
-import { NewTokenBox } from './NewTokenBox';
 import { WatchIdleSetting } from './WatchIdleSetting';
 
 /** The user's own settings: appearance, live updates, columns and credentials. There are no admin settings here. */
@@ -51,8 +51,8 @@ export function SettingsPage({ me }: { me: Me }) {
             </Section>
           </>
         )}
-        {me.features.vault && <NewTokenBox />}
-        <AddCredentials features={me.features} />
+        <Vaults />
+        <AddCredentials kubeconfig={me.features.kubeconfig} />
         <SavedCredentials />
       </div>
     </>

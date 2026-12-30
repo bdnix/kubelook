@@ -120,7 +120,7 @@ test('while Vault is unreachable the banner shows and closed Vault clusters cann
   });
   await page.goto('/');
   await expect(page.getByRole('alert')).toContainText(
-    'Open clusters keep working until their credentials expire',
+    'open clusters keep working until their credentials expire',
   );
   await expect(
     page.getByRole('navigation', { name: 'Clusters' }).getByRole('button', { name: /^Open prod\./ }),

@@ -9,7 +9,7 @@ import { Link, useMatch } from 'react-router';
 import { IconButton } from '../../components/Button';
 import { clusterPath } from '../../lib/paths';
 import { useLayout } from '../../state/layout';
-import { VAULT_DOWN } from '../shell/Banners';
+import { vaultDownText } from '../shell/Banners';
 import './rail.css';
 import { clusterRows, rowName, type ClusterRow } from './clusterRows';
 import type { ClusterState, Source } from './useClusters';
@@ -32,21 +32,18 @@ export function ClusterRail({
   sources,
   favourites,
   onToggleFavourite,
-  vaultUnreachable = false,
 }: {
   sources: Source[];
   favourites: string[];
   /** Adds or removes a favourite; without it no star buttons are shown. */
   onToggleFavourite?: (id: string, favourite: boolean) => void;
-  /** Closed Vault clusters cannot be opened while Vault is down. */
-  vaultUnreachable?: boolean;
 }) {
   const { railCollapsed: collapsed, change } = useLayout();
   const current = useMatch('/c/:cluster/*')?.params['cluster'];
   const rows = clusterRows(sources, favourites);
 
   const row = (r: ClusterRow) => {
-    const { cluster: c, vault, favourite, note } = r;
+    const { cluster: c, vaultDown, favourite, note } = r;
     const name = rowName(r);
     const label = collapsed ? (
       initials(c.name)
@@ -63,13 +60,13 @@ export function ClusterRail({
     );
     return (
       <li key={c.id} className="rail-row">
-        {vault && vaultUnreachable && c.state === 'closed' ? (
+        {vaultDown ? (
           <button
             type="button"
             className="rail-link nav-item"
             disabled
-            title={VAULT_DOWN}
-            aria-label={`Open ${name}. ${VAULT_DOWN}`}
+            title={vaultDownText(vaultDown)}
+            aria-label={`Open ${name}. ${vaultDownText(vaultDown)}`}
           >
             {label}
           </button>

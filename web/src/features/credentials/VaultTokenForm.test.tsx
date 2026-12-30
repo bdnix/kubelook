@@ -11,6 +11,9 @@ import { openVaultStore, type VaultStore } from './vaultStore';
 
 const SECRET = 'hvs.VERY-SECRET-TOKEN';
 const status: VaultStatus = {
+  id: 'main',
+  label: 'vault.example.com',
+  address: 'https://vault.example.com',
   displayName: 'oidc-ada',
   entityId: 'e1',
   expiresAt: '2026-11-14T12:30:00Z',
@@ -22,6 +25,22 @@ const status: VaultStatus = {
   expired: false,
 };
 
+const me = (vault = {}) => ({
+  'GET /me': () =>
+    jsonResponse({
+      csrfToken: 'c',
+      vault: {
+        id: 'main',
+        address: 'https://vault.example.com',
+        allowedAddresses: [],
+        mountPrefix: 'kubernetes/',
+        credsNamespace: 'itops',
+        ...vault,
+      },
+    }),
+});
+const address = () => screen.findByDisplayValue('https://vault.example.com');
+
 let store: VaultStore;
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -31,7 +50,8 @@ beforeEach(() => {
 
 describe('VaultTokenForm', () => {
   it('has a password-type input and a disabled button until something is typed', async () => {
-    renderApp(<VaultTokenForm />, { vaultStore: store });
+    renderApp(<VaultTokenForm />, { client: fakeClient(me()), vaultStore: store });
+    await address();
     expect(screen.getByLabelText('Vault token')).toHaveAttribute('type', 'password');
     const button = screen.getByRole('button', { name: 'Add Vault token' });
     expect(button).toBeDisabled();
@@ -44,6 +64,7 @@ describe('VaultTokenForm', () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const client = fakeClient({
+      ...me(),
       'POST /credentials/vault': () => jsonResponse({ sealed: 'v1.sealed.copy.here', vault: status }),
     });
     const bodies: unknown[] = [];
@@ -52,18 +73,19 @@ describe('VaultTokenForm', () => {
       post: <T,>(p: string, b?: unknown) => (bodies.push(b), client.post<T>(p, b)),
     };
     renderApp(<VaultTokenForm />, { client: spying, vaultStore: store, queryClient });
+    await address();
 
     await user.type(screen.getByLabelText('Vault token'), SECRET);
     await user.click(screen.getByRole('button', { name: 'Add Vault token' }));
 
-    await waitFor(() => expect(vaultStatusStore.getState().status).toEqual(status));
-    expect(bodies).toEqual([{ token: SECRET }]);
+    await waitFor(() => expect(vaultStatusStore.getState().vaults).toEqual([status]));
+    expect(bodies).toEqual([{ address: 'https://vault.example.com', token: SECRET }]);
     const saved = await store.list();
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
-      id: 'vault_token',
+      id: 'vault:main',
       kind: 'vault_token',
-      label: 'oidc-ada',
+      label: 'vault.example.com',
       sealed: 'v1.sealed.copy.here',
     });
     expect(saved[0]?.savedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -77,13 +99,15 @@ describe('VaultTokenForm', () => {
     const queryClient = new QueryClient();
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const client = fakeClient({
+      ...me(),
       'POST /credentials/vault': () => jsonResponse({ sealed: 's', vault: status }),
     });
     renderApp(<VaultTokenForm />, { client, vaultStore: store, queryClient });
+    await address();
 
     await user.type(screen.getByLabelText('Vault token'), SECRET);
     await user.click(screen.getByRole('button', { name: 'Add Vault token' }));
-    await waitFor(() => expect(vaultStatusStore.getState().status).not.toBeNull());
+    await waitFor(() => expect(vaultStatusStore.getState().vaults).toHaveLength(1));
 
     expect(setItem).not.toHaveBeenCalled();
     expect(Object.values(localStorage).join()).not.toContain(SECRET);
@@ -101,15 +125,69 @@ describe('VaultTokenForm', () => {
   it("shows the server's message and keeps nothing when Vault rejects the token", async () => {
     const user = userEvent.setup();
     const client = fakeClient({
+      ...me(),
       'POST /credentials/vault': () =>
         jsonResponse({ error: { code: 'bad_request', message: 'Vault rejected this token.' } }, 400),
     });
     renderApp(<VaultTokenForm />, { client, vaultStore: store });
+    await address();
     await user.type(screen.getByLabelText('Vault token'), SECRET);
     await user.click(screen.getByRole('button', { name: 'Add Vault token' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Vault rejected this token.');
     expect(await store.list()).toEqual([]);
-    expect(vaultStatusStore.getState().status).toBeNull();
+    expect(vaultStatusStore.getState().vaults).toEqual([]);
     expect(screen.getByRole('button', { name: 'Add Vault token' })).toBeEnabled();
+  });
+
+  const recording = (vault = {}) => {
+    const bodies: unknown[] = [];
+    const client = fakeClient({
+      ...me(vault),
+      'POST /credentials/vault': () => jsonResponse({ sealed: 's', vault: status }),
+    });
+    return {
+      bodies,
+      client: { ...client, post: <T,>(p: string, b?: unknown) => (bodies.push(b), client.post<T>(p, b)) },
+    };
+  };
+
+  it('takes another Vault, and how it is set up', async () => {
+    const user = userEvent.setup();
+    const { client, bodies } = recording({ address: '' });
+    renderApp(<VaultTokenForm />, { client, vaultStore: store });
+    await user.type(screen.getByLabelText('Vault token'), SECRET);
+    const button = screen.getByRole('button', { name: 'Add Vault token' });
+    expect(button).toBeDisabled(); // no address yet
+    await user.type(screen.getByLabelText('Vault address'), 'eu.example.com');
+    await user.click(screen.getByRole('button', { name: 'My Vault is set up differently' }));
+    await user.type(screen.getByLabelText('Role names'), 'viewer, admin');
+    await user.type(screen.getByLabelText('Path of the clusters'), 'k8s/');
+    await user.type(screen.getByLabelText('Namespace for service accounts'), 'ops');
+    await user.click(button);
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        {
+          address: 'eu.example.com',
+          token: SECRET,
+          roles: ['viewer', 'admin'],
+          mountPrefix: 'k8s/',
+          credsNamespace: 'ops',
+        },
+      ]),
+    );
+  });
+
+  it('offers only the Vaults the server allows, when it limits them', async () => {
+    const user = userEvent.setup();
+    const { client, bodies } = recording({
+      allowedAddresses: ['https://vault.example.com', 'https://eu.example.com'],
+    });
+    renderApp(<VaultTokenForm />, { client, vaultStore: store });
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Vault address' }), [
+      'https://eu.example.com',
+    ]);
+    await user.type(screen.getByLabelText('Vault token'), SECRET);
+    await user.click(screen.getByRole('button', { name: 'Add Vault token' }));
+    await waitFor(() => expect(bodies).toEqual([{ address: 'https://eu.example.com', token: SECRET }]));
   });
 });

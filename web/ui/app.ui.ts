@@ -46,6 +46,12 @@ const screens: [name: string, path: string, ready: Step, as?: 'signed-out' | 'ne
   ['sign-in', '/', sees('Sign in with GitHub'), 'signed-out'],
   ['first-run', '/', sees('Add your credentials'), 'new-user'],
   ['add-vault-token', '/', press('Vault token', sees('Add Vault token')), 'new-user'],
+  [
+    'add-vault-settings',
+    '/',
+    press('Vault token', press('My Vault is set up differently', sees('Role names'))),
+    'new-user',
+  ],
   ['add-kubeconfig', '/', press('Kubeconfig', sees('Kubeconfig file')), 'new-user'],
   ['settings', '/settings', sees('Appearance')],
   ['not-found', '/nowhere', sees('Page not found')],

@@ -86,6 +86,8 @@ beside it, to tell them apart. When the user has exactly one cluster, Kubelook o
 ## Adding credentials
 
 First the type, a Vault token or a kubeconfig, then only the fields of that type (D22). "Choose another type" goes back.
+A Vault needs its address, filled in with the server's, and the token. "My Vault is set up differently" unfolds the role names, the path
+of the clusters and the namespace for service accounts (D30). Settings lists the user's Vaults: how long each token lasts, Renew, New token and Remove.
 A server that accepts one type shows its fields at once. Settings adds credentials in the same way.
 
 ## The shell

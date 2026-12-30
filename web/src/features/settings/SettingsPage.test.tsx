@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import type { Me } from '../../api/me';
 import { dockStore, logTab, shellTab } from '../../state/dock';
+import { vaultStatusStore, type VaultStatus } from '../../state/vaultStatus';
 import { themeStore } from '../../state/theme';
 import { FakeWebSocket } from '../../test/FakeWebSocket';
 import { jsonResponse, renderApp } from '../../test/render';
@@ -25,13 +26,27 @@ const settings = {
 const me = {
   features: {
     kubeconfig: true,
-    vault: true,
     helmVersion: 4,
     fileBrowser: true,
     nodeShell: false,
     modules: {},
   },
 } as unknown as Me;
+
+const vault: VaultStatus = {
+  id: 'main',
+  label: 'vault.example.com',
+  address: 'https://vault.example.com',
+  displayName: 'ada',
+  entityId: 'e',
+  expiresAt: '2099-11-14T13:00:00Z',
+  ttlSeconds: 3600,
+  renewable: true,
+  canRenew: true,
+  neverExpires: false,
+  warning: false,
+  expired: false,
+};
 
 interface Sent {
   method: string;
@@ -40,6 +55,7 @@ interface Sent {
 }
 
 function mount() {
+  vaultStatusStore.getState().set(vault);
   const sent: Sent[] = [];
   let server = { ...settings };
   const fetch = vi.fn((url: string, init?: RequestInit) => {
@@ -54,17 +70,6 @@ function mount() {
     }
     if (url.endsWith('/credentials/vault') && method === 'POST') {
       sent.push({ method, url, body });
-      const vault = {
-        displayName: 'ada',
-        entityId: 'e',
-        expiresAt: '2026-11-14T13:00:00Z',
-        ttlSeconds: 3600,
-        renewable: true,
-        canRenew: true,
-        neverExpires: false,
-        warning: false,
-        expired: false,
-      };
       return Promise.resolve(jsonResponse({ sealed: 'v1.sealed.x.y', vault }));
     }
     return Promise.resolve(jsonResponse({}));
@@ -98,13 +103,7 @@ describe('SettingsPage', () => {
   it('has sections for appearance, live updates, columns, the Vault token and saved credentials, and no admin settings', async () => {
     mount();
     await screen.findByRole('region', { name: 'Appearance' });
-    for (const name of [
-      'Appearance',
-      'Live updates',
-      'Columns',
-      'Replace the Vault token',
-      'Saved credentials',
-    ]) {
+    for (const name of ['Appearance', 'Live updates', 'Columns', 'Vaults', 'Saved credentials']) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole('heading', { name: /admin|permission|policy/i })).toBeNull();
@@ -161,14 +160,15 @@ describe('SettingsPage', () => {
       .getState()
       .open(logTab({ cluster: 'v:prod', namespace: 'ns', pod: 'web-1', containers: ['app'] }));
     const before = FakeWebSocket.instances.length;
-    const box = await screen.findByRole('region', { name: 'Replace the Vault token' });
-    await userEvent.type(within(box).getByLabelText('Paste a new Vault token'), 'hvs.NEW');
-    await userEvent.click(within(box).getByRole('button', { name: 'Replace Vault token' }));
+    const box = await screen.findByRole('region', { name: 'Vaults' });
+    await userEvent.click(within(box).getByRole('button', { name: 'New token for vault.example.com' }));
+    await userEvent.type(within(box).getByLabelText('New token'), 'hvs.NEW');
+    await userEvent.click(within(box).getByRole('button', { name: 'Use the new token' }));
     await waitFor(() => expect(sent.some((s) => s.url.endsWith('/credentials/vault'))).toBe(true));
     expect(dockStore.getState().tabs).toHaveLength(2);
     expect(FakeWebSocket.instances).toHaveLength(before);
     expect(FakeWebSocket.last.readyState).toBe(FakeWebSocket.OPEN);
     expect(FakeWebSocket.last.frames.filter((f) => String(f.op).endsWith('.close'))).toEqual([]);
-    await waitFor(() => expect(within(box).getByLabelText('Paste a new Vault token')).toHaveValue(''));
+    await waitFor(() => expect(within(box).queryByLabelText('New token')).toBeNull());
   });
 });

@@ -35,28 +35,27 @@ test('changing the watch idle time saves the whole settings document', async ({ 
   await expect.poll(() => saved?.watchIdleSeconds).toBe(120);
 });
 
+const token = {
+  id: 'main',
+  label: 'vault.example.com',
+  address: 'https://vault.example.com',
+  displayName: 'bob',
+  entityId: '',
+  expiresAt: '2099-01-01T00:00:00Z',
+  ttlSeconds: 3600,
+  renewable: true,
+  canRenew: true,
+  neverExpires: false,
+  warning: false,
+  expired: false,
+};
+
 test('replacing the Vault token does not close an open dock tab', async ({ page }) => {
   await setup(
     page,
     {
       'GET /settings': (r) => r.fulfill(json(settings)),
-      'POST /credentials/vault': (r) =>
-        r.fulfill(
-          json({
-            sealed: 's',
-            vault: {
-              displayName: 'bob',
-              entityId: '',
-              expiresAt: null,
-              ttlSeconds: 3600,
-              renewable: true,
-              canRenew: true,
-              neverExpires: false,
-              warning: false,
-              expired: false,
-            },
-          }),
-        ),
+      'POST /credentials/vault': (r) => r.fulfill(json({ sealed: 's', vault: token })),
     },
     {
       items,
@@ -84,8 +83,14 @@ test('replacing the Vault token does not close an open dock tab', async ({ page 
     history.pushState({}, '', '/settings');
     dispatchEvent(new PopStateEvent('popstate'));
   });
-  await page.getByLabel('Paste a new Vault token').fill('hvs.new-token');
-  await page.getByRole('button', { name: 'Replace Vault token' }).click();
+  // the first token, then a new one in its place
+  await page.getByRole('button', { name: 'Vault token' }).click();
+  await page.getByLabel('Vault token', { exact: true }).fill('hvs.first');
+  await page.getByRole('button', { name: 'Add Vault token' }).click();
+  await page.getByRole('button', { name: 'New token for vault.example.com' }).click();
+  await page.getByLabel('New token', { exact: true }).fill('hvs.new-token');
+  await page.getByRole('button', { name: 'Use the new token' }).click();
+  await expect(page.getByLabel('New token', { exact: true })).toHaveCount(0);
   await expect(dock.getByRole('tab', { name: 'Logs: web-1' })).toBeVisible();
   await expect(dock.getByText('still running')).toBeVisible();
 });

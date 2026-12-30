@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { QueryClient } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IDBFactory } from 'fake-indexeddb';
@@ -14,14 +15,24 @@ beforeEach(() => {
 });
 
 describe('AddCredentials', () => {
-  const both = (routes = {}) =>
-    renderApp(
+  const both = (routes = {}) => {
+    // the app has read `me` before it shows the form
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    queryClient.setQueryData(['me'], {
+      vault: { address: 'https://vault.example.com', allowedAddresses: [] },
+    });
+    return renderApp(
       <>
-        <AddCredentials features={{ vault: true, kubeconfig: true }} />
+        <AddCredentials kubeconfig />
         <Toasts />
       </>,
-      { vaultStore: openVaultStore('u1'), client: fakeClient(routes) },
+      {
+        vaultStore: openVaultStore('u1'),
+        client: fakeClient(routes),
+        queryClient,
+      },
     );
+  };
   const fields = () => screen.queryAllByLabelText(/./, { selector: 'input, textarea' });
 
   it('asks for the type first, then only for what that type needs', async () => {
@@ -30,7 +41,9 @@ describe('AddCredentials', () => {
     expect(fields()).toEqual([]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Vault token' }));
-    expect(fields()).toEqual([screen.getByLabelText('Vault token')]);
+    expect(fields().slice(0, 2)).toEqual(
+      ['Vault address', 'Vault token'].map((l) => screen.getByLabelText(l)),
+    );
     expect(screen.getByLabelText('Vault token')).toHaveFocus();
 
     await userEvent.click(screen.getByRole('button', { name: 'Choose another type' }));
@@ -65,27 +78,11 @@ describe('AddCredentials', () => {
     expect(screen.getByLabelText('Vault token')).toBeInTheDocument();
   });
 
-  it('does not ask when only kubeconfigs are accepted', () => {
-    renderApp(<AddCredentials features={{ vault: false, kubeconfig: true }} />, {
-      vaultStore: openVaultStore('u1'),
-    });
-    expect(screen.queryByLabelText('Vault token')).toBeNull();
-    expect(screen.getByLabelText('Kubeconfig')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Choose another type' })).toBeNull();
-  });
-
   it('does not ask when only Vault is accepted', () => {
-    renderApp(<AddCredentials features={{ vault: true, kubeconfig: false }} />, {
+    renderApp(<AddCredentials kubeconfig={false} />, {
       vaultStore: openVaultStore('u1'),
     });
     expect(screen.getByLabelText('Vault token')).toBeInTheDocument();
     expect(screen.queryByLabelText('Kubeconfig')).toBeNull();
-  });
-
-  it('explains when neither is available', () => {
-    renderApp(<AddCredentials features={{ vault: false, kubeconfig: false }} />, {
-      vaultStore: openVaultStore('u1'),
-    });
-    expect(screen.getByText('This server accepts no credentials. Ask an administrator.')).toBeInTheDocument();
   });
 });

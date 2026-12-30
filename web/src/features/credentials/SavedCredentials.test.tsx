@@ -11,10 +11,11 @@ import { openVaultStore, type VaultStore } from './vaultStore';
 
 let store: VaultStore;
 beforeEach(async () => {
+  vaultStatusStore.getState().clear();
   globalThis.indexedDB = new IDBFactory();
   store = openVaultStore('u1');
   await store.put({
-    id: 'vault_token',
+    id: 'vault:main',
     kind: 'vault_token',
     label: 'oidc-ada',
     sealed: 's1',
@@ -32,7 +33,7 @@ beforeEach(async () => {
 function spyClient() {
   const calls: string[] = [];
   const base = fakeClient({
-    'DELETE /credentials/vault': () => new Response(null, { status: 204 }),
+    'DELETE /credentials/vault/main': () => new Response(null, { status: 204 }),
     'DELETE /credentials/kubeconfig/my%20work': () => new Response(null, { status: 204 }),
   });
   return {
@@ -58,20 +59,25 @@ describe('SavedCredentials', () => {
     expect(await screen.findByText('No credentials are saved in this browser.')).toBeInTheDocument();
   });
 
-  it('removing a Vault token deletes the copy, calls the endpoint and forgets the status', async () => {
+  it('removing a Vault token deletes the copy, and calls the endpoint', async () => {
     const user = userEvent.setup();
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
-    vaultStatusStore.getState().set({ displayName: 'x' } as VaultStatus);
     const { client, calls } = spyClient();
     renderApp(<SavedCredentials />, { client, vaultStore: store, queryClient });
 
     await user.click(await screen.findByRole('button', { name: 'Remove oidc-ada' }));
     await waitFor(() => expect(screen.queryByText('oidc-ada')).toBeNull());
-    expect(calls).toEqual(['/credentials/vault']);
+    expect(calls).toEqual(['/credentials/vault/main']);
     expect((await store.list()).map((c) => c.id)).toEqual(['kubeconfig:my work']);
-    expect(vaultStatusStore.getState().status).toBeNull();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clusters'] });
+  });
+
+  it('leaves out the Vaults that have a row of their own', async () => {
+    vaultStatusStore.getState().set({ id: 'main' } as VaultStatus);
+    renderApp(<SavedCredentials />, { vaultStore: store });
+    expect(await screen.findByText('my work')).toBeInTheDocument();
+    expect(screen.queryByText('oidc-ada')).toBeNull();
   });
 
   it('removing a kubeconfig percent-encodes its label in the endpoint', async () => {
@@ -80,7 +86,7 @@ describe('SavedCredentials', () => {
     renderApp(<SavedCredentials />, { client, vaultStore: store });
     await user.click(await screen.findByRole('button', { name: 'Remove my work' }));
     await waitFor(() => expect(calls).toEqual(['/credentials/kubeconfig/my%20work']));
-    expect((await store.list()).map((c) => c.id)).toEqual(['vault_token']);
+    expect((await store.list()).map((c) => c.id)).toEqual(['vault:main']);
   });
 
   it('removes the browser copy even when the server call fails', async () => {
