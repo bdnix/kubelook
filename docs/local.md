@@ -13,7 +13,8 @@ curl -fL https://github.com/bdnix/kubelook/releases/download/v<version>/kubelook
 ./kubelook local
 ```
 
-The program isn't signed with an Apple certificate. macOS refuses it when a browser downloaded it, and accepts it when `curl` did.
+The program isn't signed with an Apple certificate. macOS checks for one on files that a browser downloaded, and refuses this one; files
+downloaded with `curl` aren't marked for that check.
 
 To check a download, compare it with `checksums.txt` of the release, or run
 `gh attestation verify kubelook-darwin-arm64.tar.gz --repo bdnix/kubelook`.
