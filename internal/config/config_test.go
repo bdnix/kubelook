@@ -108,6 +108,7 @@ func TestLoad_Full_EveryFieldEqualsFileValue(t *testing.T) {
 	assert.Equal(t, []string{"acme", "widgets"}, c.Auth.GitHub.AllowedOrgs)
 	assert.Equal(t, "https://ghe.example.org", c.Auth.GitHub.BaseURL)
 	assert.Equal(t, "https://ghe.example.org/api/v3", c.Auth.GitHub.APIBaseURL)
+	assert.Equal(t, []string{"https://vault.eu.example.org"}, c.Vault.AllowedAddresses)
 	assert.Equal(t, "k8s/", c.Vault.KubernetesMountPrefix)
 	assert.Equal(t, "ops", c.Vault.CredsNamespace)
 	assert.False(t, c.Vault.ClusterRoleBinding())
