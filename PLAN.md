@@ -115,7 +115,7 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 3 | The whole interface: shell and every screen | code | 2 | done | [#84](https://github.com/bdnix/kubelook/pull/84) |
 | 9 | Prove the platform features on real systems | code | 1 | done | [#86](https://github.com/bdnix/kubelook/pull/86) |
 | 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | done | [#87](https://github.com/bdnix/kubelook/pull/87) |
-| 12 | Users bring their own Vaults | code + docs | 11 | in progress | – |
+| 12 | Users bring their own Vaults | code + docs | 11 | in review | [#88](https://github.com/bdnix/kubelook/pull/88) |
 | 13 | `kubelook local`: run it on a laptop | code + docs | 12 | todo | – |
 | 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | todo | – |
 
@@ -306,7 +306,7 @@ walkthrough show it.
 
 # Stage 12 — Users bring their own Vaults
 
-**Status:** in progress · **Pull request:** – · **Depends on:** 11 · **Needs:** D30
+**Status:** in review · **Pull request:** [#88](https://github.com/bdnix/kubelook/pull/88) · **Depends on:** 11 · **Needs:** D30
 
 **Goal.** A user adds tokens of any number of Vaults, each with its address, and sees all their clusters in one list.
 
