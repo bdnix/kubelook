@@ -4,6 +4,7 @@ import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker';
 import { configureMonacoYaml, type MonacoYaml } from 'monaco-yaml';
 import yamlWorker from 'monaco-yaml/yaml.worker?worker';
+import { editorSchema } from '../../lib/openapi';
 
 (globalThis as { MonacoEnvironment?: unknown }).MonacoEnvironment = {
   getWorker: (_id: string, label: string) => (label === 'yaml' ? new yamlWorker() : new editorWorker()),
@@ -20,7 +21,7 @@ export function setYamlSchema(schema: unknown, schemaRef: string | undefined): v
           {
             uri: 'kubelook://kind.json',
             fileMatch: ['*'],
-            schema: { ...(schema as object), $ref: schemaRef },
+            schema: editorSchema(schema, schemaRef),
           },
         ]
       : [];
