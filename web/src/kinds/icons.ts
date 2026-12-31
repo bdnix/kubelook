@@ -63,6 +63,8 @@ const KINDS: Record<string, [Icon, keyof typeof FAMILY]> = {
   Gateway: [IconBuildingBridge, 'network'],
   GatewayClass: [IconBuildingBridge, 'network'],
   HTTPRoute: [IconRoute, 'network'],
+  GRPCRoute: [IconRoute, 'network'],
+  VirtualService: [IconRoute, 'network'],
   PersistentVolumeClaim: [IconDisc, 'storage'],
   PersistentVolume: [IconDatabase, 'storage'],
   StorageClass: [IconDatabase, 'storage'],

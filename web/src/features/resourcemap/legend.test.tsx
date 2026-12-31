@@ -42,4 +42,13 @@ describe('Legend', () => {
     for (const text of ['Pod running', 'Pod pending', 'Pod failed'])
       expect(legend.getByText(text)).toBeInTheDocument();
   });
+
+  it('names the kinds few clusters have only when the map shows one', () => {
+    const { rerender } = render(<Legend nodes={[{ kind: 'Service' }]} />);
+    expect(screen.queryByText('VirtualService')).toBeNull();
+    rerender(<Legend nodes={[{ kind: 'VirtualService' }, { kind: 'Gateway' }]} />);
+    expect(screen.getByText('VirtualService')).toBeInTheDocument();
+    expect(screen.getByText('Gateway')).toBeInTheDocument();
+    expect(screen.queryByText('GRPCRoute')).toBeNull();
+  });
 });

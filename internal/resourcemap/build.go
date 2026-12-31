@@ -27,7 +27,12 @@ var Kinds = []Kind{
 	{"networking.k8s.io", "Ingress", "ingresses"},
 	{"gateway.networking.k8s.io", "HTTPRoute", "httproutes"},
 	{"gateway.networking.k8s.io", "GRPCRoute", "grpcroutes"},
+	{istio, "Gateway", "gateways"}, // the Gateway of Gateway API is not on the map
+	{istio, "VirtualService", "virtualservices"},
 }
+
+// istio is the API group of Istio's routing.
+const istio = "networking.istio.io"
 
 // Node is an object on the map. The ID is `Kind/namespace/name`.
 type Node struct {
@@ -245,6 +250,58 @@ func (b *builder) route(r *obj) {
 	}
 }
 
+// virtualService links an Istio VirtualService to the Services it sends traffic to, mirrored traffic included, to the
+// VirtualServices it delegates to, and from the Gateways it takes traffic from. The gateway "mesh", the default, is the
+// sidecars and no object.
+func (b *builder) virtualService(v *obj) {
+	id := nodeID("VirtualService", v.GetNamespace(), v.GetName())
+	for _, g := range listAt(v, "spec", "gateways") {
+		ref, _ := g.(string)
+		ns, name, ok := strings.Cut(ref, "/")
+		if !ok {
+			ns, name = v.GetNamespace(), ref
+		}
+		if gw := nodeID("Gateway", ns, name); ref != "mesh" && b.byID[gw] != nil {
+			b.link(gw, id, "routes")
+		}
+	}
+	to := func(destination any) {
+		host, _ := asMap(destination)["host"].(string)
+		if ns, name, ok := serviceOfHost(host, v.GetNamespace()); ok {
+			b.linkTo(id, "Service", ns, name, "routes")
+		}
+	}
+	for _, protocol := range []string{"http", "tls", "tcp"} {
+		for _, r := range listAt(v, "spec", protocol) {
+			rule := asMap(r)
+			for _, d := range append(asAnySlice(rule["route"]), asAnySlice(rule["mirrors"])...) {
+				to(asMap(d)["destination"])
+			}
+			to(rule["mirror"])
+			if d := asMap(rule["delegate"]); d != nil {
+				name, _ := d["name"].(string)
+				ns, _ := d["namespace"].(string)
+				b.linkTo(id, "VirtualService", cmp.Or(ns, v.GetNamespace()), name, "routes")
+			}
+		}
+	}
+}
+
+// serviceOfHost is the Service a destination host of Istio names, by Istio's rule: a host without a dot is a Service in
+// the namespace of the rule, and any other is a full name, <service>.<namespace>.svc.<cluster domain>.
+func serviceOfHost(host, namespace string) (ns, name string, ok bool) {
+	parts := strings.SplitN(host, ".", 4)
+	switch {
+	case host == "":
+		return "", "", false
+	case len(parts) == 1:
+		return namespace, host, true
+	case len(parts) == 4 && parts[2] == "svc":
+		return parts[1], parts[0], true
+	}
+	return "", "", false
+}
+
 // Build draws the graph of the objects. Objects of kinds the map does not know are ignored. The result is sorted,
 // so the same objects always give the same graph.
 func Build(objects []*unstructured.Unstructured) Graph {
@@ -280,6 +337,8 @@ func Build(objects []*unstructured.Unstructured) Graph {
 			b.ingress(o)
 		case "HTTPRoute", "GRPCRoute":
 			b.route(o)
+		case "VirtualService":
+			b.virtualService(o)
 		}
 	}
 	return finish(b)

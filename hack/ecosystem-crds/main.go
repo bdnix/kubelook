@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ const (
 type component struct {
 	name, repo, version string
 	files               []string
+	only                []string // the names of the definitions to keep of files with many; none → all
 }
 
 func files(dir string, names ...string) []string {
@@ -45,27 +47,29 @@ func files(dir string, names ...string) []string {
 var components = []component{
 	{"flux/source-controller", "fluxcd/source-controller", "v1.10.3", files("config/crd/bases",
 		"source.toolkit.fluxcd.io_buckets", "source.toolkit.fluxcd.io_externalartifacts", "source.toolkit.fluxcd.io_gitrepositories",
-		"source.toolkit.fluxcd.io_helmcharts", "source.toolkit.fluxcd.io_helmrepositories", "source.toolkit.fluxcd.io_ocirepositories")},
-	{"flux/kustomize-controller", "fluxcd/kustomize-controller", "v1.10.3", files("config/crd/bases", "kustomize.toolkit.fluxcd.io_kustomizations")},
-	{"flux/helm-controller", "fluxcd/helm-controller", "v1.7.3", files("config/crd/bases", "helm.toolkit.fluxcd.io_helmreleases")},
+		"source.toolkit.fluxcd.io_helmcharts", "source.toolkit.fluxcd.io_helmrepositories", "source.toolkit.fluxcd.io_ocirepositories"), nil},
+	{"flux/kustomize-controller", "fluxcd/kustomize-controller", "v1.10.3", files("config/crd/bases", "kustomize.toolkit.fluxcd.io_kustomizations"), nil},
+	{"flux/helm-controller", "fluxcd/helm-controller", "v1.7.3", files("config/crd/bases", "helm.toolkit.fluxcd.io_helmreleases"), nil},
 	{"cert-manager", "cert-manager/cert-manager", "v1.22.0", files("deploy/crds",
-		"cert-manager.io_certificaterequests", "cert-manager.io_certificates", "cert-manager.io_clusterissuers", "cert-manager.io_issuers")},
-	{"keda", "kedacore/keda", "v2.21.2", files("config/crd/bases", "keda.sh_scaledobjects")},
+		"cert-manager.io_certificaterequests", "cert-manager.io_certificates", "cert-manager.io_clusterissuers", "cert-manager.io_issuers"), nil},
+	{"keda", "kedacore/keda", "v2.21.2", files("config/crd/bases", "keda.sh_scaledobjects"), nil},
 	{"external-secrets", "external-secrets/external-secrets", "v3.0.0", files("config/crds/bases",
-		"external-secrets.io_clustersecretstores", "external-secrets.io_externalsecrets", "external-secrets.io_secretstores")},
+		"external-secrets.io_clustersecretstores", "external-secrets.io_externalsecrets", "external-secrets.io_secretstores"), nil},
 	{"gateway-api", "kubernetes-sigs/gateway-api", "v1.7.1", files("config/crd/standard",
 		"gateway.networking.k8s.io_gatewayclasses", "gateway.networking.k8s.io_gateways", "gateway.networking.k8s.io_grpcroutes",
-		"gateway.networking.k8s.io_httproutes", "gateway.networking.k8s.io_referencegrants")},
+		"gateway.networking.k8s.io_httproutes", "gateway.networking.k8s.io_referencegrants"), nil},
 	{"trivy-operator", "aquasecurity/trivy-operator", "v0.37.0", files("deploy/helm/crds",
 		"aquasecurity.github.io_clustercompliancereports", "aquasecurity.github.io_clusterconfigauditreports",
 		"aquasecurity.github.io_clusterinfraassessmentreports", "aquasecurity.github.io_clusterrbacassessmentreports",
 		"aquasecurity.github.io_clustersbomreports", "aquasecurity.github.io_clustervulnerabilityreports",
 		"aquasecurity.github.io_configauditreports", "aquasecurity.github.io_exposedsecretreports",
 		"aquasecurity.github.io_infraassessmentreports", "aquasecurity.github.io_rbacassessmentreports",
-		"aquasecurity.github.io_sbomreports", "aquasecurity.github.io_vulnerabilityreports")},
-	{"vault-secrets-operator", "ricoberger/vault-secrets-operator", "v1.29.0", files("charts/vault-secrets-operator/crds", "ricoberger.de_vaultsecrets")},
+		"aquasecurity.github.io_sbomreports", "aquasecurity.github.io_vulnerabilityreports"), nil},
+	{"vault-secrets-operator", "ricoberger/vault-secrets-operator", "v1.29.0", files("charts/vault-secrets-operator/crds", "ricoberger.de_vaultsecrets"), nil},
+	{name: "istio", repo: "istio/istio", version: "1.32.2", files: files("manifests/charts/base/files", "crd-all.gen"),
+		only: []string{"gateways.networking.istio.io", "virtualservices.networking.istio.io"}},
 	{"karpenter", "aws/karpenter-provider-aws", "v1.16.0", files("pkg/apis/crds",
-		"karpenter.k8s.aws_ec2nodeclasses", "karpenter.sh_nodeclaims", "karpenter.sh_nodeoverlays", "karpenter.sh_nodepools")},
+		"karpenter.k8s.aws_ec2nodeclasses", "karpenter.sh_nodeclaims", "karpenter.sh_nodeoverlays", "karpenter.sh_nodepools"), nil},
 }
 
 func main() {
@@ -99,6 +103,9 @@ func write(ctx context.Context, c component) error {
 			if crd["kind"] != "CustomResourceDefinition" {
 				continue
 			}
+			if len(c.only) > 0 && !slices.Contains(c.only, nameOf(crd)) {
+				continue
+			}
 			found++
 			if err := shrink(crd); err != nil {
 				return err
@@ -119,6 +126,12 @@ func write(ctx context.Context, c component) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "crds.yaml"), out.Bytes(), 0o600)
+}
+
+func nameOf(crd map[string]any) string {
+	meta, _ := crd["metadata"].(map[string]any)
+	name, _ := meta["name"].(string)
+	return name
 }
 
 func fetch(ctx context.Context, url string) ([]byte, error) {

@@ -116,8 +116,8 @@ agreed in §5. Advisory-driven bumps stay allowed as before. Agreed so far: `@ma
 | 9 | Prove the platform features on real systems | code | 1 | done | [#86](https://github.com/bdnix/kubelook/pull/86) |
 | 11 | Follow-ups to Stage 9: palette, Trivy, Kyverno | code + docs | 9 | done | [#87](https://github.com/bdnix/kubelook/pull/87) |
 | 12 | Users bring their own Vaults | code + docs | 11 | done | [#88](https://github.com/bdnix/kubelook/pull/88) |
-| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | in review | [#89](https://github.com/bdnix/kubelook/pull/89) |
-| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | todo | – |
+| 13 | `kubelook local`: run it on a laptop | code + docs | 12 | done | [#89](https://github.com/bdnix/kubelook/pull/89) |
+| 10 | Documentation refresh, owner acceptance | code + docs | 3, 9, 11, 12, 13 | in progress | [#91](https://github.com/bdnix/kubelook/pull/91) |
 
 Stages 1 and 9 do not touch the interface and may run side by side with stages 2 and 3 (on their own branches);
 everything else runs in the order of the table. Stages 4–8 were folded into Stage 3 on 2026-12-25 (D17); their numbers
@@ -160,6 +160,7 @@ are not used again.
 | D29 | How Karpenter's events are shown | U11.4 | sorted into scale up, scale down, drift and errors / one plain list / not at all | **decided 2026-12-29: one plain list called Events.** The sorting guessed from words in the event's name. Karpenter, the Vault Secrets Operator and Gateway API keep their pages |
 | D30 | Which Vaults users may use | U12.1 | the server's one / any, several at once | **decided 2026-12-29: any, several at once**, in every deployment. `vault.address` becomes the suggested one. A signed-in user may enter any address unless `vault.allowedAddresses` lists the permitted ones (off by default); addresses that are not the operator's, and the clusters found through them, are under the egress guard like kubeconfigs |
 | D31 | Whether Kubelook runs on a laptop | U13 | a server only / also a local command | **decided 2026-12-29: also a local command**, `kubelook local`: no sign-in, no configuration file, reads the user's kubeconfig directory (configurable), and Vaults can be added in the browser |
+| D32 | How Kubelook treats Istio | U10.1b | nothing / on the resource map / pages of its own | **decided 2026-12-30: on the resource map.** The owner routes with VirtualService, so the map shows Gateway, VirtualService and Service. No pages of its own, as for Kyverno (D27) |
 
 ## §6 The user walkthrough
 
@@ -323,7 +324,7 @@ walkthrough show it.
 
 # Stage 13 — `kubelook local`: run it on a laptop
 
-**Status:** in review · **Pull request:** [#89](https://github.com/bdnix/kubelook/pull/89) · **Depends on:** 12 · **Needs:** D31
+**Status:** done · **Pull request:** [#89](https://github.com/bdnix/kubelook/pull/89) · **Depends on:** 12 · **Needs:** D31
 
 **Goal.** One command, and the browser shows the user's clusters. None of it can be switched on in `kubelook serve`.
 
@@ -341,11 +342,12 @@ walkthrough show it.
 
 # Stage 10 — Documentation refresh, owner acceptance
 
-**Status:** todo · **Pull request:** – · **Depends on:** 3, 9, 11, 12, 13
+**Status:** in progress · **Pull request:** [#91](https://github.com/bdnix/kubelook/pull/91) · **Depends on:** 3, 9, 11, 12, 13
 
 | Step | What | Status |
 | --- | --- | --- |
-| U10.1 | README with screenshots of the main screens, taken from the screenshot baselines | todo |
+| U10.1 | README with screenshots of the main screens, taken from the screenshot baselines, and badges for the build and the coverage | done |
+| U10.1b | **Istio on the resource map (D32).** Gateway, VirtualService and the Services it sends traffic to, by Istio's rule for hosts; the map also opens from the details of a VirtualService | done |
 | U10.2 | **Owner acceptance.** The owner does the §6 walkthrough in a Kubelook of their own, against their own clusters, and lists anything that needs a hint; each item is fixed here or becomes a stage of a next plan | todo |
 | U10.3 | Archive this plan as `AGENTS.md` describes | todo |
 

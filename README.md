@@ -1,22 +1,55 @@
 # Kubelook
 
-A browser-based Kubernetes console. Sign in with Google or GitHub, add a Vault token or upload a kubeconfig, and operate every
-cluster that credential reaches, with no desktop install.
+[![CI](https://github.com/bdnix/kubelook/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/bdnix/kubelook/actions/workflows/ci.yml?query=branch%3Amain)
+[![codecov](https://codecov.io/gh/bdnix/kubelook/branch/main/graph/badge.svg)](https://codecov.io/gh/bdnix/kubelook)
 
-- Live resource lists, details, YAML editing with dry run and diff, workload and node actions, logs, shells, a debug toolkit and a pod
-  file browser.
-- Helm releases, Flux, a resource map, and modules for Karpenter, KEDA, External Secrets, cert-manager, Gateway API, Trivy Operator
-  and permissions.
-- Every Kubernetes call uses the user's own credential; the console has no cluster rights of its own. Every action is audited.
+A Kubernetes console in the browser. Run it on your own computer with one command, or install it once for a whole team.
 
-The spec ([`docs/spec.md`](docs/spec.md)) has the goals, features, architecture and security model.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/ui/__screenshots__/app.ui.ts/overview-dark.png">
+  <img alt="The overview of a cluster: nodes, pods and workloads, what needs attention, and CPU and memory over time" src="web/ui/__screenshots__/app.ui.ts/overview-light.png">
+</picture>
 
-## Status
+- **See what is wrong.** Every cluster opens on an overview that names what fails and why. Lists are live.
+- **Fix it there.** Logs, shells, a debug toolkit and a pod file browser; YAML editing with a preview of the change; scale, restart,
+  roll back, cordon and drain.
+- **The platform too.** Helm releases, Flux, a resource map, and pages for Karpenter, KEDA, External Secrets, the Vault Secrets
+  Operator, cert-manager, Gateway API and the Trivy Operator where a cluster has them.
+- **Your own rights, always.** Clusters come from your kubeconfigs or from your tokens of one or more Vaults. Kubelook has no cluster
+  rights of its own, and records every change.
 
-The server is implemented and tested against a real Vault and a real Kubernetes cluster; some platform features are tested only
-against fakes so far. The interface works but its screens are still being designed and built ([`PLAN.md`](PLAN.md) has the status of
-each stage). The product has not been used against a real organisation's Vault. That gate is open ([`docs/security-review.md`](docs/security-review.md)), so only release candidates are
-published. Nothing has had an external security review.
+<table>
+  <tr>
+    <td>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/ui/__screenshots__/app.ui.ts/deployment-dark.png">
+      <img alt="A Deployment with its replicas and its CPU and memory use by pod" src="web/ui/__screenshots__/app.ui.ts/deployment-light.png">
+    </picture>
+    </td>
+    <td>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/ui/__screenshots__/app.ui.ts/dock-logs-dark.png">
+      <img alt="The list of pods with the logs of one of them in the dock below" src="web/ui/__screenshots__/app.ui.ts/dock-logs-light.png">
+    </picture>
+    </td>
+  </tr>
+  <tr>
+    <td>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/ui/__screenshots__/app.ui.ts/resource-map-dark.png">
+      <img alt="The resource map: how Ingresses, Services, Deployments and pods belong together" src="web/ui/__screenshots__/app.ui.ts/resource-map-light.png">
+    </picture>
+    </td>
+    <td>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/ui/__screenshots__/app.ui.ts/pod-yaml-dark.png">
+      <img alt="The YAML editor of a pod" src="web/ui/__screenshots__/app.ui.ts/pod-yaml-light.png">
+    </picture>
+    </td>
+  </tr>
+</table>
+
+The pictures show made-up data. They are the reference images of the screen tests, so they show the interface as it is.
 
 ## Try it on your computer
 
@@ -71,15 +104,16 @@ verify them are in [Releasing](docs/releasing.md).
 ## Using Kubelook
 
 1. **Sign in** with Google or GitHub. Only accounts of your allow lists (`auth.google.allowedDomains`, `auth.github.allowedOrgs`) are
-   admitted.
-2. **Add a credential.** Paste a Vault token: Kubelook lists exactly the clusters its policies allow. You can add several Vaults. Or upload a kubeconfig. The
-   browser keeps an encrypted copy that only the server can read, so you do not paste it again at your next sign-in in that browser.
+   admitted. `kubelook local` signs you in by itself.
+2. **Add a credential.** Paste a Vault token, and Kubelook lists exactly the clusters its policies allow; you can add several Vaults. Or
+   upload a kubeconfig; `kubelook local` reads yours where they are. The browser keeps an encrypted copy that only the server can read,
+   so you do not paste it again at your next sign-in in that browser.
 3. **Open a cluster** from the list and pick a role if the token allows more than one. Every request to the cluster uses your own
    credential: the console has no cluster rights of its own.
 4. **Work.** Resource lists update live. Open a row for its details (overview, YAML, events, logs, files, related objects). Edit YAML
    with a preview of the change before you save. Scale, restart and roll back workloads, cordon and drain nodes, stream logs, open a
    shell or a debug container, browse a pod's files, and manage Helm releases and Flux resources. Ecosystem modules (Karpenter, KEDA,
-   External Secrets, cert-manager, Gateway API, Trivy Operator, permissions) appear when their CRDs exist.
+   External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Trivy Operator, permissions) appear when their CRDs exist.
 5. **Sign out.** Saved credentials stay in your browser; the session's decrypted credentials are deleted from the server.
 
 Every action that changes something is written to the audit log with your account and the Vault identity behind it
@@ -96,9 +130,17 @@ make it           # the integration tests
 make it-down
 ```
 
+## Status
+
+Release candidates only. Kubelook is tested against a real Vault and a real Kubernetes cluster on every change, with a stand-in for Google
+and GitHub sign-in. It has not been used against a real organisation's Vault yet; that check is open
+([security review](docs/security-review.md)) and comes before the first final version. Nobody outside the project has reviewed its
+security.
+
 ## Documentation
 
 - [Kubelook on your own computer](docs/local.md): `kubelook local`
+- [Specification](docs/spec.md): goals, features, architecture and security model
 - [Deployment](docs/deployment.md): prerequisites, Secrets, install with a database file or a database server, ingress, outbound traffic, upgrades
 - [Configuration](docs/configuration.md): every setting, every environment variable, and the chart values
 - [Vault policy](docs/vault-policy.md): what users' tokens and Vault roles need

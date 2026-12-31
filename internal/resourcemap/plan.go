@@ -2,7 +2,7 @@ package resourcemap
 
 // MaxWatches is the most upstream watches one map may hold: the user has 50 in all, and the map shares them with
 // the open lists.
-const MaxWatches = 24
+const MaxWatches = 28
 
 // Kind is a kind the map reads.
 type Kind struct{ Group, Kind, Resource string }

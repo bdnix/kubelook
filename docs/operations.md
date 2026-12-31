@@ -112,8 +112,8 @@ FROM audit_events WHERE time > (extract(epoch FROM now() - interval '1 day') * 1
 - **Resource map.** It draws only links the objects state: `envFrom`, `env[].valueFrom.secretKeyRef` and volumes of Pods and
   workloads, owner references, Service selectors, Ingress backends and TLS Secrets, route `backendRefs`, and a workload's Helm
   release. Other references (for example `configMapKeyRef`, projected volumes, an Ingress `defaultBackend`) are not drawn.
-- **Watch budget.** One view holds at most 24 watches. The resource map watches each kind per namespace while kinds times selected
-  namespaces is at most 24, and otherwise watches each kind across all namespaces and filters on the server. A kind the user may not
+- **Watch budget.** One view holds at most 28 watches. The resource map watches each kind per namespace while kinds times selected
+  namespaces is at most 28, and otherwise watches each kind across all namespaces and filters on the server. A kind the user may not
   list across all namespaces falls back to the first namespaces that fit, and the map names the namespaces it left out. A user holds
   at most `watch.maxPerUser` (50) watches overall.
 - **Helm storage.** Releases are read and written in Kubernetes Secrets (the Helm default). A cluster that stores releases in
