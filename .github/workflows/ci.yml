@@ -247,7 +247,7 @@ jobs:
           path: web/coverage
       - name: Upload the backend report
         if: ${{ env.BACKEND == 'true' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.out
@@ -256,7 +256,7 @@ jobs:
           fail_ci_if_error: true
       - name: Upload the frontend report
         if: ${{ env.FRONTEND == 'true' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: web/coverage/lcov.info
@@ -265,7 +265,7 @@ jobs:
           fail_ci_if_error: true
       - name: No code changed (empty upload)
         if: ${{ env.BACKEND != 'true' && env.FRONTEND != 'true' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           run_command: empty-upload
@@ -274,7 +274,7 @@ jobs:
           force: true
           fail_ci_if_error: true
       - name: Ask Codecov to report on the commit
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           run_command: send-notifications
