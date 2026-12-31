@@ -1,16 +1,40 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+/**
+ * Fails the build when Monaco's own copy of DOMPurify is in it, or when no DOMPurify is: npm audit sees only the
+ * package, so nothing else would notice that the alias below stopped matching.
+ */
+function onlyPackagedDompurify(): Plugin {
+  return {
+    name: 'kubelook:only-packaged-dompurify',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const copies = Object.values(bundle)
+        .flatMap((file) => (file.type === 'chunk' ? Object.keys(file.modules) : []))
+        .filter((id) => /\/(dompurify|purify)[^/]*\.m?js$/.test(id));
+      if (copies.length !== 1 || !copies[0]?.includes('/node_modules/dompurify/')) {
+        this.error(
+          `the build must contain DOMPurify once, from the dompurify package; found: ${copies.join(', ') || 'none'}`,
+        );
+      }
+    },
+  };
+}
 
 // `vite build --mode ui` is the build the UI tests open (playwright.config.ts): the app plus the gallery of
 // components (PLAN.md §3.4) and the demo (the app on made-up data), in its own folder, so the production build in
 // dist/ never contains them.
 export default defineConfig(({ mode }) => ({
   ...(mode === 'ui' && { input: { main: 'index.html', gallery: 'gallery.html', demo: 'demo.html' } }),
-  plugins: [react()],
+  plugins: [react(), onlyPackagedDompurify()],
   resolve: {
     alias: [
+      // monaco-editor imports its own old copy of DOMPurify by this path, which the npm override cannot reach. Use the
+      // package instead, whose version package.json sets. Drop it when Monaco's own copy has no open advisory.
+      { find: /^\.\/dompurify\/dompurify\.js$/, replacement: 'dompurify' },
       // monaco-editor 0.57 maps its subpaths through "exports"; monaco-worker-manager (a dependency of
       // monaco-yaml) still imports the old file path. Point it at the file.
       {
