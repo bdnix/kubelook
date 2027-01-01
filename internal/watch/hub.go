@@ -162,15 +162,17 @@ func (h *Hub) fingerprint(cfg *rest.Config) string {
 }
 
 // ActivityChanged tells the hub that a subscriber's Active() changed, so idle timers are re-evaluated.
-func (h *Hub) ActivityChanged(sess session.Session, k Key) {
-	uk, err := h.ukeyFor(h.ctx, sess, k)
-	if err != nil {
-		return
-	}
+// The credential is left out: the subscriber may have come with an earlier one, before its kubeconfig changed.
+func (h *Hub) ActivityChanged(k Key) {
 	h.mu.Lock()
-	u := h.ups[uk]
+	var match []*upstream
+	for _, u := range h.order {
+		if u.key == k {
+			match = append(match, u)
+		}
+	}
 	h.mu.Unlock()
-	if u != nil {
+	for _, u := range match {
 		u.send(command{kind: cmdRecheck})
 	}
 }
@@ -278,8 +280,8 @@ func (h *Hub) stopSession(hash string) {
 	}
 }
 
-// Relist makes the session's watches of the cluster list again: it was opened with another role, and what is on the
-// screen must be what that role may see.
+// Relist makes the session's watches of the cluster list again: it was opened with another role or connection, and
+// what is on the screen must be what that one may see.
 func (h *Hub) Relist(sess session.Session, cluster string) {
 	h.mu.Lock()
 	var mine []*upstream

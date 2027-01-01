@@ -27,6 +27,14 @@ type Local struct {
 	mu    sync.Mutex
 	stamp []fileStamp
 	last  []*File
+	// version counts the changes of the contexts, and known has what each context was and the version it became so at.
+	version int
+	known   map[string]knownContext
+}
+
+type knownContext struct {
+	parts    contextParts
+	revision int
 }
 
 type fileStamp struct {
@@ -41,20 +49,60 @@ const mergedLabel = "KUBECONFIG"
 // NewLocal reads the kubeconfigs in dir (or the one file dir names). files, when there are any, take its place: together
 // they are one configuration, by the rules kubectl has for KUBECONFIG.
 func NewLocal(dir string, files []string, log *slog.Logger) *Local {
-	return &Local{dir: dir, files: files, log: log}
+	return &Local{dir: dir, files: files, log: log, known: map[string]knownContext{}}
 }
 
 // Files returns the kubeconfigs as they are on disk now, "config" first, then by name. What is not a kubeconfig is
 // skipped, and so is a context that an earlier file has in the same form: people keep copies of their kubeconfig.
 func (l *Local) Files() []*File {
+	files, _ := l.Current()
+	return files
+}
+
+// Current returns what Files does, and a number that changes whenever the contexts do. What else changes in the files,
+// such as the current context, leaves the number as it is.
+func (l *Local) Current() (files []*File, version int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	stamp := l.look()
-	if l.last != nil && slices.Equal(stamp, l.stamp) {
-		return l.last
+	if l.last == nil || !slices.Equal(stamp, l.stamp) {
+		before := contextIDs(l.last)
+		l.stamp, l.last = stamp, l.read(stamp)
+		l.number(before)
 	}
-	l.stamp, l.last = stamp, l.read(stamp)
-	return l.last
+	return l.last, l.version
+}
+
+// number gives the contexts just read their revisions. before are the contexts there were until now.
+func (l *Local) number(before []string) {
+	next := l.version + 1
+	changed := !slices.Equal(before, contextIDs(l.last))
+	for _, f := range l.last {
+		for i := range f.Contexts {
+			c := &f.Contexts[i]
+			parts := partsOf(f.raw, *c)
+			k, ok := l.known[c.ID]
+			if !ok || !reflect.DeepEqual(k.parts, parts) {
+				k = knownContext{parts, next}
+				l.known[c.ID] = k
+				changed = true
+			}
+			c.Revision = k.revision
+		}
+	}
+	if changed {
+		l.version = next
+	}
+}
+
+func contextIDs(files []*File) []string {
+	var ids []string
+	for _, f := range files {
+		for _, c := range f.Contexts {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids
 }
 
 // look lists the files to read, with what tells whether they changed.
@@ -148,8 +196,10 @@ type contextParts struct {
 }
 
 func partsOf(raw *clientcmdapi.Config, c ContextInfo) contextParts {
-	p := contextParts{cluster: *raw.Clusters[c.Name], user: *raw.AuthInfos[c.User]}
+	// Copies: making a REST configuration writes to the plugin settings of the original.
+	p := contextParts{cluster: *raw.Clusters[c.Name].DeepCopy(), user: *raw.AuthInfos[c.User].DeepCopy()}
 	p.cluster.LocationOfOrigin, p.user.LocationOfOrigin = "", ""
+	p.cluster.Extensions, p.user.Extensions = nil, nil // notes of other programs, such as when minikube wrote them
 	return p
 }
 

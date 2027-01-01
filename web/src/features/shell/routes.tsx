@@ -10,6 +10,7 @@ import { useStatus, type ServerStatus } from '../../api/status';
 import { themeStore } from '../../state/theme';
 import { Banner } from '../../components/Banner';
 import { SignInPage } from '../auth/SignInPage';
+import { useKubeconfigChanges } from '../clusters/useKubeconfigChanges';
 import { ClusterPage } from '../clusters/ClusterPage';
 import { useNotYet } from '../clusters/Roles';
 import { ClusterRail } from '../clusters/ClusterRail';
@@ -60,7 +61,7 @@ function Home({
           title="Add your credentials"
           note={
             me.local
-              ? `Kubelook found no kubeconfig in ${me.local.kubeconfigs}. Put one there and reload this page, or add a Vault token.`
+              ? `Kubelook found no kubeconfig in ${me.local.kubeconfigs}. Put one there and its clusters show up here, or add a Vault token.`
               : 'They show your clusters. They are used for this session; this browser can keep a copy that only the server can open.'
           }
         />
@@ -88,6 +89,7 @@ function NotFound() {
 function SignedIn({ me }: { me: Me }) {
   const restore = useRestore();
   const clusters = useClusters();
+  useKubeconfigChanges();
   const { update } = useSettings();
   // The theme the user saved on the server follows them to this browser.
   const savedTheme = me.settings.theme;

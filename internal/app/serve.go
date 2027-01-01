@@ -230,6 +230,11 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		access.Forget(sess, clusterID)
 		c.hub.Relist(sess, clusterID)
 	})
+	opener.OnReconnect(func(sess session.Session, clusterID string) {
+		kubeClients.(kube.Invalidator).Reset(sess, clusterID)
+		access.Forget(sess, clusterID)
+		c.hub.Relist(sess, clusterID)
+	})
 	c.jobs = jobs.NewRunner(jobs.Deps{
 		Store: store.NewJobs(db), Clock: o.Clock, Sealer: sealer, Log: log, ReplicaID: store.NewID(), NewID: store.NewID,
 		Limits:   jobs.Limits{Helm: cfg.Helm.MaxConcurrentJobs},

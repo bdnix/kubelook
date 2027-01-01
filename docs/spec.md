@@ -117,7 +117,7 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 
 1. It listens on the loopback address only, and answers requests for that address only.
 2. A link that it prints and opens takes the place of Google and GitHub sign-in. It works once; Enter in the terminal makes a new one. Every start ends the sessions of the one before.
-3. The kubeconfigs of the person are read where they are (`~/.kube`, `KUBECONFIG` or `--kube-dir`), by kubectl's rules: file references and `exec` credential plugins work, and so do clusters on local addresses. Nothing is uploaded.
+3. The kubeconfigs of the person are read where they are (`~/.kube`, `KUBECONFIG` or `--kube-dir`), by kubectl's rules: file references and `exec` credential plugins work, and so do clusters on local addresses. Nothing is uploaded. Changes to the files are used while it runs, without a restart or a reload: the cluster list follows them, and an open cluster whose server or credentials changed is connected again.
 4. Vault works as in Path A.
 5. The key, the database and the log are in the person's configuration directory. There is nothing to configure.
 6. None of it is reachable from a configuration file, so a server can't be switched into it.

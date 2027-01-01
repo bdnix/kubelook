@@ -10,6 +10,8 @@ export interface ClusterEntry {
   selectedRole?: string;
   state: ClusterState;
   server?: string;
+  /** Changes when the server or the credentials do, in a kubeconfig of this computer (`kubelook local`). */
+  revision?: number;
 }
 
 export interface Source {

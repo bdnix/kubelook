@@ -41,6 +41,8 @@ type ContextInfo struct {
 	User    string
 	Server  string
 	Auth    AuthKind
+	// Revision changes whenever the context's server or credentials do (only in the kubeconfigs of a Local).
+	Revision int
 }
 
 // File is a validated kubeconfig held in memory.
@@ -168,6 +170,16 @@ func (f *File) RESTConfig(context string) (*rest.Config, error) {
 		cfg.ExecProvider.StdinUnavailableMessage = "it asks for input: log in with it in a terminal first"
 	}
 	return cfg, nil
+}
+
+// Revision returns the revision of a context; 0 when there is no such context.
+func (f *File) Revision(context string) int {
+	for _, c := range f.Contexts {
+		if c.Context == context {
+			return c.Revision
+		}
+	}
+	return 0
 }
 
 func sortedKeys[V any](m map[string]V) []string {

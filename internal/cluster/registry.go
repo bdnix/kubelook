@@ -39,6 +39,8 @@ type Entry struct {
 	SelectedRole string `json:"selectedRole,omitempty"`
 	State        string `json:"state"`
 	Server       string `json:"server,omitempty"`
+	// Revision changes when the server or the credentials of the cluster do, in a kubeconfig of this machine.
+	Revision int `json:"revision,omitempty"`
 }
 
 // Source is a group of clusters that come from one credential.
@@ -99,7 +101,7 @@ func (r *Registry) List(ctx context.Context, sess session.Session) ([]Source, er
 	for _, f := range files {
 		src := Source{Type: SourceKubeconfig, Label: f.Label, Status: SourceOK, Clusters: make([]Entry, len(f.Contexts))}
 		for i, cx := range f.Contexts {
-			src.Clusters[i] = Entry{ID: cx.ID, Name: cx.Context, State: r.stateOf(ctx, sess, cx.ID, StateClosed), Server: cx.Server}
+			src.Clusters[i] = Entry{ID: cx.ID, Name: cx.Context, State: r.stateOf(ctx, sess, cx.ID, StateClosed), Server: cx.Server, Revision: cx.Revision}
 		}
 		sources = append(sources, src)
 	}

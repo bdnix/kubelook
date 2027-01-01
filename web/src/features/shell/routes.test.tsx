@@ -3,7 +3,8 @@ import 'fake-indexeddb/auto';
 import { screen, waitFor, within } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOCAL_STATUS_POLL_MS } from '../../api/status';
 import { vaultStatusStore } from '../../state/vaultStatus';
 import { fakeClient, jsonResponse, renderApp } from '../../test/render';
 import { openVaultStore } from '../credentials/vaultStore';
@@ -40,6 +41,8 @@ function me(over: Record<string, unknown> = {}) {
     ...over,
   };
 }
+
+afterEach(() => vi.useRealTimers());
 
 const oneCluster = [
   {
@@ -257,6 +260,26 @@ describe('AppRoutes (signed in)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Account: Ann' }));
     expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
+  });
+
+  it("on the user's own computer, a new kubeconfig shows up without a reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let sources: unknown[] = [];
+    let kubeconfigs = 0;
+    const client = signedIn({
+      me: { local: { kubeconfigs: '/home/ada/.kube' } },
+      extra: {
+        'GET /clusters': () => jsonResponse({ sources }),
+        'GET /status': () =>
+          jsonResponse({ vault: { configured: false, reachable: true, since: null }, kubeconfigs }),
+      },
+    });
+    renderApp(<AppRoutes />, { client });
+    await screen.findByText(/found no kubeconfig/);
+    sources = twoClusters;
+    kubeconfigs = 1;
+    await vi.advanceTimersByTimeAsync(LOCAL_STATUS_POLL_MS + 100);
+    expect(await screen.findByRole('heading', { name: 'Choose a cluster' })).toBeInTheDocument();
   });
 
   it('unknown paths show "Page not found"', async () => {

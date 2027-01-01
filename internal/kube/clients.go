@@ -33,6 +33,8 @@ type Clients interface {
 type Invalidator interface {
 	// Invalidate forces the next Discovery call to ask the cluster again (after a CRD changed).
 	Invalidate(sess session.Session, clusterID string)
+	// Reset drops the clients: the next call builds them from the connection settings of then.
+	Reset(sess session.Session, clusterID string)
 }
 
 // ConfigSource provides REST configurations; the cluster opener implements it.
@@ -71,6 +73,10 @@ type factory struct {
 	d  Deps
 	mu sync.Mutex
 	m  map[string]*cached
+	// drops counts the dropped clients, so that one built from settings read before a drop is not kept
+	drops int
+	// closing has the keys whose closer is registered with the session; it outlives a Reset
+	closing map[string]bool
 }
 
 // NewClients returns the client factory.
@@ -78,7 +84,7 @@ func NewClients(d Deps) Clients {
 	if d.Build == nil {
 		d.Build = buildReal
 	}
-	return &factory{d: d, m: map[string]*cached{}}
+	return &factory{d: d, m: map[string]*cached{}, closing: map[string]bool{}}
 }
 
 func buildReal(cfg *rest.Config) (Built, error) {
@@ -101,12 +107,42 @@ func key(sess session.Session, id string) string { return sess.Hash + "\x00" + i
 
 func (f *factory) get(ctx context.Context, sess session.Session, id string) (*cached, error) {
 	k := key(sess, id)
-	f.mu.Lock()
-	c, ok := f.m[k]
-	f.mu.Unlock()
-	if ok {
+	for {
+		f.mu.Lock()
+		c, ok := f.m[k]
+		drops := f.drops
+		f.mu.Unlock()
+		if ok {
+			return c, nil
+		}
+		c, err := f.build(ctx, sess, id)
+		if err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+		if other, ok := f.m[k]; ok {
+			f.mu.Unlock()
+			return other, nil // another caller built it first
+		}
+		if f.drops != drops {
+			f.mu.Unlock()
+			continue // the settings may have changed since they were read
+		}
+		f.m[k] = c
+		register := f.d.Closers != nil && !f.closing[k]
+		if register {
+			f.closing[k] = true
+		}
+		f.mu.Unlock()
+		if register {
+			// Registered outside the lock: for an ended session the closer runs at once and takes it.
+			f.d.Closers.Register(sess.Hash, id, func() error { f.close(k); return nil })
+		}
 		return c, nil
 	}
+}
+
+func (f *factory) build(ctx context.Context, sess session.Session, id string) (*cached, error) {
 	cfg, err := f.d.Config.RESTConfig(ctx, sess, id)
 	if err != nil {
 		return nil, err
@@ -124,25 +160,20 @@ func (f *factory) get(ctx context.Context, sess session.Session, id string) (*ca
 	if err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
-	if c, ok := f.m[k]; ok {
-		f.mu.Unlock()
-		return c, nil // another caller built it first
-	}
-	c = &cached{cfg: cfg, built: built}
-	f.m[k] = c
-	f.mu.Unlock()
-	if f.d.Closers != nil {
-		// Registered outside the lock: for an ended session the closer runs at once and takes it.
-		f.d.Closers.Register(sess.Hash, id, func() error { f.drop(k); return nil })
-	}
-	return c, nil
+	return &cached{cfg: cfg, built: built}, nil
 }
 
-func (f *factory) drop(k string) {
+func (f *factory) close(k string) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.closing, k)
+	f.drop(k)
+}
+
+// drop forgets the clients. Callers hold f.mu.
+func (f *factory) drop(k string) {
 	delete(f.m, k)
-	f.mu.Unlock()
+	f.drops++
 }
 
 // Len returns the number of cached clients (for tests and metrics).
@@ -196,6 +227,13 @@ func (f *factory) Discovery(ctx context.Context, sess session.Session, id string
 	c.disco, c.discAt = d, f.d.Clock.Now()
 	f.mu.Unlock()
 	return d, nil
+}
+
+// Reset implements Invalidator.
+func (f *factory) Reset(sess session.Session, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.drop(key(sess, id))
 }
 
 // Invalidate implements Invalidator.
