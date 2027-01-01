@@ -2,6 +2,7 @@ package webui_test
 
 import (
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,6 +43,18 @@ func TestHandler_Asset_ServesWithLongCache(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "x", rec.Body.String())
 	assert.Equal(t, "public, max-age=31536000, immutable", rec.Header().Get("Cache-Control"))
+}
+
+// Browsers run no script and apply no style sheet of another type (nosniff). Windows takes the types from its registry,
+// where other programs change them.
+func TestHandler_ScriptsAndStyles_HaveTheirTypeWhateverTheSystemSays(t *testing.T) {
+	for ext, want := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"} {
+		before := mime.TypeByExtension(ext)
+		require.NoError(t, mime.AddExtensionType(ext, "text/plain"))
+		t.Cleanup(func() { _ = mime.AddExtensionType(ext, before) })
+		fsys := fstest.MapFS{"assets/a" + ext: {Data: []byte("x")}}
+		assert.Equal(t, want, do(fsys, http.MethodGet, "/assets/a"+ext).Header().Get("Content-Type"))
+	}
 }
 
 func TestHandler_ExistingNonAssetFile_IsServed(t *testing.T) {
