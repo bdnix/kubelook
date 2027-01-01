@@ -7,9 +7,9 @@ How to build, test and change Kubelook. [`ci.md`](ci.md) says what each CI job p
 | Tool | Version | Why |
 | --- | --- | --- |
 | Go | the `go` line of `go.mod` (1.27.5) | the server |
-| Node.js | `web/.nvmrc` (26.13.1) | the web app and its tests |
+| Node.js | `web/.nvmrc` (26.15.1) | the web app and its tests |
 | Docker | any recent | only for the image and the integration environment |
-| A Docker host with cgroup v2 | `docker info --format '{{.CgroupVersion}}'` prints `2` | only for the integration environment: the Kubernetes 1.35 node of kind does not start on cgroup v1 |
+| A Docker host with cgroup v2 | `docker info --format '{{.CgroupVersion}}'` prints `2` | only for the integration environment: the kubelet of Kubernetes 1.35 and later does not start on cgroup v1 |
 | Chromium | Playwright's, or any build | only for the browser tests |
 
 `make tools` installs the two pinned developer tools into `bin/`, golangci-lint and govulncheck, both built from Go source. That is all
@@ -28,7 +28,7 @@ cd web && npm ci
 | Command | What it does | Passing output ends with |
 | --- | --- | --- |
 | `make verify` | `lint`, `coverage`, `build`: run it before every push | `VERIFY OK` |
-| `make lint` | golangci-lint, ESLint, Prettier check, `tsc`, and the documentation check | `LINT OK` |
+| `make lint` | golangci-lint, ESLint, Prettier check and `tsc` | `LINT OK` |
 | `make test-backend PKG=./internal/x/...` | Go tests of one package with `-race -shuffle=on` | `ok` |
 | `make test-frontend FILE=src/x.test.tsx` | Vitest, one file or all | `Test Files  N passed` |
 | `make coverage` | all unit tests with coverage reports (`coverage.out`, `web/coverage/lcov.info`); Codecov gates them in CI | `COVERAGE OK` |
@@ -66,7 +66,7 @@ To click through the interface without a cluster:
 ```
 cmd/kubelook/        the entry point; it only calls internal/app
 internal/            all Go code; one package per concern
-  app/               command dispatch (serve, audit-cleanup, version), wiring, shutdown
+  app/               command dispatch (local, serve, audit-cleanup, version), wiring, shutdown
   config/ clock/ crypto/ store/ audit/ session/ auth/    foundations
   vault/ kubeconfig/ cluster/ kube/ redact/              credentials and cluster access
   ws/ watch/ logs/ execs/ files/ jobs/ actions/          live data and day-two operations
@@ -75,8 +75,9 @@ internal/            all Go code; one package per concern
   apperr/ version/                                       shared error values, the build version
 web/                 the React single-page app (src/), its unit tests beside the code, and web/ui (browser tests)
 deploy/helm/         the Helm chart
+build/netshoot/      the debug image
 test/                integration (build tag integration) and e2e (Playwright)
-hack/                scripts: tools, the integration environment, chart tests, release scripts, docs check
+hack/                scripts: tools, the integration environment, chart and screenshot tests
 docs/                the documentation; docs/plans/ holds the finished implementation plans
 PLAN.md              the current implementation plan, with the status of every stage
 ```
@@ -161,15 +162,15 @@ integration environment. Most screens are tested without any backend: `web/ui` a
 
 | Layer | Where | Runs in CI as |
 | --- | --- | --- |
-| Go unit tests | next to the code, `x_test.go` in package `x_test` | `test-go` |
-| Web unit tests | next to the code, `X.test.tsx` | `test-ui` |
-| Browser tests of the web app | `web/ui/*.ui.ts` | `test-ui-browser` |
-| Integration: Kubelook installed from its chart, real Vault, real Kubernetes, PostgreSQL | `test/integration` (build tag `integration`) | `test-e2e` |
-| Browser tests of the whole stack | `test/e2e` | `test-e2e` |
-| Helm chart: render and assert | `hack/chart-test.sh` | `lint-chart` |
-| Helm chart: upgrade and uninstall of the installed release | `test/integration/zzz_chart_test.go` | `test-e2e` |
-| Image: build, smoke test and scan per architecture | `ci.yml` | `build-image` |
-| Workflows: actionlint and zizmor | `ci.yml` | `lint-actions` |
+| Go unit tests | next to the code, `x_test.go` in package `x_test` | `backend` |
+| Web unit tests | next to the code, `X.test.tsx` | `frontend` |
+| Browser tests of the web app | `web/ui/*.ui.ts` | `frontend-browser` |
+| Integration: two replicas of Kubelook, real Vault, real Kubernetes, PostgreSQL | `test/integration` (build tag `integration`) | `e2e` |
+| Browser tests of the whole stack | `test/e2e` | `e2e` |
+| Helm chart: render and assert | `hack/chart-test.sh` | `deployment` |
+| Helm chart: install, and an upgrade that changes the configuration | `test/integration/zzz_chart_test.go` | `e2e` |
+| Image: build, smoke test and scan per architecture | `ci.yml` | `build` |
+| Workflows: actionlint and zizmor | `ci.yml` | `pipeline` |
 
 A failing integration test is a product bug: the tests run against the real image, Vault and clusters, with one stand-in for the
 identity providers.
@@ -178,7 +179,7 @@ identity providers.
 
 Branch from `main` and open a pull request; never push to `main`. A pull request title is `<type>(<scope>): <what it delivers>`,
 and its body says what the change is and how it was verified. Do not put session or tool URLs in commits or pull requests. Every
-required check must be green before a merge ([ci.md](ci.md) lists them). A merge to `main` publishes images and, when `VERSION`
-changed, a release ([releasing.md](releasing.md)).
+required check must be green before a merge ([ci.md](ci.md) lists them). Only the merge of the
+release pull request publishes anything ([releasing.md](releasing.md)).
 
 `AGENTS.md` has the instructions for coding agents that work in this repository.

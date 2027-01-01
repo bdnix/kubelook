@@ -32,7 +32,7 @@ Preconditions:
 
 ## Gotchas
 
-- Wait for the prompt before typing. `worker` is busybox, with no bash. The console tries `/bin/bash` first and falls back to
-  `/bin/sh` only if no input was sent before bash failed. Typing at once ends with "The shell ended unexpectedly." The
-  server log line `shell ended unexpectedly` says why.
+- `worker` is busybox, with no bash. The console tries `/bin/bash` first and falls back to `/bin/sh`, and holds what is typed
+  until a shell has started. When a shell ends with "The shell ended unexpectedly.", the server log line
+  `shell ended unexpectedly` says why.
 - The terminal is a canvas-backed xterm: assert with `toContainText` on `.xterm`, not with roles.

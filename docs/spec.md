@@ -1,6 +1,6 @@
 # Kubelook — Product & Technical Spec
 
-Last updated: 2026-11-15
+Last updated: 2026-12-31
 
 ## Overview
 
@@ -131,7 +131,7 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 - **Changing the key:** the console holds one key at a time; there are no old keys and no re-encryption. Every encrypted value is AES-256-GCM with a random nonce and records the ID of the key that encrypted it. To rotate, whoever deploys the console sets a new key in `KUBELOOK_ENCRYPTION_KEY` and restarts the console. All replicas must be restarted together: while old-key and new-key replicas run side by side, each discards what the other encrypted. From then on:
   - Encrypted copies that a browser sends with an unknown key ID are discarded, and the user sees: "Kubelook's encryption key was changed, so your saved Vault token and kubeconfigs can't be used anymore. Please paste your token and upload your kubeconfigs again."
   - Active-session credentials in the database become unreadable too, so every signed-in user is signed out and sees the same message at their next sign-in.
-  - Users are never left with credentials that fail silently. The change is recorded in the audit log by key ID, never the key itself. If the key leaked, replacing it stops Kubelook from accepting anything encrypted with the old key, but it is not the whole response. Whoever held the key together with a database copy or a browser's copies may already have the plaintext credentials, and those work directly against Vault and the clusters until they expire or are revoked. The response therefore also includes revoking the affected Vault tokens and rotating the credentials in uploaded kubeconfigs. With one key and random 96-bit nonces, NIST SP 800-38D limits a key to 2^32 encryptions; Kubelook's volume is expected to stay far below that, and the load test confirms the rate.
+  - Users are never left with credentials that fail silently. The change is recorded in the audit log by key ID, never the key itself. If the key leaked, replacing it stops Kubelook from accepting anything encrypted with the old key, but it is not the whole response. Whoever held the key together with a database copy or a browser's copies may already have the plaintext credentials, and those work directly against Vault and the clusters until they expire or are revoked. The response therefore also includes revoking the affected Vault tokens and rotating the credentials in uploaded kubeconfigs. With one key and random 96-bit nonces, NIST SP 800-38D limits a key to 2^32 encryptions; Kubelook's volume is expected to stay far below that.
 - **Session credentials:** while a session is active, its decrypted Vault token, kubeconfig credentials and the Kubernetes credentials minted from Vault are held in the database, encrypted, so any replica can serve the session. They are deleted when the session ends.
 - **User settings:** favourite clusters, saved filter sets, column presets and namespace filters stay with the user record across sessions and machines.
 - **Vault token renewal:** the console never renews a Vault token on its own. The user renews it with a **Renew** button, which calls `auth/token/renew-self`. Each renewal extends the token's TTL, but never past its maximum TTL as set in the user's Vault. Vault can't report that limit in advance in the usual case, because it works out the maximum at each renewal ([Vault token TTLs](https://developer.hashicorp.com/vault/docs/concepts/tokens)), so the console learns it has been reached when a renewal no longer extends the TTL. An expired token can't be renewed: Vault revokes it when its TTL runs out. Batch tokens can't be renewed at all, so for them the banner never shows the button. A token whose TTL is 0 never expires and gets no expiry warning.
@@ -198,7 +198,7 @@ Memory grows with what users have open, so each part has a bound, and the replic
 - **Log streams:** each stream has a small fixed server-side buffer. If a browser can't keep up, the oldest buffered lines are dropped instead of queued without limit, on top of the per-stream rate cap. File transfers are streamed in chunks and never held whole.
 - **Helm jobs:** each replica runs at most `helm.maxConcurrentJobs` (proposed 5) Helm jobs at once and queues the rest, and refuses charts larger than `helm.maxChartBytes` (proposed 10 MiB).
 - **Replica ceiling:** the pod has a Kubernetes memory limit, and Go's `GOMEMLIMIT` is set just below it so garbage collection works harder before the limit. Above `memory.refuseNewWorkPercent` (proposed 80%) of the limit, the replica refuses new watches, shells and Helm jobs with a clear "server busy, try again shortly" message instead of running out of memory and dropping everyone's connections. Existing connections keep working.
-- **Measuring:** memory per watch, watches per user, stream buffer sizes and refused requests are exported as Prometheus metrics. The proposed numbers above are set for real from the load test.
+- **Measuring:** the objects in the watch caches, watches per user, dropped log lines and refused requests are exported as Prometheus metrics. The proposed numbers above have not been measured under load.
 
 ## Functional requirements
 
@@ -241,7 +241,7 @@ Metrics (CPU and memory per pod and node) come from metrics-server when it is pr
 Everything here runs through the Kubernetes API under the user's own identity. Each action is shown only when the user's RBAC allows it.
 
 - **Debug a pod:** from a pod's menu, add an ephemeral debug container to the pod. A container picker chooses the target container when the pod has several. This needs `pods/ephemeralcontainers`. Kubernetes doesn't allow an ephemeral container to be changed or removed once added, so each debug container stays in the pod's spec until the pod is deleted, including one whose image could not be pulled. The UI says so before adding one, and reuses a running debug container instead of adding another.
-- **Configurable debug container:** the image and shell come from the deployment settings (`debug.image`, `debug.shell`). The default image is Kubelook's own debug image, `ghcr.io/bdnix/kubelook-netshoot` (proposed name), built from the latest [netshoot](https://github.com/nicolaka/netshoot) release (Apache 2.0; v0.16 at the time of writing). Kubelook's release pipeline rebuilds it whenever a new netshoot release appears, publishes it with a version tag, and each Kubelook release pins its default to that image's digest, so the image can't change underneath a running install. Deployers can point `debug.image` at their own registry copy instead. A named list of debug profiles (`debug.profiles`) sets extra options such as the `kubectl debug` profile and whether the debug container shares the process namespace of the target.
+- **Configurable debug container:** the image and shell come from the deployment settings (`debug.image`, `debug.shell`). The default image is Kubelook's own debug image, `ghcr.io/bdnix/kubelook-netshoot` (proposed name), built from the latest [netshoot](https://github.com/nicolaka/netshoot) release (Apache 2.0; v0.17 at the time of writing). Kubelook's release pipeline rebuilds it whenever a new netshoot release appears, publishes it with a version tag, and each Kubelook release pins its default to that image's digest, so the image can't change underneath a running install. Deployers can point `debug.image` at their own registry copy instead. A named list of debug profiles (`debug.profiles`) sets extra options such as the `kubectl debug` profile and whether the debug container shares the process namespace of the target.
 - Opening a shell in the debug container uses the normal shell feature above.
 
 ### Pod file browser
@@ -268,7 +268,7 @@ A graphical file browser inside a running container, so users do not have to run
 ### Helm
 
 - Releases live in the cluster as storage objects prefixed `sh.helm.release.v1` ([Helm SDK](https://pkg.go.dev/helm.sh/helm/v3/pkg/storage)). The backend runs Helm's Go SDK under the user's credentials, so Helm can do only what the user's RBAC allows.
-- **Kubelook runs the Helm 4 SDK and manages releases made by Helm 3 with it.** The Helm 3 SDK is not bundled: the Helm project ended security fixes for Helm 3 on 2026-11-11 ([Helm 4 announcement](https://helm.sh/blog/helm-4-released/)). Helm 3 and Helm 4 store releases in the same format, and each SDK reads the records the other writes (checked with Helm 3.22.1 and 4.3.1). A release made by Helm 3 keeps client-side apply when Kubelook upgrades it or rolls it back. Every Kubelook release is tested on real clusters for this: a release installed with the Helm 3 CLI is listed, upgraded, rolled back and uninstalled through the console, and the Helm 3 CLI still lists it in between. Whether the Helm 3 CLI can upgrade a release again after Helm 4 has changed it is measured by the same test and documented; teams that still use the Helm 3 CLI should plan to move it to Helm 4. Each Helm minor supports a window of Kubernetes versions, so the bundled SDK version follows the clusters.
+- **Kubelook runs the Helm 4 SDK and manages releases made by Helm 3 with it.** The Helm 3 SDK is not bundled: the Helm project ended security fixes for Helm 3 on 2026-11-11 ([Helm 4 announcement](https://helm.sh/blog/helm-4-released/)). Helm 3 and Helm 4 store releases in the same format, and each SDK reads the records the other writes (checked with Helm 3.22.1 and 4.3.1). A release made by Helm 3 keeps client-side apply when Kubelook upgrades it or rolls it back. Every Kubelook release is tested on real clusters for this: a release installed with the Helm 3 CLI is listed, upgraded, rolled back and uninstalled through the console, and the Helm 3 CLI still lists it in between. Whether the Helm 3 CLI can upgrade a release again after Helm 4 has changed it is not tested; teams that still use the Helm 3 CLI should plan to move it to Helm 4. Each Helm minor supports a window of Kubernetes versions, so the bundled SDK version follows the clusters.
 - The SDK writes downloaded charts and repository indexes to disk; Kubelook points it at a temporary directory per job and removes it afterwards.
 - List releases across namespaces with status, chart, app version and revision.
 - Detail: user-supplied values, computed values, rendered manifest, notes, hooks and revision history.
@@ -314,7 +314,7 @@ A live graph of the objects in the selected namespaces and the links between the
   | PersistentVolumeClaim, ConfigMap, Secret | the objects above that use them |
 
   A Helm release is not a cluster object, so the map derives it from the labels and annotations Helm puts on workloads and from its release Secrets.
-- **Where:** a "Resource Map" page per cluster, a panel in the Workloads overview, and a "Resources" map of related objects in the details of a Deployment, DaemonSet, StatefulSet, Pod, Service, Ingress or Istio VirtualService. Istio's objects have no pages of their own: they are under Custom Resources.
+- **Where:** a "Resource Map" page per cluster, and a "Resources" tab with a map of related objects in the details of a Deployment, DaemonSet, StatefulSet, Pod, Service, Ingress or Istio VirtualService. Istio's objects have no pages of their own: they are under Custom Resources.
 - **Look and behaviour:** a force-directed graph with zoom, pan and drag. Each kind has its own colour and icon. Pods take the colour of their phase, with failed pods marked clearly. Hovering a node shows its main facts and a click opens its details view.
 - **Permissions:** a kind the user cannot list is left out, and the map draws the others. The backend never sends Secret or ConfigMap data to the browser for the map, only names and links.
 - **Known limits to document:** some references give no link (for example `configMapKeyRef`, projected volumes and an Ingress default backend), and a pod whose containers restart in a loop still shows the colour of its phase.
@@ -377,7 +377,7 @@ Notes:
 
 The layout is a cluster rail, a resource sidebar, a main list, and a details drawer, with a dock for terminals and logs.
 
-`docs/ui-spec.md` is the screen-by-screen companion: what each design token is for, density, keyboard behaviour, empty, loading and error text, and every screen with the stage that builds it, what it reads and how to reach it.
+`docs/ui-spec.md` is the screen-by-screen companion: what each design token is for, density, keyboard behaviour, empty, loading and error text, and every screen with what it reads and how to reach it.
 
 - **Cluster rail (far left):** one list of clusters, favourites first, then by name. Each shows connection status; favourites are saved with the user's settings. A Vault cluster with several roles asks which one the first time it is opened, before anything of it is read, and remembers it for good; the role in the top bar is a menu that switches it, and the switch is remembered too. Clusters that share a name show the kubeconfig and context beside it.
 - **Resource sidebar:** Overview, Workloads, Config, Network, Storage, Access Control, Helm, FluxCD, Resource Map, Pod Files, the ecosystem modules (Karpenter, KEDA, External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Security), Custom Resources (grouped by API group), Events. "Security" holds the Trivy Operator and Permissions modules. Sections the user can't list, and modules the cluster doesn't have, are hidden.
@@ -464,9 +464,9 @@ Gate 1 has an automated form that runs first: a test suite against a real Vault 
 | Phase | Scope | Gate to the next phase |
 | --- | --- | --- |
 | 0. Spike | Google and GitHub sign-in; Vault token sign-in and cluster discovery; pods list and logs on one cluster | Auth design holds |
-| 1. Core | All core kinds with live watches; YAML edit with dry run; exec shells; kubeconfig upload; structured logs; debug toolkit; pod file browser; bulk node actions; field filter; certificate details; image-tag edit; the audit log, written by every audited feature from the day it ships; the load test of the watch hub | — |
+| 1. Core | All core kinds with live watches; YAML edit with dry run; exec shells; kubeconfig upload; structured logs; debug toolkit; pod file browser; bulk node actions; field filter; certificate details; image-tag edit; the audit log, written by every audited feature from the day it ships | — |
 | 2. Platform | Helm releases; Flux dashboard, reconcile and suspend; CRD browser; resource map; Karpenter; KEDA, External Secrets, Vault Secrets Operator, cert-manager and Gateway API modules; Trivy and permissions views; cluster overview triage | — |
-| 3. Harden | Metrics and tracing; full load test | — |
+| 3. Harden | Metrics and tracing | — |
 
 - **Gate 1, auth design holds:** a real user's Vault token lists exactly the clusters their policies allow, and credentials are re-minted before expiry, and logout closes every open connection for the session.
 
@@ -486,7 +486,7 @@ Gate 1 has an automated form that runs first: a test suite against a real Vault 
 - Features borrowed from Freelens extensions are reimplemented from their documented behaviour. No extension code is copied.
 - Kubelook bundles the Helm 4 SDK only and manages releases made by Helm 3 with it. The earlier plan to bundle both SDKs behind `helm.version` is dropped: Helm 3 is past the end of its security fixes, and the release format is shared.
 - User-supplied addresses may not point at loopback or link-local addresses. The wider egress policy stays with the deployment.
-- No final release before the two gates: the pipeline publishes release candidates until then.
+- No final release before Gate 1: the pipeline publishes release candidates until then.
 - There is no separate stream service. A replica restart ends its shells; planned restarts are announced with a maintenance banner.
 - The audit log is built in Phase 1, together with the features it records.
 - Cluster credentials are requested from Vault for 30 minutes at a time and aren't revoked at logout.
@@ -494,7 +494,7 @@ Gate 1 has an automated form that runs first: a test suite against a real Vault 
 
 ## To confirm in the spike
 
-These are facts the spec depends on that have not been checked yet. Phase 0 checks them; none needs a decision now.
+These are facts the spec depends on. [Spike findings](spike-findings.md) has the answers; only the last one is still open.
 
 - A release made by Helm 3 can be upgraded and rolled back by the console's Helm 4 SDK on a real cluster (reading each other's records is already confirmed), and whether the Helm 3 CLI can manage it again afterwards.
 - How often a YAML save conflicts on a busy object, such as a Deployment during a rollout. If it is often, saving switches to a patch of the user's changes.

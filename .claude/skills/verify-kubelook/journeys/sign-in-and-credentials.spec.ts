@@ -57,9 +57,8 @@ test("an uploaded kubeconfig adds a cluster that opens", async ({ page }, info) 
   await form.getByLabel("Label").fill("verify-kc");
   await form.getByLabel("Kubeconfig", { exact: true }).fill(demo("kubeconfig"));
   await form.getByRole("button", { name: "Add kubeconfig" }).click();
-  // The label heads a group in the rail; the cluster inside it is named after the kubeconfig's context.
-  const group = clusterRail(page).getByRole("group", { name: "verify-kc" });
-  const link = group.getByRole("link", { name: "kind-kubelook-demo" });
+  // The cluster is named after the kubeconfig's context, not after the label.
+  const link = clusterRail(page).getByRole("link", { name: "kind-kubelook-demo" });
   await expect(link).toBeVisible();
   await link.click();
   await expect(page.getByRole("status").filter({ hasText: "Opening the cluster" })).toHaveCount(0, { timeout: 30_000 });

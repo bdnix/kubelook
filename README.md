@@ -53,15 +53,26 @@ The pictures show made-up data. They are the reference images of the screen test
 
 ## Try it on your computer
 
-No sign-in, no configuration, nothing to install in a cluster. Download the
-[release](https://github.com/bdnix/kubelook/releases) for your system and run it (macOS and Linux):
+No sign-in, no configuration, nothing to install in a cluster. Each [release](https://github.com/bdnix/kubelook/releases) has one
+program per system. Download yours and run it:
 
+<!-- x-release-please-start-version -->
 ```bash
-curl -fL https://github.com/bdnix/kubelook/releases/download/v<version>/kubelook-darwin-arm64.tar.gz | tar xz
+# macOS with Apple silicon. With Intel: kubelook-darwin-amd64.tar.gz
+curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-darwin-arm64.tar.gz | tar xz
 ./kubelook local
 ```
 
+```bash
+# Linux on x86-64. On Arm: kubelook-linux-arm64.tar.gz
+curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-linux-amd64.tar.gz | tar xz
+./kubelook local
+```
+<!-- x-release-please-end -->
+
 Your browser opens with the clusters of `~/.kube`. More in [Kubelook on your own computer](docs/local.md).
+
+On Windows, run Kubelook [with Docker](docs/docker-run.md).
 
 ## Install it for a team
 
@@ -72,6 +83,7 @@ Kubelook runs as one container. The supported way to run it is the Helm chart, o
   `<publicURL>/auth/github/callback`;
 - an `https://` address for the console, with WebSocket support.
 
+<!-- x-release-please-start-version -->
 ```bash
 kubectl create namespace kubelook
 kubectl -n kubelook create secret generic kubelook-key --from-literal=key="$(head -c 32 /dev/urandom | base64)"
@@ -93,18 +105,18 @@ ingress:
   hosts: [{host: kubelook.example.org, paths: [{path: /, pathType: Prefix}]}]
 YAML
 
-helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version <version> -n kubelook -f values.yaml
+helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version 0.1.0-rc.4 -n kubelook -f values.yaml
 ```
+<!-- x-release-please-end -->
 
 This runs one replica, with the database as a file on the chart's volume. For several replicas on a database server, upgrades,
 outbound traffic rules and the full list of settings, read [Deployment](docs/deployment.md), [Database](docs/database.md) and
-[Configuration](docs/configuration.md). Releases and how to
-verify them are in [Releasing](docs/releasing.md).
+[Configuration](docs/configuration.md). Releases and how to verify them are in [Releasing](docs/releasing.md).
 
 ## Using Kubelook
 
 1. **Sign in** with Google or GitHub. Only accounts of your allow lists (`auth.google.allowedDomains`, `auth.github.allowedOrgs`) are
-   admitted. `kubelook local` signs you in by itself.
+   admitted, unless you set `auth.restrictSignIn: false`. `kubelook local` signs you in by itself.
 2. **Add a credential.** Paste a Vault token, and Kubelook lists exactly the clusters its policies allow; you can add several Vaults. Or
    upload a kubeconfig; `kubelook local` reads yours where they are. The browser keeps an encrypted copy that only the server can read,
    so you do not paste it again at your next sign-in in that browser.
@@ -113,7 +125,7 @@ verify them are in [Releasing](docs/releasing.md).
 4. **Work.** Resource lists update live. Open a row for its details (overview, YAML, events, logs, files, related objects). Edit YAML
    with a preview of the change before you save. Scale, restart and roll back workloads, cordon and drain nodes, stream logs, open a
    shell or a debug container, browse a pod's files, and manage Helm releases and Flux resources. Ecosystem modules (Karpenter, KEDA,
-   External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Trivy Operator, permissions) appear when their CRDs exist.
+   External Secrets, Vault Secrets Operator, cert-manager, Gateway API, Trivy Operator) appear when their CRDs exist.
 5. **Sign out.** Saved credentials stay in your browser; the session's decrypted credentials are deleted from the server.
 
 Every action that changes something is written to the audit log with your account and the Vault identity behind it

@@ -48,7 +48,7 @@ vault:
 
 debug:
   # The toolbox image of the debug toolkit and node shells, pinned to a digest by hack/pin-netshoot.sh.
-  image: ghcr.io/bdnix/kubelook-netshoot@sha256:61aee7cf3efce547c6e2c72c491df2a9e9d7048516133fc63a65733e0f1032fa
+  image: ghcr.io/bdnix/kubelook-netshoot@sha256:e482e4a05da4658b3a75abb578b2a06ba772353071d1f64ece9d2bbae6d2e540
 
 helm:
   # Only 4 is accepted. Releases made by Helm 3 stay manageable.

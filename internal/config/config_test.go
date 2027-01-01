@@ -69,7 +69,7 @@ func TestLoad_Minimal_AppliesEveryDefault(t *testing.T) {
 	assert.Equal(t, 2000, c.Logs.MaxLinesPerSecond)
 	assert.Equal(t, 15*time.Minute, c.Shell.IdleTimeout.D())
 	assert.False(t, c.NodeShell.IsEnabled())
-	assert.Equal(t, "ghcr.io/bdnix/kubelook-netshoot:v0.16", c.Debug.Image)
+	assert.Equal(t, "ghcr.io/bdnix/kubelook-netshoot:v0.17", c.Debug.Image)
 	assert.Equal(t, c.Debug.Image, c.NodeShell.Image)
 	assert.Equal(t, "/bin/bash", c.Debug.Shell)
 	assert.Nil(t, c.Debug.Profiles)

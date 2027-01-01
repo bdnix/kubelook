@@ -329,6 +329,21 @@ func TestLocalOptions_WhereTheKubeconfigsAre(t *testing.T) {
 	assert.Empty(t, o.KubeFiles, "the flag comes before the variable")
 }
 
+func TestLocal_ARelativeDataDirectoryIsInTheCurrentOne(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.Mkdir("kube", 0o700))
+	ctx, cancel := context.WithCancel(t.Context())
+	out, done := &output{}, make(chan int, 1)
+	go func() {
+		done <- app.MainWithContext(ctx, []string{"local", "--no-browser", "--port", "0", "--kube-dir", "kube", "--data-dir", "data"},
+			out, out, envFn(nil))
+	}()
+	require.Eventually(t, func() bool { return linkRE.MatchString(out.String()) || len(done) > 0 }, 10*time.Second, 5*time.Millisecond)
+	cancel()
+	assert.Equal(t, 0, <-done, out.String())
+	assert.FileExists(t, filepath.Join("data", "kubelook.db"))
+}
+
 func TestBrowserOpener(t *testing.T) {
 	assert.Nil(t, app.BrowserOpener(t.Context(), "linux", envFn(nil)), "no desktop")
 	assert.NotNil(t, app.BrowserOpener(t.Context(), "darwin", envFn(nil)))

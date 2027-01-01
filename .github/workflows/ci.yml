@@ -311,21 +311,20 @@ jobs:
               VERSION="$(cat VERSION)-ci.${GITHUB_SHA::7}" COMMIT="$GITHUB_SHA"
           done
       # What a release publishes for people's own computers (kubelook local). Built before the merge too, so that a change
-      # that does not compile for macOS never reaches main.
+      # that does not compile for one of them never reaches main.
       - name: Build the binaries for macOS and Linux
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' || needs.plan.outputs.pipeline == 'true' }}
         run: |
           mkdir -p "$RUNNER_TEMP/cli"
           for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
             dir="$RUNNER_TEMP/$target/out"
-            if [[ "$target" == darwin-* ]]; then
-              GOOS=darwin GOARCH="${target#darwin-}" make build-backend BIN="$dir" \
+            if [ ! -d "$dir" ]; then   # the image's Linux binaries are built already
+              GOOS="${target%-*}" GOARCH="${target#*-}" make build-backend BIN="$dir" \
                 VERSION="$(cat VERSION)-ci.${GITHUB_SHA::7}" COMMIT="$GITHUB_SHA"
             fi
-            [ -d "$dir" ] || continue   # Linux on arm64 is only built on main
             tar -C "$dir" -czf "$RUNNER_TEMP/cli/kubelook-$target.tar.gz" kubelook
           done
-          (cd "$RUNNER_TEMP/cli" && sha256sum -- *.tar.gz > checksums.txt && cat checksums.txt)
+          (cd "$RUNNER_TEMP/cli" && sha256sum -- * > "$RUNNER_TEMP/checksums.txt" && mv "$RUNNER_TEMP/checksums.txt" . && cat checksums.txt)
       - name: Hand the binaries to the release
         if: ${{ github.event_name == 'push' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -474,12 +473,15 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Only when a release was cut: pushes the images the build job made and the tests used (never a rebuild), as one
+  # The jobs below run only when a release was cut. Their conditions need `!cancelled()`: without a status function GitHub
+  # adds success(), which is false when any job before them was skipped, and Dependencies always is on main.
+
+  # Pushes the images the build job made and the tests used (never a rebuild), as one
   # multi-architecture image tagged with the release version; signs it; attests provenance and the SBOM of each
   # architecture; then verifies all of it from the registry.
   publish-image:
     name: "Release: publish image"
-    if: ${{ needs.release.outputs.release_created == 'true' }}
+    if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
     needs: [release]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -577,11 +579,11 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml"
           docker run --rm "$IMAGE@$DIGEST" version
 
-  # Only when a release was cut: the binaries the build job made, for macOS and Linux, attached to the GitHub release with
+  # The binaries the build job made, for macOS and Linux, attached to the GitHub release with
   # their checksums and attested.
   publish-cli:
     name: "Release: publish binaries"
-    if: ${{ needs.release.outputs.release_created == 'true' }}
+    if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
     needs: [release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -601,8 +603,6 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/cli"
           sha256sum -c checksums.txt
-          for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do test -s "kubelook-$target.tar.gz"; done
-          mkdir run && tar -C run -xzf kubelook-linux-amd64.tar.gz && ./run/kubelook version
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -610,13 +610,13 @@ jobs:
       - name: Attach them to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$RUNNER_TEMP"/cli/*.tar.gz "$RUNNER_TEMP/cli/checksums.txt" --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/cli/* --repo "$GITHUB_REPOSITORY"
 
-  # Only when a release was cut: the chart as an OCI artifact with the release version, pinned to the digest of the
+  # The chart as an OCI artifact with the release version, pinned to the digest of the
   # image just published; then pulled back and rendered, and attached to the GitHub release.
   publish-deployment:
     name: "Release: publish deployment"
-    if: ${{ needs.release.outputs.release_created == 'true' }}
+    if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' && needs.publish-image.result == 'success' }}
     needs: [release, publish-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -670,3 +670,26 @@ jobs:
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
               --notes "$(printf 'Release candidate: the test against a real organisation'"'"'s Vault is still open.\n\n%s' "$body")"
           fi
+
+  # Fails when something is missing from a release. A skipped publishing job leaves the run green: 0.1.0-rc.3 was released
+  # with nothing in it.
+  check-release:
+    name: "Release: check"
+    if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
+    needs: [release, publish-image, publish-cli, publish-deployment]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.release.outputs.tag_name }}
+      VERSION: ${{ needs.release.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Every file is attached
+        run: |
+          attached="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for file in kubelook-{darwin,linux}-{amd64,arm64}.tar.gz checksums.txt "kubelook-$VERSION.tgz"; do
+            grep -qxF "$file" <<<"$attached" || { echo "::error::$TAG has no $file"; missing=1; }
+          done
+          [ -z "${missing:-}" ]

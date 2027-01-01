@@ -4,7 +4,7 @@
 # They trust the CA of the integration environment's OCI registry (hack/it-registry.sh).
 # Replica 1 answers on http://localhost:18080 (the public URL) and :18081, replica 2 on :18082.
 #
-#   it-kubelook.sh install          migrate the database, then (re)create both replicas and wait for them
+#   it-kubelook.sh install          (re)create both replicas and wait for them
 #   it-kubelook.sh expose           start every stopped replica and wait until both answer
 #   it-kubelook.sh kill <1|2>       kill that replica at once, without a graceful shutdown
 #   it-kubelook.sh stop <1|2>       stop that replica with a graceful shutdown

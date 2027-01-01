@@ -19,7 +19,7 @@ What users see afterwards:
   your kubeconfigs again."
 - The change is recorded in the audit log by key ID, never the key.
 
-`TestPostgres_ChangingTheEncryptionKey_SignsUsersOutAndDiscardsSavedCopiesWithoutLeakingAKey` proves this on a real PostgreSQL and
+`TestEncryptionKey_Changing_SignsUsersOutAndDiscardsSavedCopiesWithoutLeakingAKey` proves this on a real PostgreSQL and
 two replicas.
 
 If the key leaked, replacing it is not the whole response. Whoever held the key together with a copy of the database or of a
@@ -31,10 +31,10 @@ or are revoked. Also revoke the affected Vault tokens and rotate the credentials
 Set `maintenance.banner` before a planned restart, for example "Kubelook restarts at 14:00 UTC; open shells will end.", and clear it
 afterwards. Every signed-in user sees it on every page. There is no drain period: a stopping replica closes its connections at once.
 
-What happens when a replica stops (PostgreSQL deployments; the tests are in `test/integration/postgres_test.go`):
+What happens when one of several replicas stops (the tests are in `test/integration/replicas_test.go`):
 
 - Sessions and credentials are in the database, so the browser reconnects to another replica and the user stays signed in
-  (`TestPostgres_StoppingAReplica_TheSessionContinuesOnTheOtherAndAWatchDeliversASnapshot`).
+  (`TestReplicas_StoppingAReplica_TheSessionContinuesOnTheOtherAndAWatchDeliversASnapshot`).
 - Watches reopen on the new replica, which lists each open view again and then watches. Log streams restart from the last line's
   timestamp; a few lines around the gap may repeat or be missing.
 - **Shells end** with the replica that carries them, and so does anything running in them; the terminal says so and offers a new
@@ -42,7 +42,7 @@ What happens when a replica stops (PostgreSQL deployments; the tests are in `tes
 - Long actions (Helm installs, upgrades, rollbacks and uninstalls, node drains, bulk actions) are durable jobs. If the replica that
   runs one dies, another replica checks the cluster against the target state and marks the job succeeded or **interrupted**. An
   interrupted job is never retried automatically: the user sees what is left and clicks Retry, or Roll back
-  (`TestPostgres_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFromTheOther`).
+  (`TestReplicas_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFromTheOther`).
 
 With a database file there is one replica: a restart ends every connection, and the browsers reconnect when it is back.
 
@@ -111,21 +111,21 @@ FROM audit_events WHERE time > (extract(epoch FROM now() - interval '1 day') * 1
 
 - **Resource map.** It draws only links the objects state: `envFrom`, `env[].valueFrom.secretKeyRef` and volumes of Pods and
   workloads, owner references, Service selectors, Ingress backends and TLS Secrets, route `backendRefs`, and a workload's Helm
-  release. Other references (for example `configMapKeyRef`, projected volumes, an Ingress `defaultBackend`) are not drawn.
+  release, and the Gateways and Services of an Istio VirtualService. Other references (for example `configMapKeyRef`, projected volumes, an Ingress `defaultBackend`) are not drawn.
 - **Watch budget.** One view holds at most 28 watches. The resource map watches each kind per namespace while kinds times selected
   namespaces is at most 28, and otherwise watches each kind across all namespaces and filters on the server. A kind the user may not
   list across all namespaces falls back to the first namespaces that fit, and the map names the namespaces it left out. A user holds
   at most `watch.maxPerUser` (50) watches overall.
-- **Helm storage.** Releases are read and written in Kubernetes Secrets (the Helm default). A cluster that stores releases in
-  ConfigMaps can be read but is not supported for writes in this version.
-- **OCI installs.** The mapping of install options for charts from an OCI registry is covered by unit tests only. No registry runs in
-  the integration suite, so a pull from a real OCI registry is not proven ([spike-findings.md](spike-findings.md)).
+- **Helm storage.** Releases are read and written in Kubernetes Secrets (the Helm default). Releases that a cluster stores
+  in ConfigMaps are not supported: Kubelook does not list them.
+- **OCI installs.** An install from an OCI registry without a login is tested against a real registry
+  (`TestHelm_InstallFromAnOCIRegistry`). Registries that need a login are not tested ([spike-findings.md](spike-findings.md)).
 - **Events.** The console stores no history. Views of events (for example those of Karpenter) show only what the cluster
   still holds: one hour with the default `--event-ttl` of kube-apiserver.
 - **Helm 3.** Kubelook ships only the Helm 4 SDK. A release made by the Helm 3 CLI is listed, upgraded and rolled back through
-  Kubelook; after that the Helm 3 CLI could upgrade and roll back the same release on both test clusters, in one run each
-  (`TestHelm_ReleasesMadeByHelm3_AreManagedThroughKubelookAndStayManageableByHelm3`). One run per cluster is not a rate; see
-  [spike-findings.md](spike-findings.md).
+  Kubelook, and the Helm 3 CLI then still reads its status, history and values
+  (`TestHelm_ReleasesMadeByHelm3_AreManagedThroughKubelookAndStayManageableByHelm3`). Whether the Helm 3 CLI can upgrade it again
+  is not tested.
 - **Saved credentials stay in the browser that saved them.** On another machine, or after the user clears site data, they paste them
   again. Safari also removes script-writable storage, IndexedDB included, after 7 days of browser use without interaction with the
   site, so Safari users who stay away that long paste their token and kubeconfigs again.

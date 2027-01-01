@@ -14,7 +14,9 @@ Plan ─┬─ Stage 1: Backend: lint and unit tests · Frontend: lint and unit 
       │                                                                    codecov/project/frontend, codecov/patch
       └─ after stage 1 passed: Build: image and scan ──► End-to-end: full stack
                                Frontend: browser tests
-main, after every job passed:  Release: prepare ──► Release: publish image ──► Release: publish deployment (a release only)
+main, after every job passed:  Release: prepare ─┬─ Release: publish image ──► Release: publish deployment   (a release only)
+                                                 ├─ Release: publish binaries
+                                                 └─ after the three: Release: check
 ```
 
 - **Plan decides what a change needs.** It lists the files a pull request changes (`dorny/paths-filter`) and says which jobs
@@ -32,8 +34,10 @@ main, after every job passed:  Release: prepare ──► Release: publish image
 - **Build once, without compiling in Docker.** `build` compiles the binary on the runner (Go cross-compiles it with CGO off, using
   the job's Go cache) and builds the image from it: the build context `build` replaces the Dockerfile's build stage, so the image
   build only copies the binary in. Pull requests build amd64, which End-to-end tests; `main` also builds arm64 for the
-  multi-architecture image a release publishes. The merge queue and `main` also build the macOS binaries of `kubelook local`. Each image is smoke-tested and scanned before it is handed over, so what is
+  multi-architecture image a release publishes. Each image is smoke-tested and scanned before it is handed over, so what is
   published is what was tested.
+- **The binaries of `kubelook local`** are built for macOS and Linux in the merge queue, on `main`, and on pull requests that
+  change the pipeline, all in the one Build job.
 - **Kubelook as a user meets it.** `e2e` runs the image as two replicas sharing a database server, next to real Vault, the sign-in
   stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster as `alpha` and `beta`, so Kubelook sees two
   clusters with different roles. In it metrics-server and Flux run for real; of the other ecosystem components (cert-manager, KEDA,
@@ -68,6 +72,7 @@ Job names name a part of the product or of the process, never a language or a to
 | `publish-image` | Release: publish image | a release was cut | Pushes the tested amd64 and arm64 builds as one image with the release version, signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
 | `publish-cli` | Release: publish binaries | a release was cut | Attaches the binaries for macOS and Linux that Build made to the GitHub release, with checksums and provenance |
 | `publish-deployment` | Release: publish deployment | a release was cut | Publishes the chart with the release version, pinned to that image's digest, pulls it back and renders it, and attaches it to the GitHub release |
+| `check-release` | Release: check | a release was cut | Every binary, the checksums and the chart are attached to the GitHub release. It also runs when a publishing job was skipped |
 
 `e2e` took 5 min 0 s on 2026-12-28, when the ecosystem components and their tests were added; before that, 3 min 20 s.
 

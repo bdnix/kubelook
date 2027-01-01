@@ -1,20 +1,29 @@
 # Kubelook on your own computer
 
 One command runs Kubelook for you alone and opens it in your browser. There is no sign-in, no configuration file and nothing to
-install in a cluster. It runs on macOS and Linux.
+install in a cluster. It runs on macOS and Linux. On Windows, run Kubelook [with Docker](docker-run.md).
 
 ## Get it
 
-Each [release](https://github.com/bdnix/kubelook/releases) has one archive per system: `darwin-arm64` (Macs with Apple silicon),
-`darwin-amd64` (Macs with Intel), `linux-amd64` and `linux-arm64`.
+Each [release](https://github.com/bdnix/kubelook/releases) has one archive per system:
+
+| System | Archive |
+| --- | --- |
+| macOS, Apple silicon | `kubelook-darwin-arm64.tar.gz` |
+| macOS, Intel | `kubelook-darwin-amd64.tar.gz` |
+| Linux, x86-64 | `kubelook-linux-amd64.tar.gz` |
+| Linux, Arm | `kubelook-linux-arm64.tar.gz` |
+
+<!-- x-release-please-start-version -->
+With the archive of your system:
 
 ```bash
-curl -fL https://github.com/bdnix/kubelook/releases/download/v<version>/kubelook-darwin-arm64.tar.gz | tar xz
+curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-darwin-arm64.tar.gz | tar xz
 ./kubelook local
 ```
+<!-- x-release-please-end -->
 
-The program isn't signed with an Apple certificate. macOS checks for one on files that a browser downloaded, and refuses this one; files
-downloaded with `curl` aren't marked for that check.
+The program isn't signed with an Apple certificate. macOS refuses such a program when a browser downloaded it. Files downloaded with `curl` aren't marked for that check.
 
 To check a download, compare it with `checksums.txt` of the release, or run
 `gh attestation verify kubelook-darwin-arm64.tar.gz --repo bdnix/kubelook`.
@@ -44,7 +53,7 @@ do that first, for example with `aws sso login`. The old `auth-provider` entries
 
 - It listens on `127.0.0.1` only and answers no other name, so neither other computers nor web pages you visit can use it.
 - Whoever has no session gets nothing. A session comes only from the link, which only the terminal shows, and ends when Kubelook stops.
-- The key, the database and the log are readable by your user only. Whoever can read your files can read them, as they can your
-  kubeconfigs.
+- The key, the database and the log are readable by your user only. Whoever can read your files can
+  read them, as they can your kubeconfigs.
 - A server (`kubelook serve`) has none of this: it reads no kubeconfigs from its disk and runs no credential plugins, whatever its
   configuration says.

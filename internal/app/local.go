@@ -119,7 +119,9 @@ func (o *LocalOptions) complete(getenv func(string) string) error {
 		}
 		o.DataDir = filepath.Join(dir, "kubelook")
 	}
-	return nil
+	var err error
+	o.DataDir, err = filepath.Abs(o.DataDir) // the database is named by a URL, which has no relative path
+	return err
 }
 
 func userName(getenv func(string) string) string {

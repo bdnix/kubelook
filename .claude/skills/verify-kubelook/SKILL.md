@@ -16,7 +16,7 @@ and the kind cluster `kubelook-demo` with the namespace `shop`: Deployments `web
 `worker` (busybox, `/data/hello.txt`), CronJob `report`, ConfigMap `shop-settings` (`region: eu-west`), Secret
 `payment-gateway` (`apiKey: demo-not-a-real-key`). Users: `alice` (both roles) and `bob` (`viewer-role` only).
 
-Other surfaces, not covered here: the CLI subcommands (`bin/kubelook audit-cleanup|version`), the Helm chart
+Other surfaces, not covered here: the CLI subcommands (`bin/kubelook local|audit-cleanup|version`), the Helm chart
 (`make chart-test`, `make it-up`), and the Prometheus metrics endpoint.
 
 ## Isolation
@@ -110,10 +110,8 @@ failed launch too. Leaving the stack up between journeys of one task is fine: re
 - `scripts/lib.sh` uses `BASH_SOURCE`: source it from `bash`, not `zsh` (`bash -c '. scripts/lib.sh; compose logs kubelook'`).
 - Server logs: `bash -c '. .claude/skills/verify-kubelook/scripts/lib.sh; compose logs kubelook'`. They are JSON, and audit
   lines carry `"audit":true`, so an action's audit record is proof too.
-- Screenshots show little layout styling (rail text overlaps). On 2026-12-02 the stylesheet loaded without CSP errors, so
-  that was the app's own state then, not a broken run. If a change was meant to restyle, judge from the screenshots.
-- A shell opened on a pod without bash (busybox, as `worker`) tries `/bin/bash`, then `/bin/sh`, but only if no key was sent
-  before bash failed. A journey that types at once gets "The shell ended unexpectedly.", so wait for the prompt first.
+- A shell opened on a pod without bash (busybox, as `worker`) tries `/bin/bash`, then `/bin/sh`. The console holds what is
+  typed until a shell has started, so wait for the prompt before you read the output.
 - On macOS, `Control+Home` does not move Monaco's cursor. Click the line to edit (`.monaco-editor .view-line` with
   `hasText`) and do not count lines from the top. Monaco draws spaces as U+00A0, which `editorText` turns back into spaces.
 - Escape closes the details drawer, so never press it to close Monaco's completion popup.
