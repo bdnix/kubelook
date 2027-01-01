@@ -78,7 +78,7 @@ build-frontend:
 	cp -R web/dist/. internal/webui/dist/
 
 build-backend:
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o "$(BIN)/kubelook$$(go env GOEXE)" ./cmd/kubelook
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kubelook ./cmd/kubelook
 
 build: build-frontend build-backend
 	@echo "BUILD OK"

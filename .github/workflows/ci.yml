@@ -312,21 +312,17 @@ jobs:
           done
       # What a release publishes for people's own computers (kubelook local). Built before the merge too, so that a change
       # that does not compile for one of them never reaches main.
-      - name: Build the binaries for macOS, Linux and Windows
+      - name: Build the binaries for macOS and Linux
         if: ${{ github.event_name != 'pull_request' || needs.plan.outputs.pipeline == 'true' }}
         run: |
           mkdir -p "$RUNNER_TEMP/cli"
-          for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64 windows-amd64 windows-arm64; do
+          for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
             dir="$RUNNER_TEMP/$target/out"
             if [ ! -d "$dir" ]; then   # the image's Linux binaries are built already
               GOOS="${target%-*}" GOARCH="${target#*-}" make build-backend BIN="$dir" \
                 VERSION="$(cat VERSION)-ci.${GITHUB_SHA::7}" COMMIT="$GITHUB_SHA"
             fi
-            if [[ "$target" == windows-* ]]; then
-              (cd "$dir" && zip -q "$RUNNER_TEMP/cli/kubelook-$target.zip" kubelook.exe)
-            else
-              tar -C "$dir" -czf "$RUNNER_TEMP/cli/kubelook-$target.tar.gz" kubelook
-            fi
+            tar -C "$dir" -czf "$RUNNER_TEMP/cli/kubelook-$target.tar.gz" kubelook
           done
           (cd "$RUNNER_TEMP/cli" && sha256sum -- * > "$RUNNER_TEMP/checksums.txt" && mv "$RUNNER_TEMP/checksums.txt" . && cat checksums.txt)
       - name: Hand the binaries to the release
@@ -583,7 +579,7 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml"
           docker run --rm "$IMAGE@$DIGEST" version
 
-  # The binaries the build job made, for macOS, Linux and Windows, attached to the GitHub release with
+  # The binaries the build job made, for macOS and Linux, attached to the GitHub release with
   # their checksums and attested.
   publish-cli:
     name: "Release: publish binaries"
@@ -610,9 +606,7 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: |
-            ${{ runner.temp }}/cli/*.tar.gz
-            ${{ runner.temp }}/cli/*.zip
+          subject-path: ${{ runner.temp }}/cli/*.tar.gz
       - name: Attach them to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -695,7 +689,7 @@ jobs:
       - name: Every file is attached
         run: |
           attached="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          for file in kubelook-{darwin,linux}-{amd64,arm64}.tar.gz kubelook-windows-{amd64,arm64}.zip checksums.txt "kubelook-$VERSION.tgz"; do
+          for file in kubelook-{darwin,linux}-{amd64,arm64}.tar.gz checksums.txt "kubelook-$VERSION.tgz"; do
             grep -qxF "$file" <<<"$attached" || { echo "::error::$TAG has no $file"; missing=1; }
           done
           [ -z "${missing:-}" ]

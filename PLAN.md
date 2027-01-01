@@ -334,7 +334,7 @@ walkthrough show it.
 | U13.2 | **The user's kubeconfigs.** Every kubeconfig of `~/.kube`, or of `--kube-dir` or `KUBECONFIG`, with credential plugins, certificate files and local addresses, which `kubelook serve` keeps refusing | done |
 | U13.3 | **Vault.** `--vault-url` fills in the form of Stage 12; the token is only ever entered in the browser | done |
 | U13.3b | **A cluster that cannot be reached says so.** Found while trying the command with a stopped cluster: its overview showed zeros and "Everything runs as it should". Every page of such a cluster now says that there is no connection, with Try again; `kubelook local` adds the cause | done |
-| U13.4 | **Published** as one file for macOS and Linux with each release, and for Windows since 2026-12-31; tests and documents | done |
+| U13.4 | **Published** as one file for macOS and Linux with each release; tests and documents | done |
 
 **Acceptance.** `make verify`, `make test-ui`, `make it`, `make e2e` green; CI green.
 

@@ -30,11 +30,6 @@ func TestNewLocal(t *testing.T) {
 	c.Local.KubeFiles = []string{"/a", "/b"}
 	assert.Equal(t, "/a:/b", c.Local.Source())
 
-	o.DatabaseFile = "C:/Users/ada/kubelook.db"
-	c, err = config.NewLocal(o)
-	require.NoError(t, err)
-	assert.Equal(t, "sqlite:///C:/Users/ada/kubelook.db", c.DatabaseURL, "a path with a drive letter")
-
 	o.Key = nil
 	_, err = config.NewLocal(o)
 	require.Error(t, err)

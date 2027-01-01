@@ -169,7 +169,7 @@ func TestEveryRelativeLinkLeadsToAFile(t *testing.T) {
 
 var (
 	published = regexp.MustCompile(`(?:releases/download/v|charts/kubelook --version )(\d[\w.-]*)`)
-	archive   = regexp.MustCompile(`kubelook-(darwin|linux|windows)-(amd64|arm64)(\.tar\.gz|\.zip)`)
+	archive   = regexp.MustCompile(`kubelook-(darwin|linux)-(amd64|arm64)\.tar\.gz`)
 )
 
 // TestTheDownloadCommandsNameTheCurrentRelease: release-please changes VERSION and these commands together, between its
@@ -196,11 +196,7 @@ func TestEveryDocumentedArchiveIsBuilt(t *testing.T) {
 	require.NotNil(t, targets)
 	built := []string{}
 	for _, system := range strings.Fields(targets[1]) {
-		ext := ".tar.gz"
-		if strings.HasPrefix(system, "windows-") {
-			ext = ".zip"
-		}
-		built = append(built, "kubelook-"+system+ext)
+		built = append(built, "kubelook-"+system+".tar.gz")
 	}
 	assert.Subset(t, built, archive.FindAllString(documentation(t), -1))
 	local, err := os.ReadFile("local.md")

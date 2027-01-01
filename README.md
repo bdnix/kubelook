@@ -68,16 +68,11 @@ curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubeloo
 curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-linux-amd64.tar.gz | tar xz
 ./kubelook local
 ```
-
-```powershell
-# Windows on x86-64, in PowerShell. On Arm: kubelook-windows-arm64.zip
-curl.exe -fLO https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-windows-amd64.zip
-tar -xf kubelook-windows-amd64.zip
-.\kubelook.exe local
-```
 <!-- x-release-please-end -->
 
 Your browser opens with the clusters of `~/.kube`. More in [Kubelook on your own computer](docs/local.md).
+
+On Windows, run Kubelook [with Docker](docs/docker-run.md).
 
 ## Install it for a team
 

@@ -20,13 +20,6 @@ const (
 	cacheForever = "public, max-age=31536000, immutable"
 )
 
-// contentTypes are the types browsers insist on (nosniff). net/http asks the system for a type, and on Windows other
-// programs change what it answers.
-var contentTypes = map[string]string{
-	".js":  "text/javascript; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-}
-
 // FS returns the embedded web build (the contents of dist/).
 func FS() fs.FS {
 	sub, err := fs.Sub(dist, "dist")
@@ -82,9 +75,6 @@ func serveFile(w http.ResponseWriter, r *http.Request, fsys fs.FS, name, cacheCo
 		return false
 	}
 	w.Header().Set("Cache-Control", cacheControl)
-	if t, ok := contentTypes[path.Ext(name)]; ok {
-		w.Header().Set("Content-Type", t)
-	}
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 	return true
 }

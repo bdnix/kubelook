@@ -3,7 +3,6 @@ package config
 import (
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -33,7 +32,7 @@ const localSession = 365 * 24 * time.Hour
 type LocalOptions struct {
 	Local
 	Address      string // host:port Kubelook listens on; the host is a loopback address
-	DatabaseFile string // an absolute path
+	DatabaseFile string
 	Key          []byte
 	VaultAddress string
 }
@@ -51,11 +50,7 @@ func NewLocal(o LocalOptions) (*Config, error) {
 	c.Egress.BlockLocalAddresses = &off
 	c.Audit.RetentionDays = 90
 	c.EncryptionKey = o.Key
-	file := filepath.ToSlash(o.DatabaseFile)
-	if !strings.HasPrefix(file, "/") {
-		file = "/" + file // a drive letter: sqlite:///C:/Users/…
-	}
-	c.DatabaseURL = (&url.URL{Scheme: "sqlite", Path: file}).String()
+	c.DatabaseURL = (&url.URL{Scheme: "sqlite", Path: o.DatabaseFile}).String()
 	c.applyDefaults()
 	if err := c.validate(); err != nil {
 		return nil, err

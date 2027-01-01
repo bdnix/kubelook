@@ -355,12 +355,6 @@ func TestBrowserOpener(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(bin, "opened")) //nolint:gosec // in a temporary directory
 		return string(b) == "http://link\n"
 	}, 10*time.Second, 5*time.Millisecond)
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "rundll32"), []byte("#!/bin/sh\necho \"$1 $2\" > "+bin+"/opened-windows\n"), 0o700)) //nolint:gosec // a program
-	require.NoError(t, app.BrowserOpener(t.Context(), "windows", envFn(nil))("http://link"))
-	require.Eventually(t, func() bool {
-		b, _ := os.ReadFile(filepath.Join(bin, "opened-windows")) //nolint:gosec // in a temporary directory
-		return string(b) == "url.dll,FileProtocolHandler http://link\n"
-	}, 10*time.Second, 5*time.Millisecond)
 	t.Setenv("PATH", t.TempDir())
 	require.Error(t, app.BrowserOpener(t.Context(), "linux", envFn(map[string]string{"DISPLAY": ":0"}))("http://x"))
 }

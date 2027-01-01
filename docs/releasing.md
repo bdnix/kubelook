@@ -25,7 +25,7 @@ Only a release publishes. Pull requests, the merge queue and builds of `main` th
 | --- | --- |
 | Image `ghcr.io/bdnix/kubelook` (amd64 and arm64) | tag `<version>`, and `<major>.<minor>` for a final version; a cosign signature, provenance, an SBOM per architecture |
 | Chart `oci://ghcr.io/bdnix/charts/kubelook` | version `<version>`, with `image.digest` set to that image's digest; the archive is also attached to the GitHub release |
-| Binaries for `kubelook local` (macOS, Linux and Windows, amd64 and arm64) | attached to the GitHub release as `kubelook-<system>.tar.gz`, for Windows `.zip`, with `checksums.txt` and provenance. They are not signed with an Apple or a Microsoft certificate |
+| Binaries for `kubelook local` (macOS and Linux, amd64 and arm64) | attached to the GitHub release as `kubelook-<system>.tar.gz`, with `checksums.txt` and provenance. They are not signed with an Apple certificate |
 
 The image that is published is the one the `build` job made and the tests used: the publishing job loads those archives and pushes
 them; nothing is rebuilt. The same holds for the binaries. The jobs of the image and the chart then check what they published: the signature and the attestations are verified from the registry
