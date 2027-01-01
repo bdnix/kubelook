@@ -45,6 +45,9 @@ func Open(ctx context.Context, rawURL string) (*DB, error) {
 		if u.Opaque != "" {
 			path = u.Opaque
 		}
+		if p := strings.TrimPrefix(path, "/"); filepath.VolumeName(p) != "" {
+			path = p // sqlite:///C:/Users/… on Windows
+		}
 		if path == "" {
 			return nil, fmt.Errorf("the database URL %q names no file", u.Redacted())
 		}

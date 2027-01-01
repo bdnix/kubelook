@@ -78,13 +78,12 @@ build-frontend:
 	cp -R web/dist/. internal/webui/dist/
 
 build-backend:
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kubelook ./cmd/kubelook
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o "$(BIN)/kubelook$$(go env GOEXE)" ./cmd/kubelook
 
 build: build-frontend build-backend
 	@echo "BUILD OK"
 
 image:
-	@test -f Dockerfile || { echo "no Dockerfile yet (added in Step 0.6)" >&2; exit 1; }
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t kubelook:$(VERSION) .
 
 verify: lint coverage build
@@ -110,7 +109,7 @@ e2e:
 	cd test/e2e && npm ci && npx playwright test
 	@echo "E2E OK"
 
-# Lint, render and assert the Helm chart (Step 8.2); needs no cluster.
+# Lint, render and assert the Helm chart; needs no cluster.
 chart-test: it-tools
 	hack/chart-test.sh
 

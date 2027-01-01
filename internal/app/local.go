@@ -36,6 +36,9 @@ const localPort = 7654
 // people open as localhost.
 const localHost = "127.0.0.1"
 
+// windowsAddressInUse is WSAEADDRINUSE, which Windows answers in place of EADDRINUSE. No other system has an error 10048.
+const windowsAddressInUse = syscall.Errno(10048)
+
 // LocalOptions are the inputs of Local.
 type LocalOptions struct {
 	KubeDir      string   // directory with kubeconfigs, or one kubeconfig
@@ -119,7 +122,9 @@ func (o *LocalOptions) complete(getenv func(string) string) error {
 		}
 		o.DataDir = filepath.Join(dir, "kubelook")
 	}
-	return nil
+	var err error
+	o.DataDir, err = filepath.Abs(o.DataDir) // the database is named by a URL, which has no relative path
+	return err
 }
 
 func userName(getenv func(string) string) string {
@@ -137,15 +142,17 @@ func userName(getenv func(string) string) string {
 
 // browserOpener returns what opens a link in the browser of the desktop, or nil when there is none.
 func browserOpener(ctx context.Context, goos string, getenv func(string) string) func(string) error {
-	name := "xdg-open"
+	command := []string{"xdg-open"}
 	switch {
 	case goos == "darwin":
-		name = "open"
+		command = []string{"open"}
+	case goos == "windows":
+		command = []string{"rundll32", "url.dll,FileProtocolHandler"}
 	case getenv("DISPLAY") == "" && getenv("WAYLAND_DISPLAY") == "":
 		return nil // no desktop: xdg-open could start a text browser in this terminal
 	}
 	return func(link string) error {
-		cmd := exec.CommandContext(context.WithoutCancel(ctx), name, link) //nolint:gosec // a fixed program with our own link
+		cmd := exec.CommandContext(context.WithoutCancel(ctx), command[0], append(command[1:], link)...) //nolint:gosec // a fixed program with our own link
 		if err := cmd.Start(); err != nil {
 			return err
 		}
@@ -164,7 +171,7 @@ func Local(ctx context.Context, o LocalOptions) error {
 		return err
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(localHost, strconv.Itoa(o.Port)))
-	if errors.Is(err, syscall.EADDRINUSE) {
+	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, windowsAddressInUse) {
 		return fmt.Errorf("port %d is in use. Is Kubelook running already? Otherwise choose another one with --port", o.Port)
 	}
 	if err != nil {
