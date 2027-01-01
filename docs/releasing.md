@@ -8,10 +8,12 @@ the merge queue, other branches or tags.
 ## How a release happens
 
 1. Every push to `main` runs the whole `CI` workflow. When every check passed, the `release` job ("Release: prepare") runs release-please. It opens or
-   updates one **release pull request** that bumps `VERSION` and adds the changes since the last release to `CHANGELOG.md`.
+   updates one **release pull request** that bumps `VERSION`, adds the changes since the last release to `CHANGELOG.md`, and writes the new
+   version into the commands of `README.md` and `docs/local.md` (between the `x-release-please` comments).
 2. You review that pull request like any other and merge it when you want to release. It goes through the same checks.
 3. The build of that merge runs the checks again, then release-please creates the tag `v<version>` on the tested commit and the GitHub
-   release with the changelog as its notes. The publishing jobs then push the version tags of the image and the chart.
+   release with the changelog as its notes. The publishing jobs then publish the image, the chart and the binaries. The last job,
+   "Release: check", fails when a file is missing from the GitHub release.
 
 The `release` job runs only after every check passed, so a release is never cut from a commit whose checks failed.
 
@@ -23,10 +25,11 @@ Only a release publishes. Pull requests, the merge queue and builds of `main` th
 | --- | --- |
 | Image `ghcr.io/bdnix/kubelook` (amd64 and arm64) | tag `<version>`, and `<major>.<minor>` for a final version; a cosign signature, provenance, an SBOM per architecture |
 | Chart `oci://ghcr.io/bdnix/charts/kubelook` | version `<version>`, with `image.digest` set to that image's digest; the archive is also attached to the GitHub release |
-| Binaries for `kubelook local` (macOS and Linux, amd64 and arm64) | attached to the GitHub release as `kubelook-<system>.tar.gz`, with `checksums.txt` and provenance. They are not signed with an Apple certificate |
+| Binaries for `kubelook local` (macOS, Linux and Windows, amd64 and arm64) | attached to the GitHub release as `kubelook-<system>.tar.gz`, for Windows `.zip`, with `checksums.txt` and provenance. They are not signed with an Apple or a Microsoft certificate |
 
 The image that is published is the one the `build` job made and the tests used: the publishing job loads those archives and pushes
-them; nothing is rebuilt. Both jobs then check what they published: the signature and the attestations are verified from the registry
+them; nothing is rebuilt. The same holds for the binaries, which the `binaries` job started on macOS, Linux and Windows before the
+release. The jobs of the image and the chart then check what they published: the signature and the attestations are verified from the registry
 (`cosign verify`, `gh attestation verify`), the image is pulled and run, and the chart is pulled back and rendered.
 
 ## Versions
