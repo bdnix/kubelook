@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSchemaRef } from './openapi';
+import { editorSchema, findSchemaRef } from './openapi';
 
 const doc = {
   components: {
@@ -32,5 +32,24 @@ describe('findSchemaRef', () => {
     expect(findSchemaRef(doc, 'apps', 'v2', 'Deployment')).toBeUndefined();
     expect(findSchemaRef({}, 'apps', 'v1', 'Deployment')).toBeUndefined();
     expect(findSchemaRef(null, 'apps', 'v1', 'Deployment')).toBeUndefined();
+  });
+});
+
+describe('editorSchema', () => {
+  const ref = '#/components/schemas/io.k8s.api.core.v1.Pod';
+
+  it('keeps the document and refers to the kind without a top-level $ref', () => {
+    const schema = editorSchema(doc, ref);
+    expect(schema).toEqual({ ...doc, allOf: [{ $ref: ref }] });
+    expect(schema).not.toHaveProperty('$ref');
+  });
+
+  it('accepts null for times, and leaves the document it was given alone', () => {
+    const time = 'io.k8s.apimachinery.pkg.apis.meta.v1.Time';
+    const withTime = { components: { schemas: { [time]: { type: 'string', format: 'date-time' } } } };
+    expect(editorSchema(withTime, ref)).toMatchObject({
+      components: { schemas: { [time]: { type: ['string', 'null'], format: 'date-time' } } },
+    });
+    expect(withTime.components.schemas[time]?.type).toBe('string');
   });
 });

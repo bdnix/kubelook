@@ -116,6 +116,12 @@ test('a Secret shows masked values in the editor', async ({ page }) => {
   await expect.poll(() => editorText(page)).toContain('password: "********"');
 });
 
+/** Points at a key of the YAML and answers the box Monaco opens over it. */
+async function hoverKey(page: import('@playwright/test').Page, text: string) {
+  await page.locator('.monaco-editor .view-line').getByText(text, { exact: true }).hover();
+  return page.locator('.monaco-hover:visible');
+}
+
 test('a value of the wrong type shows a validation marker from the schema', async ({ page }) => {
   await setup(
     page,
@@ -124,5 +130,29 @@ test('a value of the wrong type shows a validation marker from the schema', asyn
   );
   await openYamlTab(page);
   await expect.poll(() => editorText(page)).toContain('replicas: three');
-  await expect(editorErrors(page).first()).toBeVisible();
+  await expect(editorErrors(page)).toHaveCount(1);
+  await expect(await hoverKey(page, 'three')).toContainText('Incorrect type. Expected "integer".');
+});
+
+test('hovering a key shows its description from the schema, without the HTML in it, and a valid object has no marker', async ({
+  page,
+}) => {
+  const openApi = structuredClone(appsOpenApi);
+  Object.assign(
+    openApi.components.schemas['io.k8s.api.apps.v1.Deployment'].properties.spec.properties.replicas,
+    {
+      description: 'Number of desired pods.<img src="x" onerror="alert(1)">',
+    },
+  );
+  await setup(
+    page,
+    { [`GET /clusters/${cluster.path}/openapi/apps/v1`]: (r) => r.fulfill(json(openApi)) },
+    { items: deploymentItems },
+  );
+  await openYamlTab(page);
+  await expect.poll(() => editorText(page)).toContain('replicas: 2');
+  const hover = await hoverKey(page, 'replicas');
+  await expect(hover).toContainText('Number of desired pods.');
+  await expect(hover.locator('img')).toHaveCount(0);
+  await expect(editorErrors(page)).toHaveCount(0);
 });
