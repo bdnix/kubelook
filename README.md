@@ -96,7 +96,7 @@ ingress:
   hosts: [{host: kubelook.example.org, paths: [{path: /, pathType: Prefix}]}]
 YAML
 
-helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version 0.1.0-rc.4 -n kubelook -f values.yaml
+helm install kubelook oci://ghcr.io/bdnix/charts/kubelook --version 0.1.0-rc.5 -n kubelook -f values.yaml
 ```
 <!-- x-release-please-end -->
 
