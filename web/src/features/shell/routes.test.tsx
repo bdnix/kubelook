@@ -219,7 +219,9 @@ describe('AppRoutes (signed in)', () => {
     reachable = true;
     await queryClient.invalidateQueries({ queryKey: ['status'] });
     await waitFor(() => expect(screen.queryByText(/open clusters keep working/)).toBeNull());
-    expect(screen.getByRole('link', { name: 'prod' })).toBeInTheDocument();
+    // In the rail: the home page lists the cluster too, until the app opens the only one.
+    const rail = screen.getByRole('navigation', { name: 'Clusters' });
+    expect(within(rail).getByRole('link', { name: 'prod' })).toBeInTheDocument();
   });
 
   it('shows no Vault banner when Vault is not configured', async () => {
