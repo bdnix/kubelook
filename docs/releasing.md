@@ -28,8 +28,7 @@ Only a release publishes. Pull requests, the merge queue and builds of `main` th
 | Binaries for `kubelook local` (macOS, Linux and Windows, amd64 and arm64) | attached to the GitHub release as `kubelook-<system>.tar.gz`, for Windows `.zip`, with `checksums.txt` and provenance. They are not signed with an Apple or a Microsoft certificate |
 
 The image that is published is the one the `build` job made and the tests used: the publishing job loads those archives and pushes
-them; nothing is rebuilt. The same holds for the binaries, which the `binaries` job started on macOS, Linux and Windows before the
-release. The jobs of the image and the chart then check what they published: the signature and the attestations are verified from the registry
+them; nothing is rebuilt. The same holds for the binaries. The jobs of the image and the chart then check what they published: the signature and the attestations are verified from the registry
 (`cosign verify`, `gh attestation verify`), the image is pulled and run, and the chart is pulled back and rendered.
 
 ## Versions

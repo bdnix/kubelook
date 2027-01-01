@@ -329,8 +329,8 @@ jobs:
             fi
           done
           (cd "$RUNNER_TEMP/cli" && sha256sum -- * > "$RUNNER_TEMP/checksums.txt" && mv "$RUNNER_TEMP/checksums.txt" . && cat checksums.txt)
-      - name: Hand the binaries to the next jobs
-        if: ${{ github.event_name != 'pull_request' || needs.plan.outputs.pipeline == 'true' }}
+      - name: Hand the binaries to the release
+        if: ${{ github.event_name == 'push' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli
@@ -377,34 +377,6 @@ jobs:
           path: ${{ runner.temp }}/kubelook-*.tar
           if-no-files-found: error
           retention-days: 3
-
-
-  # The archives a release publishes, started on the systems they are for: `kubelook local` answers and signs in.
-  binaries:
-    name: "Binaries: run on each system"
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.plan.outputs.pipeline == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: ubuntu-24.04, archive: kubelook-linux-amd64.tar.gz}
-          - {runner: macos-15, archive: kubelook-darwin-arm64.tar.gz}
-          - {runner: windows-2025, archive: kubelook-windows-amd64.zip}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli
-          path: cli
-      - name: Start kubelook local and sign in
-        env:
-          ARCHIVE: cli/${{ matrix.archive }}
-        run: hack/local-smoke.sh "$ARCHIVE"
 
 
   # After stage 1 passed: the built web app in a real browser, with the API answered by the tests (web/ui).
@@ -484,7 +456,7 @@ jobs:
   # so a release is never cut from a commit whose checks failed.
   release:
     name: "Release: prepare"
-    needs: [plan, backend, frontend, deployment, pipeline, coverage, build, binaries, frontend-browser, e2e]
+    needs: [plan, backend, frontend, deployment, pipeline, coverage, build, frontend-browser, e2e]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

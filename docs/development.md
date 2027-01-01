@@ -77,7 +77,7 @@ web/                 the React single-page app (src/), its unit tests beside the
 deploy/helm/         the Helm chart
 build/netshoot/      the debug image
 test/                integration (build tag integration) and e2e (Playwright)
-hack/                scripts: tools, the integration environment, chart and screenshot tests, the smoke test of the binaries
+hack/                scripts: tools, the integration environment, chart and screenshot tests
 docs/                the documentation; docs/plans/ holds the finished implementation plans
 PLAN.md              the current implementation plan, with the status of every stage
 ```
@@ -170,7 +170,6 @@ integration environment. Most screens are tested without any backend: `web/ui` a
 | Helm chart: render and assert | `hack/chart-test.sh` | `deployment` |
 | Helm chart: install, and an upgrade that changes the configuration | `test/integration/zzz_chart_test.go` | `e2e` |
 | Image: build, smoke test and scan per architecture | `ci.yml` | `build` |
-| Binaries of `kubelook local`, started on macOS, Linux and Windows | `hack/local-smoke.sh` | `binaries` |
 | Workflows: actionlint and zizmor | `ci.yml` | `pipeline` |
 
 A failing integration test is a product bug: the tests run against the real image, Vault and clusters, with one stand-in for the

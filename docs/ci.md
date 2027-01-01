@@ -14,7 +14,6 @@ Plan ─┬─ Stage 1: Backend: lint and unit tests · Frontend: lint and unit 
       │                                                                    codecov/project/frontend, codecov/patch
       └─ after stage 1 passed: Build: image and scan ──► End-to-end: full stack
                                Frontend: browser tests
-merge queue and main, after Build:  Binaries: run on each system
 main, after every job passed:  Release: prepare ─┬─ Release: publish image ──► Release: publish deployment   (a release only)
                                                  ├─ Release: publish binaries
                                                  └─ after the three: Release: check
@@ -38,7 +37,7 @@ main, after every job passed:  Release: prepare ─┬─ Release: publish image
   multi-architecture image a release publishes. Each image is smoke-tested and scanned before it is handed over, so what is
   published is what was tested.
 - **The binaries of `kubelook local`** are built for macOS, Linux and Windows in the merge queue, on `main`, and on pull requests that
-  change the pipeline. `binaries` then starts one of them on each system (`hack/local-smoke.sh`).
+  change the pipeline, all in the one Build job.
 - **Kubelook as a user meets it.** `e2e` runs the image as two replicas sharing a database server, next to real Vault, the sign-in
   stand-in and one kind cluster (`hack/it-up.sh`). Vault mounts that cluster as `alpha` and `beta`, so Kubelook sees two
   clusters with different roles. In it metrics-server and Flux run for real; of the other ecosystem components (cert-manager, KEDA,
@@ -69,7 +68,6 @@ Job names name a part of the product or of the process, never a language or a to
 | `build` | Build: image and scan | after stage 1, when anything in the image or its tests changed | The image builds from the binary compiled on the runner, runs `version`, runs as `65532:65532`, has no shell, and has no fixable HIGH or CRITICAL vulnerability (Trivy) |
 | `frontend-browser` | Frontend: browser tests | after stage 1, when `web/**` changed | The built web app works in a real browser, with the API answered by the tests (`web/ui`) |
 | `e2e` | End-to-end: full stack | after Build | Kubelook, as two replicas sharing a database server, works against real Vault and a real Kubernetes cluster, and `kubelook local` against that cluster: sign-in, the Vault path, kubeconfig clusters, live data and day-2 operations, the platform features (metrics, resource map, Flux, every module), Helm jobs, also from an OCI registry, the browser suite, sessions and jobs shared by the replicas, the key change, the store's queries on the database server, and the Helm chart installs, becomes ready and rolls out a configuration change |
-| `binaries` | Binaries: run on each system | after Build, in the merge queue, on `main` and when the pipeline changed | On macOS, Linux and Windows, the archive a release publishes unpacks, `kubelook local` starts, its link signs in, and it serves the web app |
 | `release` | Release: prepare | push to `main`, after every job passed | Keeps the release pull request up to date, or creates the tag and the GitHub release when that pull request was merged ([releasing.md](releasing.md)) |
 | `publish-image` | Release: publish image | a release was cut | Pushes the tested amd64 and arm64 builds as one image with the release version, signs it, attests provenance and an SBOM per architecture, and verifies all of it from the registry |
 | `publish-cli` | Release: publish binaries | a release was cut | Attaches the binaries for macOS, Linux and Windows that Build made to the GitHub release, with checksums and provenance |
