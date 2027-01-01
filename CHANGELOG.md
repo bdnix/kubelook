@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-rc.4](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.3...v0.1.0-rc.4) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** ship the patched DOMPurify in the editor ([#96](https://github.com/bdnix/kubelook/issues/96)) ([2c91cc9](https://github.com/bdnix/kubelook/commit/2c91cc9979cc66df1aa6d4c5600a10953ce6abe4))
+* **web:** the YAML editor uses the cluster's schema again ([#97](https://github.com/bdnix/kubelook/issues/97)) ([970584a](https://github.com/bdnix/kubelook/commit/970584a56b1a2c259f6074cfcf7c31422b8065b6))
+
 ## [0.1.0-rc.3](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.2...v0.1.0-rc.3) (2026-12-31)
 
 
