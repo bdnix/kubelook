@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0-rc.5](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.4...v0.1.0-rc.5) (2027-01-01)
+
+
+### Features
+
+* **local:** one command installs the latest version, or updates it ([#101](https://github.com/bdnix/kubelook/issues/101)) ([ff7730a](https://github.com/bdnix/kubelook/commit/ff7730ace8697dc2a563de422d93b50abc99700c))
+
+
+### Bug Fixes
+
+* **ci:** releases publish their binaries, image and chart again ([#99](https://github.com/bdnix/kubelook/issues/99)) ([676b52f](https://github.com/bdnix/kubelook/commit/676b52f23d667832dce7743086f879505b415e78))
+
 ## [0.1.0-rc.4](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.3...v0.1.0-rc.4) (2027-01-01)
 
 
