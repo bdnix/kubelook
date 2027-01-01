@@ -36,7 +36,7 @@ Preconditions:
   it opens without asking.
 - **Open.** `openDemo(page)`. The URL matches `/c/v%3Ademo` and no `Opening the cluster…` status stays.
 - **Kubeconfig.** Choose the button `Kubeconfig`. In `getByRole("form", { name: "Add a kubeconfig" })`, fill `Label` with `verify-kc` and `Kubeconfig`
-  (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has a group `verify-kc` with the link
+  (exact) with `demo("kubeconfig")`, then choose `Add kubeconfig`. The rail has the link
   `kind-kubelook-demo`. Opening it shows no `alert`.
 - **Reload and sign out.** Reload: `demo` is still in the rail. Choose `Sign out` in the user menu: `Sign in with GitHub` shows and the rail is
   gone. Sign in again without pasting: `demo` is back.
@@ -45,8 +45,8 @@ Preconditions:
 
 ## Gotchas
 
-- In the rail, a kubeconfig's label is a group heading. The clusters in it are named after the kubeconfig's contexts
-  (`kind-kubelook-demo`), not after the label.
+- The rail is one list without groups. A kubeconfig's clusters are named after its contexts (`kind-kubelook-demo`), and its
+  label shows beside a name only when two clusters share that name.
 - The toolbox re-announces its current user to the stand-in every 15 seconds. Choose the user with
   `demo("signin-as", user)` (what `signIn` does), not with a direct POST to `/admin/next`, which the toolbox would overwrite.
 - Users are keyed by provider and subject. Every sign-in as alice is the same server-side user across journeys, and only

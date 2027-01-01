@@ -261,7 +261,7 @@ from approved parts.
 | U3.6 | **Logs, shell and files.** Log toolbar and structured lines; the terminal fills its tab; the file browser as a table with breadcrumbs; the jobs panel | done |
 | U3.7 | **Platform pages.** Cluster overview, Helm, Flux, resource map, Karpenter, and every module, permissions and who-can | done |
 | U3.8 | **Screens and walkthrough.** A screenshot test of every screen with realistic data; §6 steps 1–13 | done |
-| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in: clusters only (D18), dashboards, charts and an overview for every kind (D19), the role asked on opening (D20), the brand (D21), credentials by type (D22), the font (D23), blue in the light scheme (D24) | in progress |
+| U3.9 | **Review.** The click-through version and the page of pictures go to the owner; the owner's list of changes is worked in: clusters only (D18), dashboards, charts and an overview for every kind (D19), the role asked on opening (D20), the brand (D21), credentials by type (D22), the font (D23), blue in the light scheme (D24) | done |
 
 **Acceptance.** §3.2 holds for every screen; every screen of `docs/ui-spec.md` is reachable by clicking from the home
 page; `make test-ui` and `make verify` green; CI green; the owner has reviewed.
@@ -334,7 +334,7 @@ walkthrough show it.
 | U13.2 | **The user's kubeconfigs.** Every kubeconfig of `~/.kube`, or of `--kube-dir` or `KUBECONFIG`, with credential plugins, certificate files and local addresses, which `kubelook serve` keeps refusing | done |
 | U13.3 | **Vault.** `--vault-url` fills in the form of Stage 12; the token is only ever entered in the browser | done |
 | U13.3b | **A cluster that cannot be reached says so.** Found while trying the command with a stopped cluster: its overview showed zeros and "Everything runs as it should". Every page of such a cluster now says that there is no connection, with Try again; `kubelook local` adds the cause | done |
-| U13.4 | **Published** as one file for macOS and Linux with each release; tests and documents | done |
+| U13.4 | **Published** as one file for macOS and Linux with each release, and for Windows since 2026-12-31; tests and documents | done |
 
 **Acceptance.** `make verify`, `make test-ui`, `make it`, `make e2e` green; CI green.
 

@@ -148,7 +148,7 @@ helm upgrade kubelook oci://ghcr.io/bdnix/charts/kubelook --version <new version
 ```
 
 Set `maintenance.banner` first when users have shells open: a stopping replica closes its connections at once, and shells end with
-it ([operations.md](operations.md)). The chart upgrade test (`TestChart_InstalledConsoleWorks_UpgradesAndUninstalls`) proves a
+it ([operations.md](operations.md)). The chart test (`TestChart_InstallsReadyAndAConfigurationChangeRollsOutNewPods`) proves a
 `helm upgrade` that changes a setting rolls the console out with the new configuration.
 
 `helm rollback kubelook <revision> -n kubelook` returns to an earlier chart revision. The new version updates the

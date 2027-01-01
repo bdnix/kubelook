@@ -166,3 +166,46 @@ func TestEveryRelativeLinkLeadsToAFile(t *testing.T) {
 		}
 	}
 }
+
+var (
+	published = regexp.MustCompile(`(?:releases/download/v|charts/kubelook --version )(\d[\w.-]*)`)
+	archive   = regexp.MustCompile(`kubelook-(darwin|linux|windows)-(amd64|arm64)(\.tar\.gz|\.zip)`)
+)
+
+// TestTheDownloadCommandsNameTheCurrentRelease: release-please changes VERSION and these commands together, between its
+// comments (release-please-config.json).
+func TestTheDownloadCommandsNameTheCurrentRelease(t *testing.T) {
+	version, err := os.ReadFile(filepath.Join(root, "VERSION"))
+	require.NoError(t, err)
+	for _, f := range []string{"README.md", "docs/local.md"} {
+		data, err := os.ReadFile(filepath.Join(root, f))
+		require.NoError(t, err)
+		found := published.FindAllStringSubmatch(string(data), -1)
+		assert.NotEmpty(t, found, f)
+		for _, m := range found {
+			assert.Equal(t, strings.TrimSpace(string(version)), m[1], "%s: %s", f, m[0])
+		}
+	}
+}
+
+// TestEveryDocumentedArchiveIsBuilt compares the archives the documents name with the systems the pipeline builds for.
+func TestEveryDocumentedArchiveIsBuilt(t *testing.T) {
+	ci, err := os.ReadFile(filepath.Join(root, ".github/workflows/ci.yml"))
+	require.NoError(t, err)
+	targets := regexp.MustCompile(`for target in ([\w -]+); do`).FindStringSubmatch(string(ci))
+	require.NotNil(t, targets)
+	built := []string{}
+	for _, system := range strings.Fields(targets[1]) {
+		ext := ".tar.gz"
+		if strings.HasPrefix(system, "windows-") {
+			ext = ".zip"
+		}
+		built = append(built, "kubelook-"+system+ext)
+	}
+	assert.Subset(t, built, archive.FindAllString(documentation(t), -1))
+	local, err := os.ReadFile("local.md")
+	require.NoError(t, err)
+	for _, name := range built {
+		assert.Contains(t, string(local), "`"+name+"`", "docs/local.md lists every archive")
+	}
+}
