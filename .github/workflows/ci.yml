@@ -55,6 +55,7 @@ jobs:
               - 'go.sum'
               - '.golangci.yml'
               - '**/*.md'
+              - 'install.sh'
             frontend:
               - 'web/**'
             deployment:

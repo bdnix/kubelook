@@ -53,24 +53,15 @@ The pictures show made-up data. They are the reference images of the screen test
 
 ## Try it on your computer
 
-No sign-in, no configuration, nothing to install in a cluster. Each [release](https://github.com/bdnix/kubelook/releases) has one
-program per system. Download yours and run it:
-
-<!-- x-release-please-start-version -->
-```bash
-# macOS with Apple silicon. With Intel: kubelook-darwin-amd64.tar.gz
-curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-darwin-arm64.tar.gz | tar xz
-./kubelook local
-```
+No sign-in, no configuration, nothing to install in a cluster. On macOS and Linux, install the latest version and start it:
 
 ```bash
-# Linux on x86-64. On Arm: kubelook-linux-arm64.tar.gz
-curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.4/kubelook-linux-amd64.tar.gz | tar xz
-./kubelook local
+curl -fsSL https://raw.githubusercontent.com/bdnix/kubelook/main/install.sh | sh
+~/.local/bin/kubelook local
 ```
-<!-- x-release-please-end -->
 
-Your browser opens with the clusters of `~/.kube`. More in [Kubelook on your own computer](docs/local.md).
+Your browser opens with the clusters of `~/.kube`. Run the first line again to update. Other versions, downloads by hand and the
+settings are in [Kubelook on your own computer](docs/local.md).
 
 On Windows, run Kubelook [with Docker](docs/docker-run.md).
 
