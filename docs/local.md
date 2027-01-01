@@ -5,6 +5,23 @@ install in a cluster. It runs on macOS and Linux. On Windows, run Kubelook [with
 
 ## Get it
 
+```bash
+curl -fsSL https://raw.githubusercontent.com/bdnix/kubelook/main/install.sh | sh
+```
+
+[The script](../install.sh) downloads the latest version for your system, checks it against the checksums of the release and puts
+`kubelook` in `~/.local/bin`. It needs no root rights and changes nothing else; it tells you when that directory isn't in your `PATH`.
+Run it again to update. To uninstall, delete the file. As long as there is no final version, the latest is a release candidate.
+
+Two variables change what it does, for example `curl … | KUBELOOK_VERSION=<version> sh`:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `KUBELOOK_VERSION` | the latest | The version to install |
+| `KUBELOOK_INSTALL_DIR` | `~/.local/bin` | Where to put the program |
+
+### By hand
+
 Each [release](https://github.com/bdnix/kubelook/releases) has one archive per system:
 
 | System | Archive |
