@@ -333,7 +333,7 @@ func (c *Config) applyDefaults() {
 	orDefault(&c.Logs.LiveBufferLines, 10000)
 	orDefault(&c.Logs.MaxLinesPerSecond, 2000)
 	orDefault(&c.Shell.IdleTimeout, Duration(15*time.Minute))
-	orDefault(&c.Debug.Image, "ghcr.io/bdnix/kubelook-netshoot:v0.16")
+	orDefault(&c.Debug.Image, "ghcr.io/bdnix/kubelook-netshoot:v0.17")
 	orDefault(&c.Debug.Shell, "/bin/bash")
 	orDefault(&c.NodeShell.Image, c.Debug.Image)
 	orDefault(&c.Helm.Version, 4)

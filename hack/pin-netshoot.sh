@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pins the default debug image of the Helm chart (debug.image in deploy/helm/kubelook/values.yaml) to the digest
 # of ghcr.io/bdnix/kubelook-netshoot:<tag>, where <tag> is the tag of the FROM line of build/netshoot/Dockerfile.
+# Change the tag in internal/config/config.go (the default without the chart) and docs/configuration.md too.
 # Run it after the `netshoot` workflow has published a new tag (a Dependabot pull request changed the FROM line).
 #
 #   hack/pin-netshoot.sh                          resolves the digest with `docker buildx imagetools inspect`

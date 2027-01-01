@@ -77,7 +77,7 @@ settings hold for every Vault.
 | `shell.idleTimeout` | `15m` | An idle shell is closed after this long |
 | `nodeShell.enabled` | `false` | Node shells (a privileged pod on the node) on or off |
 | `nodeShell.image` | same as `debug.image` | Image of the node shell pod |
-| `debug.image` | `ghcr.io/bdnix/kubelook-netshoot:v0.16` in the application; the chart pins a digest | Image of the ephemeral debug container |
+| `debug.image` | `ghcr.io/bdnix/kubelook-netshoot:v0.17` in the application; the chart pins a digest | Image of the ephemeral debug container |
 | `debug.shell` | `/bin/bash` | Shell started in the debug container; it falls back to `/bin/sh` |
 | `debug.profiles` | none | Named sets of debug options users can pick: a list of `{name, profile, shareProcessNamespace}` |
 | `helm.version` | `4` | The Helm SDK. Only `4` is accepted; `3` stops the start. Releases made by Helm 3 stay manageable |
