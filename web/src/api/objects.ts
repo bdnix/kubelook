@@ -80,6 +80,9 @@ export function useWholeObject(r: Resource, row: K8sObject, enabled: boolean) {
   });
 }
 
+/** Suggested until the objects are read. Without any, the browser would not show that there are suggestions. */
+const ALWAYS_THERE = ['metadata.name'];
+
 /** The fields to suggest in the filter of a list, from its first objects. */
 export function usePaths(r: Resource, kind: string, namespace: string, enabled: boolean): string[] {
   const api = useApi();
@@ -93,5 +96,5 @@ export function usePaths(r: Resource, kind: string, namespace: string, enabled: 
       return collectPaths(items, { group: r.group === 'core' ? '' : r.group, kind });
     },
   });
-  return data ?? [];
+  return data && data.length > 0 ? data : ALWAYS_THERE;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findConsumers } from './consumers';
+import { selectFields } from '../../lib/fields';
+import { findConsumers, SECRET_USERS } from './consumers';
 
 const workload = (kind: string, name: string, podSpec: Record<string, unknown>, namespace = 'ns') => ({
   kind,
@@ -45,6 +46,10 @@ describe('findConsumers', () => {
       'StatefulSet/volume',
       'DaemonSet/init',
     ]);
+  });
+  it('needs no more than the fields the page asks for', () => {
+    const sent = ws.map((w) => selectFields(w, SECRET_USERS));
+    expect(findConsumers('db', 'ns', sent)).toEqual(findConsumers('db', 'ns', ws));
   });
   it('is empty for a secret nobody uses', () => {
     expect(findConsumers('unused', 'ns', ws)).toEqual([]);

@@ -211,6 +211,8 @@ describe('ResourceListPage', () => {
     await connected();
     act(() => FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [], more: false } }));
     expect(list).not.toHaveBeenCalled();
+    // one is there from the start: the arrow of the box says that there are suggestions
+    expect(document.querySelectorAll('datalist option')).toHaveLength(1);
     await userEvent.click(screen.getByRole('combobox', { name: 'Field filter' }));
     await waitFor(() => expect(document.querySelector('option[value="spec.dnsPolicy"]')).not.toBeNull());
   });
