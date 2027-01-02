@@ -1,4 +1,4 @@
-// The demo's live connection: lists, logs, shells, files and the resource map, answered in the browser.
+// The demo's live connection: lists, logs, shells and the resource map, answered in the browser.
 import { getString } from '../lib/path';
 import { bytesToBase64, encodeUtf8 } from '../lib/bytes';
 import type { K8sObject } from '../state/live';
@@ -47,32 +47,6 @@ const lines = (count: number) =>
     const [level, msg, extra] = MESSAGES[(i * 5 + (i >> 2)) % MESSAGES.length] ?? ['info', '', {}];
     return { ts: ago((count - i) / 6), text: JSON.stringify({ level, msg, ...extra }) };
   });
-
-const FILES: Record<string, [name: string, type: string, size: number][]> = {
-  '/': [
-    ['app', 'dir', 0],
-    ['data', 'dir', 0],
-    ['etc', 'dir', 0],
-    ['tmp', 'dir', 0],
-    ['entrypoint.sh', 'file', 412],
-  ],
-  '/data': [['hello.txt', 'file', 23]],
-  '/app': [
-    ['config', 'dir', 0],
-    ['server.js', 'file', 18_304],
-    ['package.json', 'file', 1206],
-    ['current', 'link', 11],
-  ],
-};
-const HELLO = '/data/hello.txt';
-/** What the text files hold; the demo keeps what is saved until the page is closed. */
-const texts = new Map([[HELLO, 'Hello from the worker.\n']]);
-const stat = (text: string) => ({
-  size: text.length,
-  modified: `${ago(3000).slice(0, 16).replace('T', ' ')}`,
-});
-const TEXT =
-  '#!/bin/sh\nset -eu\n\n# Wait for the configuration, then start the server.\nuntil [ -f /app/config/config.yaml ]; do sleep 1; done\nexec node /app/server.js\n';
 
 /** The part of the map that a node belongs to: everything joined to it, however far. */
 function around(map: ReturnType<typeof graph>, focus: string): ReturnType<typeof graph> {
@@ -226,45 +200,7 @@ export class DemoSocket implements WebSocketLike {
       case 'exec.stdin':
         this.type(ch, atob(text('data')));
         return;
-      case 'file.open':
-        reply(ch, 'opened');
-        return;
-      case 'file.list': {
-        const path = text('path').replace(/(.)\/$/, '$1');
-        reply(ch, 'list', {
-          rid: d.rid,
-          skipped: 0,
-          entries: (FILES[path] ?? []).map(([name, type, size]) => ({
-            name,
-            type,
-            size,
-            mode: type === 'dir' ? 'drwxr-xr-x' : '-rw-r--r--',
-            modified: ago(3000).slice(0, 16).replace('T', ' '),
-            ...(type === 'link' && { target: '/app/v4.12.0' }),
-          })),
-        });
-        return;
-      }
-      case 'file.read':
-        reply(ch, 'content', {
-          rid: d.rid,
-          data: b64(texts.get(text('path')) ?? TEXT),
-          binary: false,
-          truncated: false,
-          stat: stat(texts.get(text('path')) ?? TEXT),
-        });
-        return;
-      case 'file.save':
-        texts.set(text('path'), atob(text('data')));
-        reply(ch, 'saved', { rid: d.rid, stat: stat(atob(text('data'))) });
-        return;
       default:
-        if (op.startsWith('file.'))
-          reply(ch, 'error', {
-            rid: d.rid,
-            code: 'invalid',
-            message: 'This is a demo: files are not changed.',
-          });
         if (op.endsWith('close')) {
           clearInterval(this.timers.get(ch));
           for (const w of watches) if (w.ch === ch && w.send === reply) watches.delete(w);

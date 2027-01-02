@@ -30,6 +30,7 @@ const (
 type DB struct {
 	*sql.DB
 	dialect Dialect
+	pg      *pgx.ConnConfig // PostgreSQL: for the connection that listens
 }
 
 // Open opens the database the URL names: sqlite:///absolute/path, sqlite:relative/path, or a postgres:// (postgresql://)
@@ -56,7 +57,7 @@ func Open(ctx context.Context, rawURL string) (*DB, error) {
 		}
 		sdb := stdlib.OpenDB(*cfg)
 		sdb.SetMaxOpenConns(20)
-		return &DB{DB: sdb, dialect: Postgres}, nil
+		return &DB{DB: sdb, dialect: Postgres, pg: cfg}, nil
 	default:
 		return nil, fmt.Errorf("unsupported database URL scheme %q: use sqlite: or postgres://", u.Scheme)
 	}

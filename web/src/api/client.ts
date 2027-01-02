@@ -30,6 +30,9 @@ export interface ApiClient {
 
 const BASE = '/api/v1';
 
+/** The address of a GET request, for a link that the browser follows by itself. */
+export const apiUrl = (path: string) => BASE + path;
+
 interface ErrorBody {
   error?: { code?: unknown; message?: unknown };
 }
@@ -56,7 +59,11 @@ export function createClient({ fetch, getCsrf }: ClientDeps): ApiClient {
       if (csrf) headers.set('X-CSRF-Token', csrf);
     }
     const init: RequestInit = { method, credentials: 'same-origin', headers };
-    if (body !== undefined) {
+    if (ArrayBuffer.isView(body)) {
+      // a file goes as it is
+      headers.set('Content-Type', 'application/octet-stream');
+      init.body = body as Uint8Array<ArrayBuffer>;
+    } else if (body !== undefined) {
       headers.set('Content-Type', 'application/json');
       init.body = JSON.stringify(body);
     }

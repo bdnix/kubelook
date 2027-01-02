@@ -1,9 +1,8 @@
-import { QueryClient } from '@tanstack/react-query';
 import 'fake-indexeddb/auto';
 import { screen, waitFor, within } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { vaultStatusStore } from '../../state/vaultStatus';
 import { fakeClient, jsonResponse, renderApp } from '../../test/render';
 import { openVaultStore } from '../credentials/vaultStore';
@@ -40,6 +39,8 @@ function me(over: Record<string, unknown> = {}) {
     ...over,
   };
 }
+
+afterEach(() => vi.useRealTimers());
 
 const oneCluster = [
   {
@@ -191,63 +192,87 @@ describe('AppRoutes (signed in)', () => {
     expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
   });
 
-  it('shows the Vault banner and disables closed Vault clusters while the server says Vault is down', async () => {
-    const vaultSources = [
+  it('a page that nobody touches asks the server for nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const client = signedIn({ sources: twoClusters });
+    const get = vi.spyOn(client, 'get');
+    const post = vi.spyOn(client, 'post');
+    renderApp(<AppRoutes />, { client });
+    await screen.findByRole('heading', { name: 'Choose a cluster' });
+    await vi.advanceTimersByTimeAsync(1000);
+    const loaded = [get.mock.calls.length, post.mock.calls.length];
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect([get.mock.calls.length, post.mock.calls.length]).toEqual(loaded);
+  });
+
+  it('a Vault that is down is asked again when the user says so, and never by itself', async () => {
+    const sources = (status: string) => [
       {
         type: 'vault',
         vault: 'main',
         label: 'vault.example.com',
-        status: 'ok',
-        clusters: [{ id: 'v:prod', name: 'prod', state: 'closed' }],
+        status,
+        clusters: [
+          { id: 'v:prod', name: 'prod', state: 'closed' },
+          { id: 'v:dev', name: 'dev', state: 'closed' },
+        ],
       },
     ];
-    let reachable = false;
+    let listed = 0;
+    let refreshed = 0;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const client = signedIn({
-      sources: vaultSources,
       extra: {
-        'GET /status': () =>
-          jsonResponse({ vault: { configured: true, reachable, since: '2026-11-14T12:00:00Z' } }),
+        'GET /clusters': () => {
+          listed++;
+          return jsonResponse({ sources: sources('unreachable') });
+        },
+        'POST /clusters/refresh': () => {
+          refreshed++;
+          return jsonResponse({ sources: sources('ok') });
+        },
       },
     });
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderApp(<AppRoutes />, { client, queryClient });
+    renderApp(<AppRoutes />, { client });
     expect(
       await screen.findByText(/open clusters keep working until their credentials expire/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Open prod\./ })).toBeDisabled();
+    const before = listed;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect([listed, refreshed]).toEqual([before, 0]);
 
-    reachable = true;
-    await queryClient.invalidateQueries({ queryKey: ['status'] });
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByText(/open clusters keep working/)).toBeNull());
-    // In the rail: the home page lists the cluster too, until the app opens the only one.
+    expect(refreshed).toBe(1);
     const rail = screen.getByRole('navigation', { name: 'Clusters' });
     expect(within(rail).getByRole('link', { name: 'prod' })).toBeInTheDocument();
   });
 
-  it('shows no Vault banner when Vault is not configured', async () => {
-    const client = signedIn({
-      sources: twoClusters,
-      extra: {
-        'GET /status': () => jsonResponse({ vault: { configured: false, reachable: true, since: null } }),
-      },
-    });
-    renderApp(<AppRoutes />, { client });
-    await screen.findByRole('heading', { name: 'Choose a cluster' });
-    expect(screen.queryByText(/open clusters keep working/)).toBeNull();
-  });
+  it('Refresh asks the Vaults for new clusters; without a Vault there is nothing to ask', async () => {
+    const extra = {
+      'POST /clusters/refresh': () =>
+        jsonResponse({
+          sources: [
+            {
+              ...twoClusters[0],
+              clusters: [
+                { id: 'v:prod', name: 'prod', state: 'closed' },
+                { id: 'v:new', name: 'brand-new', state: 'closed' },
+              ],
+            },
+          ],
+        }),
+    };
+    const { unmount } = renderApp(<AppRoutes />, { client: signedIn({ sources: twoClusters, extra }) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('link', { name: 'Open brand-new' })).toBeInTheDocument();
+    unmount();
 
-  it('does not mention a Vault that is down to somebody who does not use it', async () => {
-    const client = signedIn({
-      sources: twoClusters.map((s) => ({ ...s, type: 'kubeconfig', vault: undefined })),
-      extra: {
-        'GET /status': () => jsonResponse({ vault: { configured: true, reachable: false, since: null } }),
-      },
-    });
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderApp(<AppRoutes />, { client, queryClient });
+    const files = twoClusters.map((s) => ({ ...s, type: 'kubeconfig' }));
+    renderApp(<AppRoutes />, { client: signedIn({ sources: files }) });
     await screen.findByRole('heading', { name: 'Choose a cluster' });
-    await waitFor(() => expect(queryClient.getQueryData(['status'])).toBeDefined());
-    expect(screen.queryByText(/is unreachable/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
   });
 
   it("on the user's own computer, says where kubeconfigs are read and offers no sign-out", async () => {

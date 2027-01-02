@@ -32,3 +32,10 @@ globalThis.ResizeObserver ??= class {
 // The first test that shows a lazily loaded part (the editor, a page) waits for its import, which takes over a second,
 // the default, on a busy machine. A test that waits for something that never comes still fails.
 configure({ asyncUtilTimeout: 5000 });
+
+// A page connects as soon as it is shown. A test that plays the server brings a socket of its own (makeSocket).
+globalThis.WebSocket = class {
+  readyState = 0;
+  send() {}
+  close() {}
+} as unknown as typeof WebSocket;

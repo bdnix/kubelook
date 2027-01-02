@@ -157,7 +157,7 @@ func TestVault_Remint_ReplacesTheCredentialBeforeItExpires(t *testing.T) {
 	_, first, _ := open(t, c, "v:alpha", "")
 	require.NotNil(t, first.CredentialExpiresAt)
 
-	// remintBefore is 9m50s of a 10m credential, so the background refresher replaces it after ~10 s
+	// remintBefore is 9m50s of a 10m credential, so whoever uses the cluster after ~10 s gets a new one
 	it.Eventually(t, 90*time.Second, func() bool {
 		_, st, _ := open(t, c, "v:alpha", "")
 		return st.CredentialExpiresAt != nil && st.CredentialExpiresAt.After(*first.CredentialExpiresAt)
@@ -241,13 +241,14 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 	status, _, apiErr := open(t, c, "v:alpha", "")
 	require.Equal(t, http.StatusOK, status, "%+v", apiErr)
 
-	type vaultStatus struct {
-		Vault struct{ Reachable bool } `json:"vault"`
-	}
-	reachable := func() bool {
-		var s vaultStatus
-		c.JSON(http.MethodGet, "/api/v1/status", nil, &s)
-		return s.Vault.Reachable
+	// what the user's button asks for
+	refreshed := func() string {
+		var s struct {
+			Sources []struct{ Type, Status string } `json:"sources"`
+		}
+		require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, "/api/v1/clusters/refresh", nil, &s))
+		require.NotEmpty(t, s.Sources)
+		return s.Sources[0].Status
 	}
 
 	// Vault leaves the network, so every call to it fails at once. (A paused Vault makes each call wait for the client's
@@ -264,14 +265,14 @@ func TestVault_Outage_OpenClustersKeepWorkingAndNewOnesReportVaultUnreachable(t 
 	status, _, apiErr = open(t, c, "v:beta", "")
 	assert.Equal(t, http.StatusServiceUnavailable, status)
 	assert.Equal(t, "vault_unreachable", apiErr.Error.Code)
-	assert.False(t, reachable(), "a failed call marks Vault unreachable at once in /status")
+	assert.Equal(t, "unreachable", refreshed())
 
 	it.Docker(t, "network", "connect", "--alias", "kubelook-it-vault-two", "kind", "kubelook-it-vault")
 	it.Eventually(t, 30*time.Second, func() bool {
 		s, _, _ := open(t, c, "v:beta", "")
 		return s == http.StatusOK
 	}, "opening beta works again")
-	assert.True(t, reachable(), "a successful call marks Vault reachable again")
+	assert.Equal(t, "ok", refreshed())
 }
 
 // TestVault_ASecondVault_WithItsOwnPathAndRoles is a user who brings a Vault the operator did not configure.

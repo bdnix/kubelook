@@ -5,13 +5,14 @@ package integration
 import (
 	"archive/tar"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"io"
+	"maps"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,74 +20,66 @@ import (
 	"github.com/bdnix/kubelook/test/integration/it"
 )
 
+// fileSession is the file browser on one container.
 type fileSession struct {
-	t   *testing.T
-	ch  *it.Channel
-	rid int
+	t     *testing.T
+	c     *it.Client
+	query string
 }
 
 func openFiles(t *testing.T, sub string) *fileSession {
 	t.Helper()
 	c := devopsClient(t, sub)
-	pod := podOf(t, "alpha", "shell")
-	ch := c.WS().Open("file.open", map[string]any{"cluster": "v:alpha", "namespace": "demo", "pod": pod})
-	return &fileSession{t: t, ch: ch}
+	return &fileSession{t: t, c: c, query: url.Values{"namespace": {"demo"}, "pod": {podOf(t, "alpha", "shell")}}.Encode()}
 }
 
-// call sends an op with a fresh request id and returns the type and data of the reply for it.
-func (f *fileSession) call(op string, d map[string]any) (string, map[string]any) {
+// call sends a request for a path in the container and returns the status and the body.
+func (f *fileSession) call(method, what, path string, extra url.Values, body []byte) (int, []byte) {
 	f.t.Helper()
-	f.rid++
-	rid := "r" + strconv.Itoa(f.rid)
-	d["rid"] = rid
-	f.ch.Send(op, d)
-	for {
-		kind, raw := f.ch.NextOf(60*time.Second, "list", "content", "saved", "deleted", "done", "uploaded", "error")
-		if kind == "" {
-			f.t.Fatalf("no answer to %s", op)
-		}
-		var out map[string]any
-		require.NoError(f.t, json.Unmarshal(raw, &out))
-		if out["rid"] == rid {
-			return kind, out
-		}
+	extra = maps.Clone(extra)
+	if extra == nil {
+		extra = url.Values{}
 	}
+	extra.Set("path", path)
+	return f.c.Do(method, "/api/v1/clusters/v:alpha/files"+what+"?"+f.query+"&"+extra.Encode(), body, map[string]string{"Content-Type": "application/octet-stream"})
 }
-
-func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 
 func TestFiles_ListSaveReadAndAStaleSaveConflicts(t *testing.T) {
 	f := openFiles(t, "files-basic")
 
-	kind, out := f.call("file.list", map[string]any{"path": "/etc"})
-	require.Equal(t, "list", kind, "%v", out)
-	assert.Contains(t, jsonText(t, out["entries"]), "passwd")
+	status, out := f.call(http.MethodGet, "", "/etc", nil, nil)
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	assert.Contains(t, string(out), "passwd")
 
-	kind, out = f.call("file.save", map[string]any{"path": "/tmp/a.txt", "data": b64("hello")})
-	require.Equal(t, "saved", kind, "%v", out)
-	kind, out = f.call("file.read", map[string]any{"path": "/tmp/a.txt"})
-	require.Equal(t, "content", kind, "%v", out)
-	raw, err := base64.StdEncoding.DecodeString(out["data"].(string))
-	require.NoError(t, err)
-	assert.Equal(t, "hello", string(raw))
+	status, out = f.call(http.MethodPut, "/content", "/tmp/a.txt", nil, []byte("hello"))
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	status, out = f.call(http.MethodGet, "/content", "/tmp/a.txt", nil, nil)
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	var read struct {
+		Data []byte
+		Stat struct {
+			Size     int64
+			Modified string
+		}
+	}
+	require.NoError(t, json.Unmarshal(out, &read))
+	assert.Equal(t, "hello", string(read.Data))
 
 	// the file is changed behind the editor's back, then saved with the old stat
-	stale := out["stat"]
-	kind, out = f.call("file.save", map[string]any{"path": "/tmp/a.txt", "data": b64("changed elsewhere!"), "expect": stale})
-	require.Equal(t, "saved", kind, "%v", out)
-	kind, out = f.call("file.save", map[string]any{"path": "/tmp/a.txt", "data": b64("mine"), "expect": stale})
-	assert.Equal(t, "error", kind)
-	assert.Equal(t, "conflict", out["code"])
+	stale := url.Values{"expectSize": {strconv.FormatInt(read.Stat.Size, 10)}, "expectModified": {read.Stat.Modified}}
+	status, out = f.call(http.MethodPut, "/content", "/tmp/a.txt", stale, []byte("changed elsewhere!"))
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	status, out = f.call(http.MethodPut, "/content", "/tmp/a.txt", stale, []byte("mine"))
+	assert.Equal(t, http.StatusConflict, status, "%s", out)
 }
 
 func TestFiles_ANameWithShellSyntaxIsCreatedLiterally(t *testing.T) {
 	f := openFiles(t, "files-literal")
-	kind, out := f.call("file.save", map[string]any{"path": "/tmp/$(touch pwned)", "data": b64("x")})
-	require.Equal(t, "saved", kind, "%v", out)
-	_, out = f.call("file.list", map[string]any{"path": "/tmp"})
-	names := jsonText(t, out["entries"])
-	assert.Contains(t, names, "$(touch pwned)")
-	assert.NotContains(t, names, `"name":"pwned"`)
+	status, out := f.call(http.MethodPut, "/content", "/tmp/$(touch pwned)", nil, []byte("x"))
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	_, out = f.call(http.MethodGet, "", "/tmp", nil, nil)
+	assert.Contains(t, string(out), "$(touch pwned)")
+	assert.NotContains(t, string(out), `"name":"pwned"`)
 }
 
 func tarOf(t *testing.T, files map[string]string) []byte {
@@ -104,33 +97,15 @@ func tarOf(t *testing.T, files map[string]string) []byte {
 
 func TestFiles_UploadATarAndDownloadTheDirectoryAsATar(t *testing.T) {
 	f := openFiles(t, "files-transfer")
-	f.ch.Send("file.upload.begin", map[string]any{"dir": "/tmp", "tar": true})
-	f.ch.Send("file.upload.chunk", map[string]any{"seq": 0, "data": base64.StdEncoding.EncodeToString(tarOf(t, map[string]string{"up/one.txt": "1", "up/two.txt": "2"}))})
-	kind, out := f.call("file.upload.end", map[string]any{})
-	require.Equal(t, "uploaded", kind, "%v", out)
-
-	f.rid++
-	rid := "r" + strconv.Itoa(f.rid)
-	f.ch.Send("file.download", map[string]any{"rid": rid, "path": "/tmp/up"})
-	var archive bytes.Buffer
-	for {
-		kind, raw := f.ch.NextOf(60*time.Second, "chunk", "done", "error")
-		require.NotEmpty(t, kind, "the download ended without done")
-		var d map[string]any
-		require.NoError(t, json.Unmarshal(raw, &d))
-		if kind == "error" {
-			t.Fatalf("download failed: %v", d)
-		}
-		if kind == "chunk" {
-			b, err := base64.StdEncoding.DecodeString(d["data"].(string))
-			require.NoError(t, err)
-			archive.Write(b)
-			continue
-		}
-		break
-	}
+	status, out := f.call(http.MethodPost, "/upload", "/tmp", nil, tarOf(t, map[string]string{"up/one.txt": "1", "up/two.txt": "2"}))
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	status, out = f.call(http.MethodGet, "/download/check", "/tmp/up", nil, nil)
+	require.Equal(t, http.StatusOK, status, "%s", out)
+	assert.JSONEq(t, `{"name":"up.tar"}`, string(out))
+	status, archive := f.call(http.MethodGet, "/download", "/tmp/up", nil, nil)
+	require.Equal(t, http.StatusOK, status, "%s", archive)
 	found := map[string]bool{}
-	tr := tar.NewReader(&archive)
+	tr := tar.NewReader(bytes.NewReader(archive))
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -145,20 +120,7 @@ func TestFiles_UploadATarAndDownloadTheDirectoryAsATar(t *testing.T) {
 
 func TestFiles_AnUploadOverTheLimitIsTooLarge(t *testing.T) {
 	f := openFiles(t, "files-large")
-	f.ch.Send("file.upload.begin", map[string]any{"dir": "/tmp", "name": "big.bin"})
-	chunk := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("x"), 256<<10))
-	for seq := 0; seq < 8; seq++ { // 2 MiB; the configured limit is 1 MiB
-		f.ch.Send("file.upload.chunk", map[string]any{"seq": seq, "data": chunk})
-	}
-	f.ch.Send("file.upload.end", map[string]any{"rid": "big"})
-	kind, raw := f.ch.NextOf(30*time.Second, "error", "uploaded")
-	require.Equal(t, "error", kind, "an oversized upload must be refused")
-	assert.Contains(t, string(raw), "too_large")
-}
-
-func jsonText(t *testing.T, v any) string {
-	t.Helper()
-	b, err := json.Marshal(v)
-	require.NoError(t, err)
-	return string(b)
+	status, out := f.call(http.MethodPost, "/upload", "/tmp", url.Values{"name": {"big.bin"}}, bytes.Repeat([]byte("x"), 2<<20)) // the configured limit is 1 MiB
+	require.Equal(t, http.StatusRequestEntityTooLarge, status, "an oversized upload must be refused")
+	assert.Contains(t, string(out), "too_large")
 }

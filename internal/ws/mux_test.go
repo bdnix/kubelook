@@ -82,7 +82,7 @@ func newEnv(t *testing.T) *env {
 	})
 	e.id, e.sess, err = e.mgr.Create(t.Context(), user.ID)
 	require.NoError(t, err)
-	e.mux = ws.NewMux(ws.Deps{Clock: e.clock, Log: log, Sessions: e.mgr, PublicHost: "kubelook.example.com", Fail: fail})
+	e.mux = ws.NewMux(ws.Deps{Clock: e.clock, Log: log, Sessions: e.mgr, HiddenTimeout: time.Minute, PublicHost: "kubelook.example.com", Fail: fail})
 	e.mux.Register("echo.open", func(_ context.Context, c *ws.Conn, ch int, d json.RawMessage) (ws.Channel, error) {
 		if string(d) == `"reject"` {
 			return nil, apperr.ErrForbidden
@@ -427,21 +427,6 @@ func TestShutdown_Closes1001AndRefusesNewConnections(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, resp)
 }
 
-func TestKeepAlive_AnyFrameExceptPongCountsAsActivity(t *testing.T) {
-	e := newEnv(t)
-	c := e.connect(t)
-	e.clock.BlockUntil(1)
-	e.clock.Advance(50 * time.Second)
-	send(t, c, "pong", 0, nil)
-	send(t, c, "nope", 0, nil) // not a pong → keep-alive
-	for f := recv(t, c); f.T != "error"; f = recv(t, c) {
-		require.Equal(t, "ping", f.T)
-	}
-	row, err := e.sessions.Get(t.Context(), e.sess.Hash)
-	require.NoError(t, err)
-	assert.Equal(t, e.clock.Now().UnixMilli(), row.LastSeenAt.UnixMilli())
-}
-
 func TestErrorBody_MapsSentinelsAndAPIErrors(t *testing.T) {
 	assert.Equal(t, "forbidden", ws.ErrorBody(apperr.ErrForbidden)["code"])
 	assert.Equal(t, "cluster_unavailable", ws.ErrorBody(apperr.ErrClusterUnavailable)["code"])
@@ -465,4 +450,114 @@ func TestMux_Connections_CountsTheOpenConnections(t *testing.T) {
 	require.Equal(t, "opened", recv(t, c).T)
 
 	assert.Equal(t, 1, e.mux.Connections())
+}
+
+// until skips frames up to the next one of the type.
+func until(t *testing.T, c *websocket.Conn, typ string) {
+	t.Helper()
+	for recv(t, c).T != typ {
+		continue
+	}
+}
+
+// idle answers the next ping as a browser whose user did nothing for the given time.
+func (e *env) idle(t *testing.T, c *websocket.Conn, d time.Duration) {
+	t.Helper()
+	until(t, c, "ping")
+	send(t, c, "pong", 0, map[string]any{"idleSeconds": d.Seconds()})
+	send(t, c, "nope", 0, nil) // its answer shows that the pong was read
+	until(t, c, "error")
+}
+
+func (e *env) row(t *testing.T) store.SessionRow {
+	t.Helper()
+	row, err := e.sessions.Get(t.Context(), e.sess.Hash)
+	require.NoError(t, err)
+	return row
+}
+
+func TestIdle_ATabIsCountedWhileItIsConnected_AndLeavesTheLastUse(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect(t)
+	send(t, c, "visibility", 0, map[string]any{"hidden": false, "idleSeconds": 5})
+	e.clock.BlockUntil(1)
+	require.Eventually(t, func() bool { return e.row(t).Connections == 1 }, 5*time.Second, time.Millisecond)
+	e.clock.Advance(20 * time.Second)
+	e.idle(t, c, 12*time.Second)
+	assert.Equal(t, t0, e.row(t).ActiveAt, "nothing is written while it is connected")
+	require.NoError(t, c.Close(websocket.StatusNormalClosure, ""))
+	require.Eventually(t, func() bool { return e.row(t).Connections == 0 }, 5*time.Second, time.Millisecond)
+	assert.Equal(t, t0.Add(8*time.Second), e.row(t).ActiveAt)
+}
+
+func TestIdle_TheSessionEndsWhenTheUserDoesNothing_AndNotBefore(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect(t)
+	e.clock.BlockUntil(1)
+	e.clock.Advance(20 * time.Second)
+	e.idle(t, c, 30*time.Minute-21*time.Second)
+	e.clock.Advance(20 * time.Second)
+	e.idle(t, c, 30*time.Minute-time.Second)
+	_, err := e.sessions.Get(t.Context(), e.sess.Hash)
+	require.NoError(t, err)
+	e.clock.Advance(20 * time.Second)
+	assert.EqualValues(t, ws.CloseSessionEnded, closeCode(t, c))
+	_, err = e.sessions.Get(t.Context(), e.sess.Hash)
+	require.ErrorIs(t, err, store.ErrNotFound)
+	_, status, err := e.dial(t, nil)
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, status)
+}
+
+func TestIdle_ABrowserThatDoesNotSay_CountsAsUnused(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect(t)
+	e.clock.BlockUntil(1)
+	for range 89 { // 29 minutes and 40 seconds
+		e.clock.Advance(20 * time.Second)
+		until(t, c, "ping")
+		send(t, c, "pong", 0, map[string]any{"idleSeconds": -1})
+		send(t, c, "nope", 0, nil)
+		until(t, c, "error")
+	}
+	e.clock.Advance(20 * time.Second)
+	assert.EqualValues(t, ws.CloseSessionEnded, closeCode(t, c))
+}
+
+func TestHidden_TheTabIsDisconnectedAfterAWhile_AndTheSessionGoesOn(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect(t)
+	e.clock.BlockUntil(1)
+	visibility := func(hidden bool) {
+		send(t, c, "pong", 0, nil)
+		send(t, c, "visibility", 0, map[string]any{"hidden": hidden, "idleSeconds": 0})
+		send(t, c, "nope", 0, nil)
+		until(t, c, "error")
+	}
+	visibility(true)
+	e.clock.Advance(20 * time.Second)
+	visibility(false) // a glance at another tab
+	e.clock.Advance(20 * time.Second)
+	visibility(true)
+	e.clock.Advance(20 * time.Second)
+	e.idle(t, c, 0)
+	e.clock.Advance(20 * time.Second)
+	e.idle(t, c, 0)
+	e.clock.Advance(20 * time.Second)
+	assert.EqualValues(t, ws.CloseHidden, closeCode(t, c))
+	require.Eventually(t, func() bool { return e.row(t).Connections == 0 }, 5*time.Second, time.Millisecond)
+	e.connect(t)
+}
+
+func TestConnect_ASessionThatEndedMeanwhile_IsToldSo(t *testing.T) {
+	e := newEnv(t)
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.mgr.Require(func(w http.ResponseWriter, _ *http.Request, err error) { fail(w, r, err) })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.NoError(t, e.sessions.Delete(r.Context(), e.sess.Hash))
+			e.mux.ServeHTTP(w, r)
+		})).ServeHTTP(w, r)
+	}))
+	t.Cleanup(h.Close)
+	e.srv = h
+	assert.EqualValues(t, ws.CloseSessionEnded, closeCode(t, e.connect(t)))
 }

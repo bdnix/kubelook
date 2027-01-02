@@ -48,10 +48,13 @@ With a database file there is one replica: a restart ends every connection, and 
 
 ## When Vault is unreachable
 
-Clusters that are already open keep working until their current Kubernetes credentials expire; they cannot be re-minted until Vault is
+Clusters that are already open keep working until their current Kubernetes credentials expire; they cannot be replaced until Vault is
 back. Opening a new Vault cluster fails with "Vault is unreachable, so this cluster can't be opened right now". Kubeconfig clusters and the
-clusters of other Vaults keep working. A banner says which Vault is unreachable, and the console retries in the background (the integration test
-`TestKubeconfig_KeepsWorkingWhileVaultIsDown_AndRestoresFromTheSealedCopy` covers the kubeconfig part).
+clusters of other Vaults keep working (the integration test `TestKubeconfig_KeepsWorkingWhileVaultIsDown_AndRestoresFromTheSealedCopy`
+covers the kubeconfig part).
+
+Kubelook does not monitor Vault: it sends no health checks and retries nothing in the background. It learns of an outage when something a
+user does fails. A banner then names the Vault and offers to try again. Monitor Vault itself with your own tools.
 
 ## Metrics
 

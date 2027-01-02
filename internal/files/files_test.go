@@ -25,7 +25,6 @@ import (
 	"github.com/bdnix/kubelook/internal/files"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store/storetest"
-	"github.com/bdnix/kubelook/internal/testutil"
 )
 
 var (
@@ -33,19 +32,10 @@ var (
 	sess = session.Session{Hash: "sess", UserID: "u"}
 )
 
+// frame is the outcome of a call, in the words of the browser's side.
 type frame struct {
 	Type string
 	D    map[string]any
-}
-
-type sink struct{ frames chan frame }
-
-func (s *sink) Send(_ int, typ string, d any) error {
-	b, _ := json.Marshal(d)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	s.frames <- frame{typ, m}
-	return nil
 }
 
 // reply is what a fake command does: write to stdout/stderr, return an exit code.
@@ -124,21 +114,14 @@ func (f *fakeExec) argvs() []string {
 type env struct {
 	t     *testing.T
 	exec  *fakeExec
-	sink  *sink
 	out   *bytes.Buffer
 	deps  files.Deps
-	chn   *chanHandle
 	clock *clock.Fake
-}
-
-type chanHandle struct {
-	handle func(op string, d any) error
-	close  func()
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, exec: &fakeExec{}, sink: &sink{frames: make(chan frame, 512)}, out: &bytes.Buffer{}, clock: clock.NewFake(t0)}
+	e := &env{t: t, exec: &fakeExec{}, out: &bytes.Buffer{}, clock: clock.NewFake(t0)}
 	db := storetest.New(t)
 	n := 0
 	rec := audit.NewRecorder(db, e.clock, e.out, func() string { n++; return fmt.Sprintf("a%d", n) })
@@ -146,31 +129,85 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-func (e *env) open() {
-	e.t.Helper()
-	raw := json.RawMessage(`{"cluster":"c","namespace":"ns","pod":"web-1","container":"app"}`)
-	ch, err := files.Open(e.t.Context(), e.deps, e.sink, sess, 1, raw)
-	require.NoError(e.t, err)
-	e.t.Cleanup(ch.Close)
-	e.chn = &chanHandle{
-		handle: func(op string, d any) error {
-			b, _ := json.Marshal(d)
-			return ch.Handle(e.t.Context(), op, b)
-		},
-		close: ch.Close,
-	}
+var target = files.Target{Cluster: "c", Namespace: "ns", Pod: "web-1", Container: "app"}
+
+func asMap(v any) map[string]any {
+	b, _ := json.Marshal(v)
+	m := map[string]any{}
+	_ = json.Unmarshal(b, &m)
+	return m
 }
 
+// codeOf is the code and the message that the API answers an error with.
+func codeOf(err error) (code, message string) {
+	var api *apperr.APIError
+	if errors.As(err, &api) {
+		return api.Code, api.Message
+	}
+	for code, known := range map[string]error{"conflict": apperr.ErrConflict, "not_found": apperr.ErrNotFound,
+		"bad_request": apperr.ErrInvalid, "too_large": apperr.ErrTooLarge, "forbidden": apperr.ErrForbidden} {
+		if errors.Is(err, known) {
+			return code, err.Error()
+		}
+	}
+	return "internal", err.Error()
+}
+
+// do runs an operation and returns its outcome.
 func (e *env) do(op string, d map[string]any) frame {
 	e.t.Helper()
-	if e.chn == nil {
-		e.open()
+	b, ctx := files.NewBrowser(e.deps), e.t.Context()
+	p, _ := d["path"].(string)
+	var typ string
+	var v any
+	var err error
+	switch op {
+	case "file.list":
+		typ = "list"
+		v, err = b.List(ctx, sess, target, p)
+	case "file.read":
+		typ = "content"
+		v, err = b.Read(ctx, sess, target, p)
+	case "file.save":
+		typ = "saved"
+		var expect *files.Stat
+		if x, ok := d["expect"].(map[string]any); ok {
+			expect = &files.Stat{Modified: x["modified"].(string)}
+			_, _ = fmt.Sscan(fmt.Sprint(x["size"]), &expect.Size)
+		}
+		var st files.Stat
+		st, err = b.Save(ctx, sess, target, p, mustDecode(e.t, d["data"].(string)), expect)
+		v = map[string]any{"stat": st}
+	case "file.delete":
+		typ = "deleted"
+		recursive, _ := d["recursive"].(bool)
+		err = b.Delete(ctx, sess, target, p, recursive)
+	case "file.download":
+		typ = "done"
+		_, _, err = e.download(p)
+	default:
+		e.t.Fatalf("unknown operation %s", op)
 	}
-	require.NoError(e.t, e.chn.handle(op, d))
-	return e.next()
+	if err != nil {
+		code, msg := codeOf(err)
+		return frame{"error", map[string]any{"code": code, "message": msg}}
+	}
+	return frame{typ, asMap(v)}
 }
 
-func (e *env) next() frame { return testutil.Recv(e.t, e.sink.frames) }
+func (e *env) download(p string) (data []byte, name string, err error) {
+	var buf bytes.Buffer
+	err = files.NewBrowser(e.deps).Download(e.t.Context(), sess, target, p, func(d files.Download) io.Writer {
+		require.Empty(e.t, name, "it starts once")
+		name = d.Name
+		return &buf
+	})
+	return buf.Bytes(), name, err
+}
+
+func (e *env) upload(dir, name, data string) error {
+	return files.NewBrowser(e.deps).Upload(e.t.Context(), sess, target, dir, name, []byte(data))
+}
 
 func (e *env) auditVerbs() []string {
 	var out []string
@@ -196,16 +233,27 @@ func testdata(t *testing.T, name string) string {
 
 const statLine = "-rw-r--r-- 1 root root 11 Nov 14 10:00 hosts\n"
 
-func TestOpen_DisabledAnswersNotFound(t *testing.T) {
+func TestEveryCall_NeedsTheFeatureAndAPod(t *testing.T) {
 	e := newEnv(t)
+	calls := func(target files.Target) map[string]error {
+		b, ctx := files.NewBrowser(e.deps), t.Context()
+		_, list := b.List(ctx, sess, target, "/")
+		_, read := b.Read(ctx, sess, target, "/a")
+		_, save := b.Save(ctx, sess, target, "/a", nil, nil)
+		_, check := b.CheckDownload(ctx, sess, target, "/a")
+		return map[string]error{
+			"list": list, "read": read, "save": save, "check": check, "delete": b.Delete(ctx, sess, target, "/a", false),
+			"download": b.Download(ctx, sess, target, "/a", nil), "upload": b.Upload(ctx, sess, target, "/", "a", nil),
+		}
+	}
+	for name, err := range calls(files.Target{Cluster: "c"}) {
+		assert.ErrorIs(t, err, apperr.ErrInvalid, name)
+	}
 	e.deps.Enabled = false
-	_, err := files.Open(t.Context(), e.deps, e.sink, sess, 1, json.RawMessage(`{"cluster":"c","namespace":"ns","pod":"p"}`))
-	assert.ErrorIs(t, err, apperr.ErrNotFound)
-	e.deps.Enabled = true
-	_, err = files.Open(t.Context(), e.deps, e.sink, sess, 1, json.RawMessage(`{"cluster":"c"}`))
-	assert.ErrorIs(t, err, apperr.ErrInvalid)
-	_, err = files.Open(t.Context(), e.deps, e.sink, sess, 1, json.RawMessage(`"x"`))
-	assert.ErrorIs(t, err, apperr.ErrInvalid)
+	for name, err := range calls(target) {
+		assert.ErrorIs(t, err, apperr.ErrNotFound, name)
+	}
+	assert.Empty(t, e.exec.argvs())
 }
 
 func TestList_ParsesGNUAndBusyBoxOutputAndCountsWhatItCannotRead(t *testing.T) {
@@ -215,7 +263,6 @@ func TestList_ParsesGNUAndBusyBoxOutputAndCountsWhatItCannotRead(t *testing.T) {
 			e.exec.on("ls -lA", reply{stdout: testdata(t, name)})
 			f := e.do("file.list", map[string]any{"rid": "r1", "path": "/etc/"})
 			require.Equal(t, "list", f.Type, f.D)
-			assert.Equal(t, "r1", f.D["rid"])
 			entries := f.D["entries"].([]any)
 			byName := map[string]map[string]any{}
 			for _, x := range entries {
@@ -395,7 +442,6 @@ func TestSave_CreatesANewFileWithoutExpectAndValidatesInput(t *testing.T) {
 		return &reply{}
 	})
 	assert.Equal(t, "saved", e.do("file.save", map[string]any{"rid": "r", "path": "/tmp/new", "data": b64("x")}).Type)
-	assert.Equal(t, "bad_request", e.do("file.save", map[string]any{"rid": "r", "path": "/tmp/new", "data": "!!"}).D["code"])
 	e.deps.MaxTransferBytes = 2
 	e2 := newEnv(t)
 	e2.deps.MaxTransferBytes = 2
@@ -414,45 +460,62 @@ func TestDelete_UsesRmWithDashesAndRefusesTheRoot(t *testing.T) {
 	assert.Equal(t, []string{"file-delete:requested", "file-delete:success", "file-delete:requested", "file-delete:success"}, e.auditVerbs())
 }
 
-// collect reads chunk frames until done or error.
-func (e *env) collect() (data []byte, last frame) {
-	e.t.Helper()
-	for {
-		f := e.next()
-		if f.Type != "chunk" {
-			return data, f
-		}
-		data = append(data, mustDecode(e.t, f.D["data"].(string))...)
-	}
-}
-
-func TestDownload_SingleFileStreamsInChunks(t *testing.T) {
+func TestDownload_SingleFile(t *testing.T) {
 	e := newEnv(t)
-	payload := strings.Repeat("0123456789", 12000) // 120 KB: three chunks
+	payload := strings.Repeat("0123456789", 12000)
 	e.exec.on("ls -ld -- /var/log/app.log", reply{stdout: "-rw-r--r-- 1 root root 120000 Nov 14 10:00 app.log\n"})
 	e.exec.on("cat -- /var/log/app.log", reply{stdout: payload})
-	e.open()
-	require.NoError(t, e.chn.handle("file.download", map[string]any{"rid": "r", "path": "/var/log/app.log"}))
-	var sizes []int
-	var data []byte
-	var done frame
-	for {
-		f := e.next()
-		if f.Type != "chunk" {
-			done = f
-			break
-		}
-		assert.EqualValues(t, len(sizes), f.D["seq"])
-		b := mustDecode(t, f.D["data"].(string))
-		sizes = append(sizes, len(b))
-		data = append(data, b...)
-	}
-	assert.Equal(t, []int{files.ChunkBytes, files.ChunkBytes, 120000 - 2*files.ChunkBytes}, sizes)
+	data, name, err := e.download("/var/log/app.log")
+	require.NoError(t, err)
 	assert.Equal(t, payload, string(data))
-	assert.Equal(t, "done", done.Type)
-	assert.EqualValues(t, 120000, done.D["bytes"])
-	assert.Equal(t, false, done.D["tar"])
+	assert.Equal(t, "app.log", name)
 	assert.Equal(t, []string{"file-download:requested", "file-download:success"}, e.auditVerbs())
+}
+
+func TestDownload_AnEmptyFileIsAFile(t *testing.T) {
+	e := newEnv(t)
+	e.exec.on("ls -ld", reply{stdout: "-rw-r--r-- 1 root root 0 Nov 14 10:00 empty\n"})
+	e.exec.on("cat", reply{})
+	data, name, err := e.download("/empty")
+	require.NoError(t, err)
+	assert.Empty(t, data)
+	assert.Equal(t, "empty", name)
+}
+
+func TestDownload_WhatCannotBeRead_DoesNotStart(t *testing.T) {
+	e := newEnv(t)
+	e.exec.on("ls -ld", reply{stdout: "-rw------- 1 root root 9 Nov 14 10:00 shadow\n"})
+	e.exec.on("cat", reply{stderr: "cat: /etc/shadow: Permission denied", code: 1})
+	_, name, err := e.download("/etc/shadow")
+	require.ErrorIs(t, err, apperr.ErrForbidden)
+	assert.Empty(t, name)
+}
+
+func TestCheckDownload(t *testing.T) {
+	e := newEnv(t)
+	e.exec.on("ls -ld -- /a.txt", reply{stdout: "-rw-r--r-- 1 root root 5 Nov 14 10:00 a.txt\n"})
+	e.exec.on("ls -ld -- /big", reply{stdout: "-rw-r--r-- 1 root root 99999999 Nov 14 10:00 big\n"})
+	e.exec.on("ls -ld -- /srv", reply{stdout: "drwxr-xr-x 2 root root 4096 Nov 14 10:00 srv\n"})
+	e.exec.on("ls -ld -- /gone", reply{stderr: "ls: /gone: No such file or directory", code: 1})
+	check := func(p string) (string, string) {
+		d, err := files.NewBrowser(e.deps).CheckDownload(t.Context(), sess, target, p)
+		if err != nil {
+			code, _ := codeOf(err)
+			return "", code
+		}
+		return d.Name, ""
+	}
+	e.exec.on("tar --version", reply{code: 127})
+	_, code := check("/srv")
+	assert.Equal(t, "no_tar", code)
+	e.exec.on("tar --version", reply{})
+	for p, want := range map[string][2]string{
+		"/a.txt": {"a.txt", ""}, "/srv": {"srv.tar", ""}, "/big": {"", "too_large"}, "/gone": {"", "not_found"}, "rel": {"", "bad_request"},
+	} {
+		name, code := check(p)
+		assert.Equal(t, want, [2]string{name, code}, p)
+	}
+	assert.Empty(t, e.auditVerbs(), "nothing was downloaded")
 }
 
 func tarOf(t *testing.T, entries ...tar.Header) string {
@@ -481,11 +544,9 @@ func TestDownload_DirectoryIsATarThatIsValidatedWhileItStreams(t *testing.T) {
 	archive := tarOf(t, tar.Header{Name: "site/", Typeflag: tar.TypeDir, Mode: 0o755}, tar.Header{Name: "site/index.html", Size: 10, Mode: 0o644},
 		tar.Header{Name: "site/current", Typeflag: tar.TypeSymlink, Linkname: "index.html"})
 	e.exec.on("tar cf - -C /srv -- site", reply{stdout: archive})
-	e.open()
-	require.NoError(t, e.chn.handle("file.download", map[string]any{"rid": "r", "path": "/srv/site"}))
-	data, last := e.collect()
-	assert.Equal(t, "done", last.Type, last.D)
-	assert.Equal(t, true, last.D["tar"])
+	data, name, err := e.download("/srv/site")
+	require.NoError(t, err)
+	assert.Equal(t, "site.tar", name)
 	assert.Equal(t, archive, string(data), "forwarded unchanged")
 }
 
@@ -504,33 +565,21 @@ func TestDownload_UnsafeArchiveEntriesAbortTheTransfer(t *testing.T) {
 			e.exec.on("ls -ld -- /srv/site", reply{stdout: "drwxr-xr-x 2 root root 4096 Nov 14 10:00 site\n"})
 			e.exec.on("tar --version", reply{})
 			e.exec.on("tar cf", reply{stdout: tarOf(t, h)})
-			e.open()
-			require.NoError(t, e.chn.handle("file.download", map[string]any{"rid": "r", "path": "/srv/site"}))
-			_, last := e.collect()
-			assert.Equal(t, "error", last.Type)
-			assert.Equal(t, "unsafe_archive", last.D["code"])
+			_, _, err := e.download("/srv/site")
+			code, _ := codeOf(err)
+			assert.Equal(t, "unsafe_archive", code)
 			assert.Equal(t, []string{"file-download:requested", "file-download:failure"}, e.auditVerbs())
 		})
 	}
 }
 
-func TestDownload_NeedsTarForDirectories_AndProbesOncePerChannel(t *testing.T) {
+func TestDownload_NeedsTarForDirectories(t *testing.T) {
 	e := newEnv(t)
 	e.exec.on("ls -ld -- /srv/a", reply{stdout: "drwxr-xr-x 2 root root 4096 Nov 14 10:00 a\n"})
-	e.exec.on("ls -ld -- /srv/b", reply{stdout: "drwxr-xr-x 2 root root 4096 Nov 14 10:00 b\n"})
 	e.exec.on("tar --version", reply{code: 127, err: nil})
-	f := e.do("file.download", map[string]any{"rid": "r", "path": "/srv/a"})
+	f := e.do("file.download", map[string]any{"path": "/srv/a"})
 	assert.Equal(t, "no_tar", f.D["code"])
 	assert.Equal(t, "This container has no tar; only single files can be transferred.", f.D["message"])
-	f = e.do("file.download", map[string]any{"rid": "r", "path": "/srv/b"})
-	assert.Equal(t, "no_tar", f.D["code"])
-	probes := 0
-	for _, a := range e.exec.argvs() {
-		if strings.HasPrefix(a, "tar") {
-			probes++
-		}
-	}
-	assert.Equal(t, 1, probes)
 }
 
 func TestDownload_TooLargeCountsActualBytes(t *testing.T) {
@@ -538,24 +587,15 @@ func TestDownload_TooLargeCountsActualBytes(t *testing.T) {
 	e.deps.MaxTransferBytes = 100_000
 	e.exec.on("ls -ld -- /big", reply{stdout: "-rw-r--r-- 1 root root 5 Nov 14 10:00 big\n"}) // the reported size lies
 	e.exec.on("cat", reply{stdout: strings.Repeat("x", 150_000)})
-	e.open()
-	require.NoError(t, e.chn.handle("file.download", map[string]any{"rid": "r", "path": "/big"}))
-	_, last := e.collect()
-	assert.Equal(t, "too_large", last.D["code"])
+	_, _, err := e.download("/big")
+	require.ErrorIs(t, err, apperr.ErrTooLarge)
 }
 
 func TestUpload_SingleFileThroughTarWhenAvailable(t *testing.T) {
 	e := newEnv(t)
 	e.exec.on("tar --version", reply{})
 	e.exec.on("tar xf", reply{})
-	e.open()
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "name": "a.txt"}))
-	require.NoError(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64("hello ")}))
-	require.NoError(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 1, "data": b64("world")}))
-	require.NoError(t, e.chn.handle("file.upload.end", map[string]any{"rid": "r"}))
-	f := e.next()
-	require.Equal(t, "uploaded", f.Type, f.D)
-	assert.EqualValues(t, 11, f.D["bytes"])
+	require.NoError(t, e.upload("/tmp", "a.txt", "hello world"))
 	e.exec.mu.Lock()
 	defer e.exec.mu.Unlock()
 	last := e.exec.calls[len(e.exec.calls)-1]
@@ -574,11 +614,7 @@ func TestUpload_WithoutTarUsesTee(t *testing.T) {
 	e := newEnv(t)
 	e.exec.on("tar --version", reply{code: 127})
 	e.exec.on("tee", reply{})
-	e.open()
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "name": "a b.txt"}))
-	require.NoError(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64("x")}))
-	require.NoError(t, e.chn.handle("file.upload.end", map[string]any{"rid": "r"}))
-	assert.Equal(t, "uploaded", e.next().Type)
+	require.NoError(t, e.upload("/tmp", "a b.txt", "x"))
 	e.exec.mu.Lock()
 	defer e.exec.mu.Unlock()
 	last := e.exec.calls[len(e.exec.calls)-1]
@@ -590,49 +626,33 @@ func TestUpload_ClientBuiltTarIsValidatedBeforeAnythingRuns(t *testing.T) {
 	e := newEnv(t)
 	e.exec.on("tar --version", reply{})
 	e.exec.on("tar xf", reply{})
-	e.open()
 	good := tarOf(t, tar.Header{Name: "dir/", Typeflag: tar.TypeDir, Mode: 0o755}, tar.Header{Name: "dir/a", Size: 3, Mode: 0o644})
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "tar": true}))
-	require.NoError(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64(good)}))
-	require.NoError(t, e.chn.handle("file.upload.end", map[string]any{"rid": "r"}))
-	assert.Equal(t, "uploaded", e.next().Type)
+	require.NoError(t, e.upload("/tmp", "", good))
 
-	evil := tarOf(t, tar.Header{Name: "../../etc/cron.d/x", Size: 3, Mode: 0o644})
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "tar": true}))
-	require.NoError(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64(evil)}))
-	require.NoError(t, e.chn.handle("file.upload.end", map[string]any{"rid": "r2"}))
-	f := e.next()
-	assert.Equal(t, "unsafe_archive", f.D["code"])
+	code, _ := codeOf(e.upload("/tmp", "", tarOf(t, tar.Header{Name: "../../etc/cron.d/x", Size: 3, Mode: 0o644})))
+	assert.Equal(t, "unsafe_archive", code)
+	require.ErrorIs(t, e.upload("/tmp", "", "not a tar archive at all, really not"), apperr.ErrInvalid)
 	extracts := 0
 	for _, a := range e.exec.argvs() {
 		if strings.HasPrefix(a, "tar\x1fxf") {
 			extracts++
 		}
 	}
-	assert.Equal(t, 1, extracts, "the unsafe archive was never extracted")
-
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "tar": true}))
-	require.NoError(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64("not a tar archive at all, really not")}))
-	require.NoError(t, e.chn.handle("file.upload.end", map[string]any{"rid": "r3"}))
-	assert.Equal(t, "bad_request", e.next().D["code"])
+	assert.Equal(t, 1, extracts, "what is not safe was never extracted")
 }
 
-func TestUpload_Limits_Ordering_AndNames(t *testing.T) {
+func TestUpload_Limits_AndNames(t *testing.T) {
 	e := newEnv(t)
 	e.deps.MaxTransferBytes = 10
-	e.open()
-	assert.ErrorIs(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64("x")}), apperr.ErrInvalid, "no begin")
-	assert.ErrorIs(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "tmp", "name": "a"}), apperr.ErrInvalid)
-	for _, bad := range []string{"", ".", "..", "a/b", "a\x00b"} {
-		assert.ErrorIs(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "name": bad}), apperr.ErrInvalid, bad)
+	require.ErrorIs(t, e.upload("tmp", "a", "x"), apperr.ErrInvalid)
+	for _, bad := range []string{".", "..", "a/b", "a\x00b"} {
+		require.ErrorIs(t, e.upload("/tmp", bad, "x"), apperr.ErrInvalid, bad)
 	}
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "name": "a"}))
-	assert.ErrorIs(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 1, "data": b64("x")}), apperr.ErrInvalid, "out of order")
-	require.NoError(t, e.chn.handle("file.upload.begin", map[string]any{"dir": "/tmp", "name": "a"}))
-	assert.ErrorIs(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": b64("this is far too long")}), apperr.ErrTooLarge)
-	assert.ErrorIs(t, e.chn.handle("file.upload.chunk", map[string]any{"seq": 0, "data": "!!"}), apperr.ErrInvalid)
-	require.NoError(t, e.chn.handle("file.upload.end", map[string]any{"rid": "r"}))
-	assert.Equal(t, "bad_request", e.next().D["code"], "the upload was dropped")
+	require.ErrorIs(t, e.upload("/tmp", "a", "this is far too long"), apperr.ErrTooLarge)
+	assert.Empty(t, e.exec.argvs())
+	e.exec.on("tar --version", reply{code: 127})
+	code, _ := codeOf(e.upload("/tmp", "", "x"))
+	assert.Equal(t, "no_tar", code)
 }
 
 func TestAuditFailureRefusesEveryAuditedAction(t *testing.T) {
@@ -647,33 +667,4 @@ func TestAuditFailureRefusesEveryAuditedAction(t *testing.T) {
 		assert.Equal(t, "The action was refused because it could not be recorded.", f.D["message"])
 	}
 	assert.Empty(t, e.exec.argvs())
-}
-
-func TestBadOpsAndCloseCancelsRunningCommands(t *testing.T) {
-	e := newEnv(t)
-	e.open()
-	assert.ErrorIs(t, e.chn.handle("file.nope", map[string]any{}), apperr.ErrInvalid)
-	assert.ErrorIs(t, e.chn.handle("file.list", "x"), apperr.ErrInvalid)
-
-	started, release := make(chan struct{}), make(chan struct{})
-	e.exec.rules = append(e.exec.rules, func(argv []string) *reply {
-		if argv[0] != "ls" {
-			return nil
-		}
-		return &reply{write: func(io.Writer) error {
-			close(started)
-			<-release
-			return context.Canceled
-		}}
-	})
-	require.NoError(t, e.chn.handle("file.list", map[string]any{"rid": "r", "path": "/"}))
-	testutil.Recv(t, started)
-	go close(release)
-	e.chn.close()
-	select {
-	case f := <-e.sink.frames:
-		t.Fatalf("a closed channel sends nothing more: %v", f)
-	default:
-	}
-	assert.NoError(t, e.chn.handle("file.list", map[string]any{"rid": "r", "path": "/"}), "ops after close are ignored")
 }

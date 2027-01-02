@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { cluster, pod, setup } from './fixtures';
 import { installGuard } from './guard';
-import { editorText } from './helpers';
+import { editorText, json } from './helpers';
 
 installGuard();
 
@@ -12,56 +12,35 @@ const base64 = (s: string) => Buffer.from(s).toString('base64');
 test('the Files tab lists a directory, opens a text file in the editor and shows the conflict message', async ({
   page,
 }) => {
+  const stat = { size: 11, modified: '2026-11-20 00:00' };
   await setup(
     page,
-    {},
     {
-      items,
-      extra: (msg, send) => {
-        const rid = (msg.d as { rid?: string } | undefined)?.rid;
-        if (msg.op === 'file.open') send({ ch: msg.ch, t: 'opened' });
-        if (msg.op === 'file.list') {
-          send({
-            ch: msg.ch,
-            t: 'list',
-            d: {
-              rid,
-              skipped: 0,
-              entries: [
-                {
-                  name: 'notes.txt',
-                  type: 'file',
-                  mode: '-rw-r--r--',
-                  size: 11,
-                  modified: '2026-11-20 00:00',
-                },
-                { name: 'logs', type: 'dir', mode: 'drwxr-xr-x', size: 0, modified: '2026-11-20 00:00' },
-              ],
+      [`GET /clusters/${cluster.path}/files`]: (r) =>
+        r.fulfill(
+          json({
+            skipped: 0,
+            entries: [
+              { name: 'notes.txt', type: 'file', mode: '-rw-r--r--', ...stat },
+              { name: 'logs', type: 'dir', mode: 'drwxr-xr-x', ...stat, size: 0 },
+            ],
+          }),
+        ),
+      [`GET /clusters/${cluster.path}/files/content`]: (r) =>
+        r.fulfill(json({ data: base64('hello files'), binary: false, truncated: false, stat })),
+      [`PUT /clusters/${cluster.path}/files/content`]: (r) => {
+        expect(r.request().postData()).toBe('hello files more');
+        return r.fulfill(
+          json(
+            {
+              error: { code: 'conflict', message: 'The file changed in the container after you opened it.' },
             },
-          });
-        }
-        if (msg.op === 'file.read') {
-          send({
-            ch: msg.ch,
-            t: 'content',
-            d: {
-              rid,
-              data: base64('hello files'),
-              binary: false,
-              truncated: false,
-              stat: { size: 11, modified: '2026-11-20 00:00' },
-            },
-          });
-        }
-        if (msg.op === 'file.save') {
-          send({
-            ch: msg.ch,
-            t: 'error',
-            d: { rid, code: 'conflict', message: 'The file changed in the container after you opened it.' },
-          });
-        }
+            409,
+          ),
+        );
       },
     },
+    { items },
   );
   await page.goto(`/c/${cluster.path}/ns/shop/core/Pod/web-1`);
   const drawer = page.getByRole('complementary', { name: 'Details' });

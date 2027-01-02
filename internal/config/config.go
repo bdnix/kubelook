@@ -96,8 +96,12 @@ var DefaultDatabaseURL = "sqlite:///data/kubelook.db"
 
 // Session holds session lifetimes.
 type Session struct {
+	// IdleTimeout is how long a user may do nothing before the session ends.
 	IdleTimeout Duration `json:"idleTimeout"`
+	// MaxLifetime is the longest a session lasts, whatever the user does.
 	MaxLifetime Duration `json:"maxLifetime"`
+	// HiddenTabTimeout is how long a browser tab that is not visible stays connected.
+	HiddenTabTimeout Duration `json:"hiddenTabTimeout"`
 }
 
 // Auth holds sign-in settings.
@@ -316,7 +320,8 @@ func orDefault[T comparable](v *T, d T) {
 func (c *Config) applyDefaults() {
 	orDefault(&c.Server.ListenAddress, ":8080")
 	orDefault(&c.Session.IdleTimeout, Duration(30*time.Minute))
-	orDefault(&c.Session.MaxLifetime, Duration(12*time.Hour))
+	orDefault(&c.Session.HiddenTabTimeout, Duration(3*time.Minute))
+	orDefault(&c.Session.MaxLifetime, Duration(6*time.Hour))
 	orDefault(&c.Auth.Google.IssuerURL, "https://accounts.google.com")
 	orDefault(&c.Auth.GitHub.BaseURL, "https://github.com")
 	orDefault(&c.Auth.GitHub.APIBaseURL, "https://api.github.com")
@@ -385,6 +390,14 @@ func (c *Config) validate() error {
 		add("%s is required", EnvEncryptionKey)
 	case len(c.EncryptionKey) != 32:
 		add("%s must decode to 32 bytes, got %d", EnvEncryptionKey, len(c.EncryptionKey))
+	}
+	for name, d := range map[string]Duration{
+		"session.idleTimeout": c.Session.IdleTimeout, "session.maxLifetime": c.Session.MaxLifetime,
+		"session.hiddenTabTimeout": c.Session.HiddenTabTimeout, "shell.idleTimeout": c.Shell.IdleTimeout,
+	} {
+		if d < 0 {
+			add("%s must not be negative", name)
+		}
 	}
 	switch c.Helm.Version {
 	case 4:

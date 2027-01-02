@@ -1,5 +1,7 @@
-// One WebSocket per tab with tagged channels (see internal/ws). It reconnects with back-off and
+// One WebSocket per tab with tagged channels (see internal/ws). Only a tab that is visible connects: the server closes the
+// connection of one that was hidden for a while, and it connects again when it is shown. It reconnects with back-off and
 // re-opens the channels that were open, so views never have to care about the connection.
+import { appActivity } from '../state/activity';
 
 export interface WebSocketLike {
   readyState: number;
@@ -29,6 +31,8 @@ export interface SocketDeps {
   WebSocketCtor: WebSocketCtor;
   timers: Timers;
   visibility: Visibility;
+  /** How long the user has done nothing, in milliseconds: the server ends the session when it is too long. */
+  idleMs: () => number;
 }
 
 /** What a channel hears: every frame the server sends for it (`opened`, `snapshot`, `error`, …). */
@@ -36,9 +40,10 @@ export interface ChannelHandlers {
   onFrame(type: string, data: unknown): void;
   /**
    * Channels that cannot be resumed (a shell is a running process) set this: when the connection drops the
-   * channel is forgotten instead of re-opened on the next connection, and this is called.
+   * channel is forgotten instead of re-opened on the next connection, and this is called. `hidden` says that the
+   * server closed the connection because the tab was not visible.
    */
-  onConnectionLost?(): void;
+  onConnectionLost?(hidden: boolean): void;
 }
 
 export interface Channel {
@@ -53,11 +58,16 @@ export interface Socket {
   open(op: string, data: unknown | (() => unknown), handlers: ChannelHandlers): Channel;
   /** Registers a callback for the end of the session (close code 4401); returns the unsubscribe function. */
   onSessionEnded(fn: () => void): () => void;
+  /** Registers a callback for a connection that the server refused, or that never came about. */
+  onRefused(fn: () => void): () => void;
+  /** Connects without a channel: the server knows from the connection that the page is in use. */
+  connect(): void;
   /** Closes the connection for good. */
   dispose(): void;
 }
 
 const SESSION_ENDED = 4401;
+const HIDDEN = 4402;
 const FIRST_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
 
@@ -83,6 +93,7 @@ export function createSocket(deps: SocketDeps): Socket {
   let ended = false;
   const records = new Map<number, ChannelRecord>();
   const endedListeners = new Set<() => void>();
+  const refusedListeners = new Set<() => void>();
 
   const rawSend = (op: string, ch: number, d?: unknown) => {
     const frame = JSON.stringify(d === undefined ? { op, ch } : { op, ch, d });
@@ -92,13 +103,19 @@ export function createSocket(deps: SocketDeps): Socket {
   const sendOpen = (r: ChannelRecord) =>
     rawSend(r.op, r.ch, typeof r.data === 'function' ? (r.data as () => unknown)() : r.data);
 
+  const idle = () => ({ idleSeconds: Math.round(deps.idleMs() / 1000) });
+
   const connect = () => {
-    if (disposed || ended || ws) return;
+    if (disposed || ended || ws || deps.visibility.isHidden()) return;
+    if (retry !== null) deps.timers.clearTimeout(retry);
+    retry = null;
+    let opened = false;
     const socket = new deps.WebSocketCtor(deps.url);
     ws = socket;
     socket.onopen = () => {
+      opened = true;
       delay = FIRST_DELAY_MS;
-      rawSend('visibility', 0, { hidden: deps.visibility.isHidden() });
+      rawSend('visibility', 0, { hidden: deps.visibility.isHidden(), ...idle() });
       for (const r of records.values()) {
         r.paused = false; // a fresh connection starts from a fresh snapshot
         sendOpen(r);
@@ -113,13 +130,15 @@ export function createSocket(deps: SocketDeps): Socket {
       for (const r of [...records.values()]) {
         if (!r.handlers.onConnectionLost) continue;
         records.delete(r.ch);
-        r.handlers.onConnectionLost();
+        r.handlers.onConnectionLost(ev.code === HIDDEN);
       }
       if (ev.code === SESSION_ENDED) {
         ended = true;
         endedListeners.forEach((fn) => fn());
         return;
       }
+      if (!opened) refusedListeners.forEach((fn) => fn());
+      if (deps.visibility.isHidden()) return; // it connects when it is shown
       retry = deps.timers.setTimeout(() => {
         retry = null;
         connect();
@@ -136,7 +155,7 @@ export function createSocket(deps: SocketDeps): Socket {
       return;
     }
     if (frame.ch === 0) {
-      if (frame.t === 'ping') rawSend('pong', 0);
+      if (frame.t === 'ping') rawSend('pong', 0, idle());
       return;
     }
     const r = records.get(frame.ch);
@@ -149,8 +168,13 @@ export function createSocket(deps: SocketDeps): Socket {
   // Visibility: tell the server, and bring back what it paused while the tab was hidden.
   deps.visibility.subscribe(() => {
     const hidden = deps.visibility.isHidden();
-    rawSend('visibility', 0, { hidden });
+    rawSend('visibility', 0, { hidden, ...idle() });
     if (hidden) return;
+    if (ws === null) {
+      delay = FIRST_DELAY_MS;
+      connect();
+      return;
+    }
     for (const r of [...records.values()]) {
       if (!r.paused) continue;
       rawSend(closeOp(r.op), r.ch);
@@ -181,6 +205,11 @@ export function createSocket(deps: SocketDeps): Socket {
       endedListeners.add(fn);
       return () => endedListeners.delete(fn);
     },
+    onRefused(fn) {
+      refusedListeners.add(fn);
+      return () => refusedListeners.delete(fn);
+    },
+    connect,
     dispose() {
       disposed = true;
       if (retry !== null) deps.timers.clearTimeout(retry);
@@ -199,6 +228,7 @@ export function socketUrl(loc: { protocol: string; host: string }): string {
 /** The socket the running app uses. */
 export function browserSocket(): Socket {
   return createSocket({
+    idleMs: () => appActivity().idleMs(),
     url: socketUrl(window.location),
     WebSocketCtor: WebSocket as unknown as WebSocketCtor,
     timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as number) },

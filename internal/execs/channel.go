@@ -22,7 +22,6 @@ import (
 const (
 	maxOutFrame   = 32 << 10
 	maxStdinQueue = 1 << 20
-	keepAliveEach = time.Minute
 	// DefaultIdleTimeout applies when the configuration sets none.
 	DefaultIdleTimeout = 30 * time.Minute
 )
@@ -59,13 +58,12 @@ type Deps struct {
 	Executor    Executor
 	Clock       clock.Clock
 	Audit       *audit.Recorder
-	IdleTimeout time.Duration                                 // ≤ 0 → DefaultIdleTimeout
-	KeepAlive   func(ctx context.Context, sessionHash string) // counts an open shell as activity; nil → none
-	Guard       Guard                                         // nil → never refuses
-	Refusals    Refusals                                      // nil → refusals are not counted
-	NodeShell   bool                                          // allow {nodeShell: true} opens
-	Log         *slog.Logger                                  // nil → the unexpected end of a shell is not logged
-	Metrics     Metrics                                       // nil → nothing is reported
+	IdleTimeout time.Duration // ≤ 0 → DefaultIdleTimeout
+	Guard       Guard         // nil → never refuses
+	Refusals    Refusals      // nil → refusals are not counted
+	NodeShell   bool          // allow {nodeShell: true} opens
+	Log         *slog.Logger  // nil → the unexpected end of a shell is not logged
+	Metrics     Metrics       // nil → nothing is reported
 }
 
 type openRequest struct {
@@ -336,23 +334,7 @@ func exitCode(err error) int {
 }
 
 func (s *shell) run(ctx context.Context) {
-	keep := s.d.Clock.NewTicker(keepAliveEach)
-	stopKeep := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-keep.C():
-				if s.d.KeepAlive != nil {
-					s.d.KeepAlive(ctx, s.sess.Hash)
-				}
-			case <-stopKeep:
-				return
-			}
-		}
-	}()
 	_, err := startShell(s.candidates, s.sent, func(cmd []string) error { return s.attempt(ctx, cmd) })
-	keep.Stop()
-	close(stopKeep)
 	reason := s.finish(ctx, err)
 	close(s.done)
 	if reason != "" {

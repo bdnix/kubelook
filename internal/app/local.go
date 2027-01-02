@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/bdnix/kubelook/internal/audit"
 	"github.com/bdnix/kubelook/internal/clock"
@@ -43,9 +44,11 @@ type LocalOptions struct {
 	VaultAddress string
 	Port         int    // 0 → any free one
 	DataDir      string // the key, the database and the log
-	UserName     string
-	Stdin        io.Reader // each line asks for a new link
-	Stdout       io.Writer
+	// HiddenTabTimeout is how long a browser tab that is not visible stays connected; 0 → the default.
+	HiddenTabTimeout time.Duration
+	UserName         string
+	Stdin            io.Reader // each line asks for a new link
+	Stdout           io.Writer
 	// OpenBrowser shows the link; nil → nothing does.
 	OpenBrowser func(link string) error
 	// OnReady is called once the server is accepting connections (tests).
@@ -75,6 +78,7 @@ func local(ctx context.Context, args []string, stdin io.Reader, stdout, stderr i
 	fl.StringVar(&o.VaultAddress, "vault-url", getenv("VAULT_ADDR"), "`address` to fill in when you add a Vault token (default: $VAULT_ADDR)")
 	fl.IntVar(&o.Port, "port", localPort, "port to listen on, on this computer only")
 	fl.StringVar(&o.DataDir, "data-dir", "", "`directory` for Kubelook's key, database and log (default: kubelook in your configuration directory)")
+	fl.DurationVar(&o.HiddenTabTimeout, "hidden-tab-timeout", 0, "how `long` a browser tab that is not visible stays connected (default: 3m)")
 	switch err := fl.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
 		return 0
@@ -175,7 +179,7 @@ func Local(ctx context.Context, o LocalOptions) error {
 	defer func() { _ = ln.Close() }() // Serve closes it too, once it runs
 	cfg, err := config.NewLocal(config.LocalOptions{
 		Local:   config.Local{UserName: o.UserName, KubeDir: o.KubeDir, KubeFiles: o.KubeFiles},
-		Address: ln.Addr().String(), DatabaseFile: filepath.Join(o.DataDir, "kubelook.db"), Key: key, VaultAddress: o.VaultAddress,
+		Address: ln.Addr().String(), DatabaseFile: filepath.Join(o.DataDir, "kubelook.db"), Key: key, VaultAddress: o.VaultAddress, HiddenTabTimeout: o.HiddenTabTimeout,
 	})
 	if err != nil {
 		return err
@@ -279,7 +283,7 @@ func checkLoopback(a net.Addr) error {
 // tidyLocal ends the sessions of earlier runs, with the credentials in them, and drops old audit records: nothing else
 // looks after the database on a person's own machine.
 func tidyLocal(ctx context.Context, cfg *config.Config, db *store.DB, c clock.Clock) error {
-	if _, err := store.NewSessions(db).DeleteExpired(ctx, c.Now().Add(2*cfg.Session.MaxLifetime.D()), 0); err != nil {
+	if err := store.NewSessions(db).DeleteAll(ctx); err != nil {
 		return fmt.Errorf("ending old sessions: %w", err)
 	}
 	_, err := audit.Cleanup(ctx, db, c, cfg.Audit.RetentionDays)

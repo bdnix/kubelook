@@ -31,8 +31,9 @@ In the chart these come from Secrets that you create and name in the values: `en
 | --- | --- | --- |
 | `server.listenAddress` | `:8080` | Address the server listens on. The chart derives the container port from it |
 | `server.publicURL` | required | The address users open. An `http` or `https` URL. It is the base of the sign-in redirect addresses, and the session cookie gets the `Secure` attribute when it starts with `https://`. Production needs `https://` |
-| `session.idleTimeout` | `30m` | A session ends after this long without interaction and without an open stream |
-| `session.maxLifetime` | `12h` | The longest a session lives |
+| `session.idleTimeout` | `30m` | A session ends when its user has done nothing for this long: no key, click, touch, scroll or mouse movement in any Kubelook tab. Open logs and lists do not count |
+| `session.maxLifetime` | `6h` | The longest a session lasts after sign-in, whatever the user does |
+| `session.hiddenTabTimeout` | `3m` | A browser tab that is not visible is disconnected after this long, and connects again when it is shown. Shells in it end |
 
 ### Sign-in
 
@@ -62,7 +63,7 @@ settings hold for every Vault.
 | `vault.candidateRoles` | none | The Vault roles checked on every cluster, in order of preference; the first allowed one is the default. When empty, and for Vaults other than `vault.address`, Kubelook also lists the roles of each mount where the user's token may |
 | `vault.tokenTTL` | `30m` | `ttl` sent when minting. Credentials are not revoked at sign-out, so this is how long they outlive a session |
 | `vault.expiryWarning` | `30m` | Time left on a saved Vault token at which the console starts to warn the user |
-| `vault.remintBefore` | `5m` | A cluster credential with less than this left is replaced by a fresh one. `0s` is read as the default |
+| `vault.remintBefore` | `5m` | A request that finds less than this left on a cluster credential has it replaced first. `0s` is read as the default |
 
 ### Features
 

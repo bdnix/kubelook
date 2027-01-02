@@ -48,7 +48,8 @@ func TestLoad_Minimal_AppliesEveryDefault(t *testing.T) {
 	assert.Equal(t, "https://kubelook.example.com", c.Server.PublicURL)
 	assert.Equal(t, "sqlite:///data/kubelook.db", c.DatabaseURL, "a SQLite file on the data volume")
 	assert.Equal(t, 30*time.Minute, c.Session.IdleTimeout.D())
-	assert.Equal(t, 12*time.Hour, c.Session.MaxLifetime.D())
+	assert.Equal(t, 6*time.Hour, c.Session.MaxLifetime.D())
+	assert.Equal(t, 3*time.Minute, c.Session.HiddenTabTimeout.D())
 	assert.True(t, c.Auth.Restrict())
 	assert.Equal(t, "https://accounts.google.com", c.Auth.Google.IssuerURL)
 	assert.Equal(t, "https://github.com", c.Auth.GitHub.BaseURL)
@@ -100,6 +101,7 @@ func TestLoad_Full_EveryFieldEqualsFileValue(t *testing.T) {
 	assert.Equal(t, ":9090", c.Server.ListenAddress)
 	assert.Equal(t, 10*time.Minute, c.Session.IdleTimeout.D())
 	assert.Equal(t, 2*time.Hour, c.Session.MaxLifetime.D())
+	assert.Equal(t, 1*time.Minute, c.Session.HiddenTabTimeout.D())
 	assert.False(t, c.Auth.Restrict())
 	assert.Equal(t, "google-id", c.Auth.Google.ClientID)
 	assert.Equal(t, []string{"example.org", "example.com"}, c.Auth.Google.AllowedDomains)
@@ -317,4 +319,12 @@ func TestLocal_NoConfigurationFileCanSetIt(t *testing.T) {
 	c, err := config.Load(write(t, base), env(nil))
 	require.NoError(t, err)
 	assert.Nil(t, c.Local)
+}
+
+func TestLoad_ANegativeTimeout_IsRefused(t *testing.T) {
+	for _, name := range []string{"session.idleTimeout", "session.maxLifetime", "session.hiddenTabTimeout", "shell.idleTimeout"} {
+		part, key, _ := strings.Cut(name, ".")
+		_, err := config.Load(write(t, base+part+":\n  "+key+": -1m\n"), env(nil))
+		require.ErrorContains(t, err, name+" must not be negative")
+	}
 }

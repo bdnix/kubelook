@@ -47,7 +47,6 @@ type Sink interface {
 type streamDeps struct {
 	metrics   Metrics
 	clock     clock.Clock
-	keepAlive func(ctx context.Context)
 	maxPerSec int
 	onEnd     func(ctx context.Context) // called once when the stream ends, whatever the reason
 	// What the history op needs to read older lines.
@@ -200,9 +199,6 @@ func (s *stream) loop(ctx context.Context) string {
 				flush(false)
 			}
 		case <-tick.C():
-			if s.d.keepAlive != nil {
-				s.d.keepAlive(ctx)
-			}
 			flush(false)
 		case e := <-ends:
 			flush(true)

@@ -9,7 +9,7 @@ import { FakeWebSocket } from '../../test/FakeWebSocket';
 import { SocketContext } from '../../ws/context';
 import { createSocket, type WebSocketCtor } from '../../ws/socket';
 import { LogViewer, browserSaveFile } from './LogViewer';
-import { useLogStream } from './useLogStream';
+import { GAP_NOTICE, useLogStream } from './useLogStream';
 
 function makeSocket() {
   FakeWebSocket.reset();
@@ -17,6 +17,7 @@ function makeSocket() {
     url: 'ws://x/api/v1/ws',
     WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
     timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as number) },
+    idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
 }
@@ -58,6 +59,7 @@ describe('useLogStream', () => {
     const s = useLogStream(request, 3);
     return (
       <div>
+        <p data-testid="notice">{s.notice}</p>
         <p data-testid="status">{s.status}</p>
         <p data-testid="lines">{s.lines.map((l) => l.text).join('|')}</p>
         <button onClick={s.paused ? s.resume : s.pause}>{s.paused ? 'resume' : 'pause'}</button>
@@ -117,6 +119,26 @@ describe('useLogStream', () => {
     send('opened', undefined);
     send('lines', { lines: [ln(1), ln(2), ln(3)] }); // the server repeats what the client already has
     expect(screen.getByTestId('lines')).toHaveTextContent('line 1|line 2|line 3');
+    vi.useRealTimers();
+  });
+
+  it('says so when lines are missing after a reconnect', () => {
+    vi.useFakeTimers();
+    wrap(<Probe request={request} />);
+    send('opened', undefined);
+    send('lines', { lines: [ln(1), ln(2)] });
+    const reconnect = (lines: unknown[]) => {
+      act(() => FakeWebSocket.last.serverClose(1006));
+      act(() => void vi.advanceTimersByTime(1000));
+      act(() => FakeWebSocket.last.serverOpen());
+      send('opened', undefined);
+      send('lines', { lines });
+    };
+    reconnect([ln(2), ln(3)]);
+    expect(screen.getByTestId('notice')).toBeEmptyDOMElement();
+    reconnect([ln(7), ln(8)]); // the line it ended with is gone from the log
+    expect(screen.getByTestId('notice')).toHaveTextContent(GAP_NOTICE);
+    expect(screen.getByTestId('lines')).toHaveTextContent('line 3|line 7|line 8');
     vi.useRealTimers();
   });
 

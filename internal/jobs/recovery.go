@@ -40,7 +40,9 @@ func (r *Runner) recover(ctx context.Context) {
 		ok, err := r.d.Store.Classify(context.WithoutCancel(ctx), row.ID, r.d.ReplicaID, claimed, string(status), storable(message), string(ob), r.d.Clock.Now())
 		if err != nil || !ok {
 			r.d.Log.Warn("classifying orphaned job", "job", row.ID, "stored", ok, "error", fmt.Sprint(err))
+			continue
 		}
+		r.sessionDone(row.SessionHash)
 	}
 }
 

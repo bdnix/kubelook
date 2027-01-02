@@ -21,6 +21,8 @@ import (
 const (
 	pingInterval     = 20 * time.Second
 	heartbeatTimeout = 60 * time.Second
+	// maxIdleSeconds bounds what a browser may say, so that it is a time.Duration: ten years.
+	maxIdleSeconds = 10 * 365 * 24 * 3600
 )
 
 // Factory opens a channel for an "<x>.open" op. Frames it sends before returning are delivered after "opened".
@@ -28,12 +30,14 @@ type Factory func(ctx context.Context, c *Conn, ch int, d json.RawMessage) (Chan
 
 // Deps are the dependencies of Mux.
 type Deps struct {
-	Clock      clock.Clock
-	Log        *slog.Logger
-	Sessions   *session.Manager
-	PublicHost string                                                  // host[:port] of server.publicURL; the only accepted Origin
-	Fail       func(w http.ResponseWriter, r *http.Request, err error) // writes the standard error response
-	Metrics    Metrics                                                 // nil → nothing is reported
+	Clock    clock.Clock
+	Log      *slog.Logger
+	Sessions *session.Manager
+	// HiddenTimeout is how long a tab that is not visible stays connected; ≤ 0 → forever.
+	HiddenTimeout time.Duration
+	PublicHost    string                                                  // host[:port] of server.publicURL; the only accepted Origin
+	Fail          func(w http.ResponseWriter, r *http.Request, err error) // writes the standard error response
+	Metrics       Metrics                                                 // nil → nothing is reported
 }
 
 // Metrics receives what the metrics need from the connections.
@@ -129,7 +133,8 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		channels: map[int]Channel{}, opening: map[int][]item{}, visSubs: map[int]func(bool){}, metrics: m.d.Metrics,
 	}
 	c.q.onDrop = c.reportDrop
-	c.lastPong.Store(m.d.Clock.Now().UnixNano())
+	c.connected = m.d.Clock.Now()
+	c.lastPong.Store(c.connected.UnixNano())
 	m.mu.Lock()
 	m.conns[c] = struct{}{}
 	m.wg.Add(1)
@@ -141,7 +146,19 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.wg.Done()
 	}()
 
-	unregister := m.d.Sessions.Registry().Register(sess.Hash, "ws", func() error {
+	if err := m.d.Sessions.Connected(ctx, sess.Hash); err != nil {
+		c.close(CloseSessionEnded, "session ended")
+		return
+	}
+	defer func() {
+		at, known := c.lastActive()
+		if !known {
+			at = time.Time{}
+		}
+		m.d.Sessions.Disconnected(context.WithoutCancel(ctx), sess.Hash, at)
+	}()
+
+	unregister := m.d.Sessions.Registry().Register(sess.Hash, session.Streams, func() error {
 		if m.shuttingDown() {
 			c.close(websocket.StatusGoingAway, "server shutting down")
 		} else {
@@ -160,7 +177,8 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 }
 
-// heartbeat pings every 20 s and closes the connection after 60 s without a pong.
+// heartbeat pings every 20 s. It closes the connection after 60 s without a pong and when the tab was hidden for too
+// long, and ends the session when its time is over or the user has done nothing for too long.
 func (c *Conn) heartbeat() {
 	t := c.mux.d.Clock.NewTicker(pingInterval)
 	defer t.Stop()
@@ -172,6 +190,19 @@ func (c *Conn) heartbeat() {
 			last := time.Unix(0, c.lastPong.Load())
 			if c.mux.d.Clock.Now().Sub(last) >= heartbeatTimeout {
 				c.close(CloseHeartbeat, "heartbeat timeout")
+				return
+			}
+			if c.hidden.Load() && c.mux.d.HiddenTimeout > 0 &&
+				c.mux.d.Clock.Now().Sub(time.Unix(0, c.hiddenSince.Load())) >= c.mux.d.HiddenTimeout {
+				c.close(CloseHidden, "the tab is hidden")
+				return
+			}
+			active, known := c.lastActive()
+			if !known {
+				active = c.connected // a browser that does not say counts as one that nobody uses
+			}
+			if c.mux.d.Sessions.EndIfIdle(context.WithoutCancel(c.ctx), c.sess, active) {
+				c.close(CloseSessionEnded, "session ended")
 				return
 			}
 			if it, err := encode(0, TypePing, nil); err == nil {
@@ -199,9 +230,9 @@ func (c *Conn) reader() {
 		}
 		if in.Op == "pong" && in.Ch == 0 {
 			c.lastPong.Store(c.mux.d.Clock.Now().UnixNano())
+			c.setIdle(in.D)
 			continue
 		}
-		c.mux.d.Sessions.KeepAlive(c.ctx, c.sess.Hash)
 		c.dispatch(in)
 	}
 }
@@ -233,6 +264,7 @@ func (c *Conn) control(in In) {
 		c.sendError(0, badRequest("visibility needs {\"hidden\": true|false}"))
 		return
 	}
+	c.setIdle(in.D)
 	c.setHidden(d.Hidden)
 }
 

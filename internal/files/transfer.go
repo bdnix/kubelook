@@ -3,12 +3,10 @@ package files
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/execs"
@@ -58,10 +56,10 @@ func (w *strictWriter) Write(p []byte) (int, error) {
 
 // run executes one command without a TTY. It returns what the command wrote to stderr (capped) and its exit
 // code. A command that cannot be started because the utility is missing is ErrNoUtilities.
-func (c *channel) run(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (stderr string, code int, err error) {
+func (c *container) run(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (stderr string, code int, err error) {
 	errBuf := &capWriter{limit: stderrLimit}
-	err = c.d.Executor.Stream(ctx, c.sess, c.req.Cluster,
-		execs.ExecRequest{Namespace: c.req.Namespace, Pod: c.req.Pod, Container: c.req.Container, Command: argv, Stdin: stdin != nil},
+	err = c.d.Executor.Stream(ctx, c.sess, c.t.Cluster,
+		execs.ExecRequest{Namespace: c.t.Namespace, Pod: c.t.Pod, Container: c.t.Container, Command: argv, Stdin: stdin != nil},
 		execs.StreamIO{Stdin: stdin, Stdout: stdout, Stderr: errBuf})
 	text := strings.TrimSpace(errBuf.buf.String())
 	var exit *execs.ExitError
@@ -104,62 +102,51 @@ func firstLine(s string) string {
 	return line
 }
 
-// runCapture runs a command whose whole output is wanted, up to `limit` bytes.
-func (c *channel) runCapture(ctx context.Context, argv []string, limit int, stdin io.Reader) (string, error) {
-	out := &strictWriter{limit: limit}
-	stderr, code, err := c.run(ctx, argv, stdin, out)
+// command runs a command and turns its failure into an error.
+func (c *container) command(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) error {
+	stderr, code, err := c.run(ctx, argv, stdin, stdout)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err := check(stderr, code); err != nil {
+	return check(stderr, code)
+}
+
+// runCapture runs a command whose whole output is wanted, up to `limit` bytes.
+func (c *container) runCapture(ctx context.Context, argv []string, limit int, stdin io.Reader) (string, error) {
+	out := &strictWriter{limit: limit}
+	if err := c.command(ctx, argv, stdin, out); err != nil {
 		return "", err
 	}
 	return out.buf.String(), nil
 }
 
-// chunker forwards what it is given as `chunk` frames of at most ChunkBytes and counts the bytes. Past `limit`
-// it fails, which stops the command.
-type chunker struct {
-	c     *channel
-	rid   string
+// limitedWriter passes on what it is given, to a writer it gets with the first byte. Past `limit` it fails, which stops the
+// command.
+type limitedWriter struct {
+	start func() io.Writer
 	limit int64
-	seq   int
+
+	to    io.Writer
 	total int64
 	over  bool
-	buf   []byte
-	mu    sync.Mutex
 }
 
-func (k *chunker) Write(p []byte) (int, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.total += int64(len(p))
-	if k.total > k.limit {
-		k.over = true
-		return 0, fmt.Errorf("the transfer is larger than the limit of %d bytes: %w", k.limit, apperr.ErrTooLarge)
+func (w *limitedWriter) begin() {
+	if w.to == nil {
+		w.to = w.start()
 	}
-	k.buf = append(k.buf, p...)
-	for len(k.buf) >= ChunkBytes {
-		if err := k.flushLocked(ChunkBytes); err != nil {
-			return 0, err
-		}
-	}
-	return len(p), nil
 }
 
-func (k *chunker) flushLocked(n int) error {
-	err := k.c.sink.Send(k.c.ch, "chunk", map[string]any{"rid": k.rid, "seq": k.seq, "data": base64.StdEncoding.EncodeToString(k.buf[:n])})
-	k.seq++
-	k.buf = k.buf[n:]
-	return err
-}
-
-// finish sends what is left.
-func (k *chunker) finish() error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if len(k.buf) == 0 {
-		return nil
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
 	}
-	return k.flushLocked(len(k.buf))
+	if w.total+int64(len(p)) > w.limit {
+		w.over = true
+		return 0, TooLarge(w.limit)
+	}
+	w.begin()
+	n, err := w.to.Write(p)
+	w.total += int64(n)
+	return n, err
 }

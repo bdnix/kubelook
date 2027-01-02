@@ -9,6 +9,11 @@ There are two choices:
 - **A PostgreSQL server** is for one or more replicas. Set `KUBELOOK_DATABASE_URL` to `postgres://user:password@host:5432/kubelook`. The
   database must exist, and the user must own it. Kubelook does everything with this one user, audit records included.
 
+Replicas tell each other through PostgreSQL's notifications when a user signs out, so that the user's logs and shells close everywhere.
+Each replica holds one connection for that. A connection pooler in transaction mode, such as PgBouncer's, loses notifications.
+Kubelook notices at the start, says so in its log, and then each replica looks every 5 seconds instead. To avoid that, connect to the server
+directly or through session pooling.
+
 ## Upgrades
 
 To upgrade, start the new version. When it starts, Kubelook creates or updates its tables by itself, on both databases, at the first

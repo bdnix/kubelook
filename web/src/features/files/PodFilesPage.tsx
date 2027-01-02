@@ -7,10 +7,10 @@ import { getString } from '../../lib/path';
 import { useKindItems } from '../details/useDetails';
 import { ContainerPicker, runningContainers } from '../shell/ContainerPicker';
 import { FilesPanel } from './FilesPanel';
-import type { SaveFile } from '../../lib/saveFile';
+import type { StartDownload } from '../../lib/saveFile';
 
 /** The Pod Files page: pick a namespace, a pod and a container, then browse its files. */
-export function PodFilesPage({ cluster, saveFile }: { cluster: string; saveFile?: SaveFile }) {
+export function PodFilesPage({ cluster, startDownload }: { cluster: string; startDownload?: StartDownload }) {
   const namespaces = useKindItems(cluster, '', 'Namespace', '', true);
   const [namespace, setNamespace] = useState('');
   const [podName, setPodName] = useState('');
@@ -52,7 +52,7 @@ export function PodFilesPage({ cluster, saveFile }: { cluster: string; saveFile?
         </EmptyState>
       )}
       {pod && container !== '' && (
-        <FilesPanel target={{ cluster, namespace, pod: podName, container }} saveFile={saveFile} />
+        <FilesPanel target={{ cluster, namespace, pod: podName, container }} startDownload={startDownload} />
       )}
     </div>
   );

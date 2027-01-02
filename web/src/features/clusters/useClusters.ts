@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../../api/context';
 
 export type ClusterState = 'closed' | 'open' | 'disconnected';
@@ -21,16 +21,21 @@ export interface Source {
   clusters: ClusterEntry[];
 }
 
-/** How often the list is asked for again while one of its Vaults cannot be reached. */
-const RETRY_MS = 15_000;
-
 /** The clusters of the session, by the credential they come from; `clusterRows` makes the one list the user sees. */
 export function useClusters() {
   const api = useApi();
   return useQuery({
     queryKey: ['clusters'],
     queryFn: async () => (await api.get<{ sources: Source[] }>('/clusters')).sources,
-    refetchInterval: (query) =>
-      query.state.data?.some((s) => s.status === 'unreachable') ? RETRY_MS : false,
+  });
+}
+
+/** Asks the Vaults of the session again which clusters there are. Nothing but the user does. */
+export function useRefreshClusters() {
+  const api = useApi();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await api.post<{ sources: Source[] }>('/clusters/refresh')).sources,
+    onSuccess: (sources) => queries.setQueryData(['clusters'], sources),
   });
 }

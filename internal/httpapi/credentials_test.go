@@ -138,10 +138,9 @@ func TestCredentials_Restore_ReturnsResultsPerItem(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var got struct {
 		Results []struct {
-			Status   string
-			Kind     string
-			Label    string
-			Clusters []struct{ Name string }
+			Status string
+			Kind   string
+			Label  string
 		}
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
@@ -149,8 +148,6 @@ func TestCredentials_Restore_ReturnsResultsPerItem(t *testing.T) {
 	assert.Equal(t, "ok", got.Results[0].Status)
 	assert.Equal(t, "vault_token", got.Results[0].Kind)
 	assert.Equal(t, vault.AddressLabel(e.vault.URL()), got.Results[0].Label)
-	require.Len(t, got.Results[0].Clusters, 1)
-	assert.Equal(t, "prod", got.Results[0].Clusters[0].Name)
 	assert.Equal(t, "invalid", got.Results[1].Status)
 
 	assert.Equal(t, http.StatusBadRequest, e.post(http.MethodPost, "/api/v1/credentials/restore", `{"items":"x"}`).Code)

@@ -79,6 +79,7 @@ function mount() {
     url: 'ws://x/api/v1/ws',
     WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
     timers: { setTimeout: () => 0, clearTimeout: () => undefined },
+    idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
   // an open channel stands for a running terminal or log stream

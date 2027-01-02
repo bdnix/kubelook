@@ -15,6 +15,7 @@ import (
 	"github.com/bdnix/kubelook/internal/cluster"
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/execs"
+	"github.com/bdnix/kubelook/internal/files"
 	"github.com/bdnix/kubelook/internal/flux"
 	"github.com/bdnix/kubelook/internal/helm"
 	"github.com/bdnix/kubelook/internal/jobs"
@@ -22,7 +23,6 @@ import (
 	"github.com/bdnix/kubelook/internal/metrics"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
-	"github.com/bdnix/kubelook/internal/vault"
 	"github.com/bdnix/kubelook/internal/webui"
 )
 
@@ -62,10 +62,10 @@ type Deps struct {
 	Helm *helm.Service
 	// Metrics reads pod and node usage; nil → the metrics endpoints are not mounted.
 	Metrics *metrics.Service
+	// Files is the file browser of pods; nil → its endpoints are not mounted.
+	Files *files.Browser
 	// WS serves GET /api/v1/ws; nil → no WebSocket endpoint.
 	WS http.Handler
-	// VaultMonitor tracks Vault's reachability; nil → /api/v1/status reports Vault as not configured.
-	VaultMonitor *vault.Monitor
 	// Tracer makes one server span per request; nil → no spans.
 	Tracer trace.Tracer
 	// Telemetry serves GET /metrics and receives one observation per request; nil → neither.
@@ -95,16 +95,17 @@ func New(d Deps) http.Handler {
 	})
 	d.registerTelemetry(mux)
 	mux.HandleFunc("GET /api/v1/me", d.me)
-	mux.HandleFunc("GET /api/v1/status", d.status)
 	d.registerSettings(mux)
 	if d.Auth != nil {
 		d.Auth.Register(mux)
 	}
 	d.registerCredentials(mux)
 	if d.Clusters != nil {
-		mux.HandleFunc("GET /api/v1/clusters", d.listClusters)
+		mux.HandleFunc("GET /api/v1/clusters", d.listClusters(d.Clusters.List))
+		mux.HandleFunc("POST /api/v1/clusters/refresh", d.listClusters(d.Clusters.Refresh))
 	}
 	d.registerOpen(mux)
+	d.registerFiles(mux)
 	d.registerJobs(mux)
 	d.registerKube(mux)
 	d.registerWS(mux)

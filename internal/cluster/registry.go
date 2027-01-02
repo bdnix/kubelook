@@ -3,7 +3,6 @@ package cluster
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -74,7 +73,10 @@ type RegistryDeps struct {
 }
 
 // Registry lists and resolves the clusters of a session.
-type Registry struct{ d RegistryDeps }
+type Registry struct {
+	d      RegistryDeps
+	flight flights
+}
 
 // NewRegistry returns the cluster registry.
 func NewRegistry(d RegistryDeps) *Registry { return &Registry{d: d} }
@@ -85,9 +87,19 @@ func (r *Registry) SetStates(f func(ctx context.Context, sess session.Session, c
 }
 
 // List returns the session's sources: the Vaults first, then kubeconfig sources by label.
-// It never fetches cluster configs or credentials; those are fetched when a cluster is opened.
+// A Vault is asked only when it was not before. It never fetches cluster configs or credentials; those are fetched when a
+// cluster is opened.
 func (r *Registry) List(ctx context.Context, sess session.Session) ([]Source, error) {
-	vaults, err := r.vaultSources(ctx, sess)
+	return r.list(ctx, sess, false)
+}
+
+// Refresh is List after asking every Vault again: the user wants to know.
+func (r *Registry) Refresh(ctx context.Context, sess session.Session) ([]Source, error) {
+	return r.list(ctx, sess, true)
+}
+
+func (r *Registry) list(ctx context.Context, sess session.Session, ask bool) ([]Source, error) {
+	vaults, err := r.vaultSources(ctx, sess, ask)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +131,7 @@ func (r *Registry) stateOf(ctx context.Context, sess session.Session, id, fallba
 
 // vaultSources returns one source per Vault the session has a token of. The Vaults are asked side by side, so one
 // that does not answer delays the list by one timeout at most.
-func (r *Registry) vaultSources(ctx context.Context, sess session.Session) ([]Source, error) {
+func (r *Registry) vaultSources(ctx context.Context, sess session.Session, ask bool) ([]Source, error) {
 	vaults, err := r.d.Credentials.loadVaults(ctx, sess)
 	if err != nil || len(vaults) == 0 {
 		return nil, err
@@ -132,20 +144,17 @@ func (r *Registry) vaultSources(ctx context.Context, sess session.Session) ([]So
 	if err != nil {
 		return nil, err
 	}
-	sources, errs := make([]Source, len(vaults)), make([]error, len(vaults))
+	sources := make([]Source, len(vaults))
 	var wg sync.WaitGroup
 	for i, v := range vaults {
-		wg.Go(func() { sources[i], errs[i] = r.vaultSource(ctx, sess, v, opened, chosen) })
+		wg.Go(func() { sources[i] = r.vaultSource(ctx, sess, v, ask, opened, chosen) })
 	}
 	wg.Wait()
-	return sources, errors.Join(errs...)
+	return sources, nil
 }
 
-func (r *Registry) vaultSource(ctx context.Context, sess session.Session, v savedVault, opened, chosen map[string]string) (Source, error) {
-	clusters, status, err := r.vaultClusters(ctx, sess, v)
-	if err != nil {
-		return Source{}, err
-	}
+func (r *Registry) vaultSource(ctx context.Context, sess session.Session, v savedVault, ask bool, opened, chosen map[string]string) Source {
+	clusters, status := r.vaultClusters(ctx, sess, v, ask)
 	state := StateClosed
 	if status == SourceExpired {
 		state = StateDisconnected
@@ -166,41 +175,42 @@ func (r *Registry) vaultSource(ctx context.Context, sess session.Session, v save
 			}
 		}
 	}
-	return src, nil
+	return src
 }
 
-// vaultClusters returns the clusters a Vault token of the session reaches and the status of that source.
-// Discovery is cached for 60 s; when the Vault cannot be asked, the last known clusters are returned.
-func (r *Registry) vaultClusters(ctx context.Context, sess session.Session, v savedVault) (clusters []vault.Cluster, status string, err error) {
-	last, _ := r.d.Cache.Last(sess.Hash, v.ID)
+// vaultClusters returns the clusters a Vault token of the session reaches and the status of that source: what the Vault
+// last said, unless it has to be asked or ask says so. When it cannot answer, the last known clusters are returned.
+func (r *Registry) vaultClusters(ctx context.Context, sess session.Session, v savedVault, ask bool) (clusters []vault.Cluster, status string) {
+	clusters, status = r.d.Cache.Get(sess.Hash, v.ID)
 	if !v.Expires.IsZero() && !r.d.Credentials.d.Clock.Now().Before(v.Expires) {
-		return last, SourceExpired, nil
+		return clusters, SourceExpired
 	}
-	if fresh, ok := r.d.Cache.Fresh(sess.Hash, v.ID); ok {
-		return fresh, SourceOK, nil
+	if status != "" && !ask {
+		return clusters, status
 	}
-	// The monitor watches the operator's Vault, and the user expects it back as soon as that says so.
-	monitored := v.Cred.Address == r.d.Vaults.Default()
-	if !monitored && r.d.Cache.Down(sess.Hash, v.ID) {
-		return last, SourceUnreachable, nil
+	// A page asks several times at once. Whoever asks first may leave before the answer is there.
+	_ = r.flight.do(sess.Hash+"\x00"+v.ID, func() error { r.discover(context.WithoutCancel(ctx), sess, v); return nil })
+	if clusters, status = r.d.Cache.Get(sess.Hash, v.ID); status == "" {
+		status = SourceUnreachable
 	}
-	discovered, err := vault.Discover(ctx, r.d.Vaults.API(v.Cred.Address), v.Cred.Token, r.d.Credentials.discoverOptions(v.Cred.VaultSettings))
+	return clusters, status
+}
+
+// discover asks the Vault and remembers what it says.
+func (r *Registry) discover(ctx context.Context, sess session.Session, v savedVault) {
+	found, err := vault.Discover(ctx, r.d.Vaults.API(v.Cred.Address), v.Cred.Token, r.d.Credentials.discoverOptions(v.Cred.VaultSettings))
 	switch {
+	case err == nil:
+		r.d.Cache.Put(sess.Hash, v.ID, found)
 	case errors.Is(err, vault.ErrPermissionDenied):
-		return last, SourceExpired, nil
-	case errors.Is(err, vault.ErrUnreachable):
+		r.d.Cache.PutRefused(sess.Hash, v.ID)
+	default:
+		if !errors.Is(err, vault.ErrUnreachable) {
+			// Whatever a Vault answers must not take the other clusters out of the list.
+			r.d.Log.WarnContext(ctx, "discovering clusters", "error", err.Error())
+		}
 		r.d.Cache.PutDown(sess.Hash, v.ID)
-		return last, SourceUnreachable, nil
-	case err != nil && !monitored && ctx.Err() == nil:
-		// Whatever a Vault of the user answers must not take the other clusters out of the list.
-		r.d.Log.WarnContext(ctx, "discovering clusters", "error", err.Error())
-		r.d.Cache.PutDown(sess.Hash, v.ID)
-		return last, SourceUnreachable, nil
-	case err != nil:
-		return nil, "", fmt.Errorf("discovering clusters: %w", err)
 	}
-	r.d.Cache.Put(sess.Hash, v.ID, discovered)
-	return discovered, SourceOK, nil
 }
 
 // Resolve finds a cluster of this session by ID. Anything that is not in the session, including
@@ -225,10 +235,7 @@ func (r *Registry) resolveVault(ctx context.Context, sess session.Session, id st
 		if !ok {
 			continue
 		}
-		clusters, _, err := r.vaultClusters(ctx, sess, v)
-		if err != nil {
-			return Ref{}, err
-		}
+		clusters, _ := r.vaultClusters(ctx, sess, v, false)
 		for _, cl := range clusters {
 			if cl.Name == name {
 				return Ref{ID: id, Source: SourceVault, Mount: cl.Mount, Roles: cl.Roles, VaultID: v.ID}, nil

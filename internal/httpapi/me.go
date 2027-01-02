@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/session"
@@ -31,6 +32,8 @@ type meLimits struct {
 	LogsLiveBufferLines int   `json:"logsLiveBufferLines"`
 	// VaultExpiryWarningSeconds is how long before expiry the UI starts warning about the Vault token.
 	VaultExpiryWarningSeconds int `json:"vaultExpiryWarningSeconds"`
+	// SessionIdleSeconds is how long the user may do nothing; absent on their own computer, where it does not matter.
+	SessionIdleSeconds int `json:"sessionIdleSeconds,omitempty"`
 }
 
 // meVault is what the form for a Vault token starts with.
@@ -58,6 +61,8 @@ type meResponse struct {
 	Vault             meVault        `json:"vault"`
 	KeyID             string         `json:"keyId"`
 	Local             *meLocal       `json:"local,omitempty"`
+	// SessionExpiresAt is when the user has to sign in again; absent on their own computer, where nobody does.
+	SessionExpiresAt *time.Time `json:"sessionExpiresAt,omitempty"`
 }
 
 // me describes the session: who is signed in, the CSRF token, the user's settings and what the server offers.
@@ -83,11 +88,13 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 		modules[name] = m.Enabled
 	}
 	var local *meLocal
+	expires, idle := &s.ExpiresAt, int(c.Session.IdleTimeout.D().Seconds())
 	if c.Local != nil {
-		local = &meLocal{Kubeconfigs: c.Local.Source()}
+		local, expires, idle = &meLocal{Kubeconfigs: c.Local.Source()}, nil, 0
 	}
 	writeJSON(w, http.StatusOK, meResponse{
 		Local:             local,
+		SessionExpiresAt:  expires,
 		User:              meUser{ID: u.ID, Provider: u.Provider, Email: u.Email, Name: u.Name},
 		CSRFToken:         s.CSRFToken,
 		Settings:          settings,
@@ -99,6 +106,7 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 		Limits: meLimits{
 			FileTransferBytes: c.FileBrowser.MaxTransferBytes, LogsHistoryMaxLines: c.Logs.HistoryMaxLines,
 			LogsLiveBufferLines: c.Logs.LiveBufferLines, VaultExpiryWarningSeconds: int(c.Vault.ExpiryWarning.D().Seconds()),
+			SessionIdleSeconds: idle,
 		},
 		Vault: meVault{
 			ID: vaultID(c.Vault.Address), Address: c.Vault.Address, AllowedAddresses: allowedVaults(c.Vault),

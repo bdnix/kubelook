@@ -6,8 +6,9 @@ import { useEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useMe, type Me } from '../../api/me';
 import { useSettings } from '../../api/settings';
-import { useStatus, type ServerStatus } from '../../api/status';
 import { themeStore } from '../../state/theme';
+import { IconRefresh } from '@tabler/icons-react';
+import { Button } from '../../components/Button';
 import { Banner } from '../../components/Banner';
 import { SignInPage } from '../auth/SignInPage';
 import { ClusterPage } from '../clusters/ClusterPage';
@@ -15,7 +16,7 @@ import { useNotYet } from '../clusters/Roles';
 import { ClusterRail } from '../clusters/ClusterRail';
 import { ClusterList } from '../clusters/ClusterList';
 import { clusterRows } from '../clusters/clusterRows';
-import { useClusters, type Source } from '../clusters/useClusters';
+import { useClusters, useRefreshClusters, type Source } from '../clusters/useClusters';
 import { SmallScreenBanner } from '../../components/SmallScreenBanner';
 import { DockPage } from '../dock/DockPage';
 import { HotkeyHost } from './HotkeyHost';
@@ -31,6 +32,7 @@ import { VaultStoreContext } from '../credentials/context';
 import { useRestore, type RestoreState } from '../credentials/useRestore';
 import { openVaultStore } from '../credentials/vaultStore';
 import { Banners } from './Banners';
+import { useConnection } from './useConnection';
 import { Layout } from './Layout';
 import { TopBar } from './TopBar';
 import { ResourceSidebar } from './Sidebar';
@@ -70,9 +72,21 @@ function Home({
   }
   return (
     <>
-      <PageHeader title="Choose a cluster" />
+      <PageHeader title="Choose a cluster">
+        {sources.some((s) => s.type === 'vault') && <RefreshClusters />}
+      </PageHeader>
       <ClusterList sources={sources} favourites={me.settings.favouriteClusters ?? []} />
     </>
+  );
+}
+
+/** Clusters that were added to a Vault since the sign-in show up when the user asks for them. */
+function RefreshClusters() {
+  const refresh = useRefreshClusters();
+  return (
+    <Button icon={<IconRefresh size={14} />} disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+      Refresh
+    </Button>
   );
 }
 
@@ -86,6 +100,7 @@ function NotFound() {
 
 /** The signed-in app: restores saved credentials, then shows the cluster rail, banners and pages. */
 function SignedIn({ me }: { me: Me }) {
+  useConnection();
   const restore = useRestore();
   const clusters = useClusters();
   const { update } = useSettings();
@@ -102,15 +117,7 @@ function SignedIn({ me }: { me: Me }) {
         ? [...s.favouriteClusters.filter((f) => f !== id), id]
         : s.favouriteClusters.filter((f) => f !== id),
     }));
-  const status = useStatus();
-  const vault = status.data?.vault as ServerStatus['vault'] | null | undefined;
-  const vaultDown = vault?.configured === true && !vault.reachable;
-  // The server watches its own Vault, so it knows earlier than the last cluster list.
-  const sources = clusters.data?.map((s) =>
-    vaultDown && s.vault === me.vault.id ? { ...s, status: 'unreachable' as const } : s,
-  );
-  // Somebody who has other clusters and no token of that Vault does not care.
-  const usesServerVault = !sources?.length || sources.some((s) => s.vault === me.vault.id);
+  const sources = clusters.data;
   // A failed list reads as "no clusters": the user can still add credentials.
   const hasClusters = clusters.isPending ? undefined : (sources?.length ?? 0) > 0;
   const page = currentPage(useLocation().pathname);
@@ -141,7 +148,8 @@ function SignedIn({ me }: { me: Me }) {
             maintenanceBanner={me.maintenanceBanner}
             sources={sources}
             vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
-            vaultDown={vaultDown && usesServerVault ? me.vault.address : undefined}
+            sessionExpiresAt={me.sessionExpiresAt}
+            sessionIdleSeconds={me.limits.sessionIdleSeconds}
             notices={restore.notices}
           />
         </>

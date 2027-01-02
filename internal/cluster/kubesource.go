@@ -67,5 +67,5 @@ func guardedRESTConfig(cfg *rest.Config, blocked bool) *rest.Config {
 // token is empty: the static token or certificate of a kubeconfig travels in its REST configuration.
 func (s *kubeSource) token(context.Context, *entry) (string, error) { return "", nil }
 
-// due is false: nothing of a kubeconfig is renewed.
-func (s *kubeSource) due(*entry) bool { return false }
+// refused is false: there is no other credential.
+func (s *kubeSource) refused(context.Context, *entry, string) bool { return false }

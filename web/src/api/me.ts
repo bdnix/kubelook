@@ -29,6 +29,8 @@ export interface MeLimits {
   logsHistoryMaxLines: number;
   logsLiveBufferLines: number;
   vaultExpiryWarningSeconds: number;
+  /** How long the user may do nothing before the session ends; absent on their own computer. */
+  sessionIdleSeconds?: number;
 }
 
 /** The Vault the server suggests, and what it assumes about any Vault. */
@@ -54,6 +56,8 @@ export interface Me {
   keyId: string;
   /** Kubelook runs on the user's own computer (`kubelook local`) and reads their kubeconfigs there. */
   local?: { kubeconfigs: string };
+  /** When the user has to sign in again; absent on their own computer. */
+  sessionExpiresAt?: string;
 }
 
 export type MeState =

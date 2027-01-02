@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/bdnix/kubelook/internal/apperr"
@@ -19,10 +20,11 @@ import (
 )
 
 const (
-	cookieName      = "kubelook_session"
-	touchInterval   = time.Minute
-	watchdogPeriod  = 5 * time.Second
-	sweepPeriod     = time.Minute
+	cookieName = "kubelook_session"
+	// lookPeriod is how often a replica looks for sessions ended elsewhere when the database cannot notify it.
+	lookPeriod = 5 * time.Second
+	// listenRetry is the wait before listening again after the connection to the database was lost.
+	listenRetry     = 5 * time.Second
 	secretByteCount = 32
 )
 
@@ -34,12 +36,15 @@ type Session struct {
 
 // Deps are the Manager's dependencies.
 type Deps struct {
-	Store                    *store.Sessions
-	Clock                    clock.Clock
-	Rand                     io.Reader
-	Log                      *slog.Logger
-	IdleTimeout, MaxLifetime time.Duration
-	CookieSecure             bool
+	Store        *store.Sessions
+	Clock        clock.Clock
+	Rand         io.Reader
+	Log          *slog.Logger
+	MaxLifetime  time.Duration // from the sign-in to the end of the session, whatever the user does
+	IdleTimeout  time.Duration // how long the user may do nothing; the server knows from the tabs (Connected)
+	CookieSecure bool
+	// Listen tells of sessions that end on other replicas; nil → Store.ListenEnded.
+	Listen func(ctx context.Context, ready func(), ended func(hash string)) error
 }
 
 // Manager owns the session lifecycle.
@@ -49,7 +54,12 @@ type Manager struct {
 }
 
 // NewManager returns a Manager with an empty registry.
-func NewManager(d Deps) *Manager { return &Manager{d: d, registry: NewRegistry()} }
+func NewManager(d Deps) *Manager {
+	if d.Listen == nil {
+		d.Listen = d.Store.ListenEnded
+	}
+	return &Manager{d: d, registry: NewRegistry()}
+}
 
 // Registry returns the per-replica registry of things to close when a session ends.
 func (m *Manager) Registry() *Registry { return m.registry }
@@ -82,11 +92,15 @@ func (m *Manager) Create(ctx context.Context, userID string) (id string, s Sessi
 	if err := m.d.Store.Create(ctx, s.Hash, userID, csrf, now, s.ExpiresAt); err != nil {
 		return "", Session{}, err
 	}
+	// Nothing runs by the clock to look after old sessions: whoever signs in does. It is no reason to refuse them.
+	if err := m.DeleteExpired(ctx); err != nil {
+		m.d.Log.Warn("deleting expired sessions", "error", err.Error())
+	}
 	return id, s, nil
 }
 
-// Load returns the session for the request's cookie. Expired or idle sessions are ended.
-// last_seen_at is refreshed at most once a minute.
+// Load returns the session for the request's cookie. A session that is over is ended. Requests do not count
+// as use: pages make them by themselves.
 func (m *Manager) Load(ctx context.Context, r *http.Request) (Session, error) {
 	c, err := r.Cookie(cookieName)
 	if err != nil || c.Value == "" {
@@ -100,25 +114,82 @@ func (m *Manager) Load(ctx context.Context, r *http.Request) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	now := m.d.Clock.Now()
-	if !now.Before(row.ExpiresAt) || !now.Before(row.LastSeenAt.Add(m.d.IdleTimeout)) {
-		if err := m.End(ctx, hash); err != nil {
-			m.d.Log.Warn("ending expired session", "error", err.Error())
-		}
+	if m.over(row) {
+		m.Expire(ctx, hash)
 		return Session{}, apperr.ErrUnauthenticated
-	}
-	if now.Sub(row.LastSeenAt) >= touchInterval {
-		if err := m.d.Store.Touch(ctx, hash, now); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return Session{}, err
-		}
 	}
 	return Session{Hash: hash, UserID: row.UserID, CSRFToken: row.CSRFToken, CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt}, nil
 }
 
-// KeepAlive counts an open stream as activity (A12). Failures are logged, not returned.
-func (m *Manager) KeepAlive(ctx context.Context, hash string) {
-	if err := m.d.Store.Touch(ctx, hash, m.d.Clock.Now()); err != nil && !errors.Is(err, store.ErrNotFound) {
-		m.d.Log.Warn("keeping session alive", "error", err.Error())
+// over reports whether the session may not be used any more: its time is over, or the user did nothing for too long. While
+// a tab is connected, the connection looks after that (Idle).
+func (m *Manager) over(row store.SessionRow) bool {
+	now := m.d.Clock.Now()
+	return !now.Before(row.ExpiresAt) ||
+		(row.Connections <= 0 && !row.ActiveAt.IsZero() && !now.Before(row.ActiveAt.Add(m.d.IdleTimeout)))
+}
+
+// Connected counts a browser tab that connected. An error means that the session is gone.
+func (m *Manager) Connected(ctx context.Context, hash string) error {
+	return m.d.Store.Connected(ctx, hash)
+}
+
+// Disconnected uncounts it. active is when the user last did something, in any tab; zero when the browser did not say.
+func (m *Manager) Disconnected(ctx context.Context, hash string, active time.Time) {
+	if err := m.d.Store.Disconnected(ctx, hash, active); err != nil {
+		m.d.Log.Warn("uncounting a connection", "error", err.Error())
+	}
+}
+
+// EndIfIdle ends the session of a connected tab when its time is over or the user last did something too long ago. It
+// reports whether it did.
+func (m *Manager) EndIfIdle(ctx context.Context, s Session, active time.Time) bool {
+	now := m.d.Clock.Now()
+	if now.Before(s.ExpiresAt) && now.Before(active.Add(m.d.IdleTimeout)) {
+		return false
+	}
+	if err := m.d.Store.EndNow(ctx, s.Hash, now); err != nil {
+		m.d.Log.Warn("ending idle session", "error", err.Error())
+	}
+	m.Expire(ctx, s.Hash)
+	return true
+}
+
+// Start puts the sessions in order before the server takes requests: the ones that are over go. With a database file this
+// is the only replica, so no tab is connected yet, whatever a crash left in the database.
+func (m *Manager) Start(ctx context.Context) error {
+	if err := m.d.Store.ForgetConnections(ctx, m.d.Clock.Now()); err != nil {
+		return err
+	}
+	return m.DeleteExpired(ctx)
+}
+
+// DeleteExpired removes the sessions that are over, and closes what is open here for them.
+func (m *Manager) DeleteExpired(ctx context.Context) error {
+	gone, err := m.d.Store.DeleteExpired(ctx, m.d.Clock.Now(), m.d.IdleTimeout)
+	for _, h := range gone {
+		m.closeQuietly(h)
+	}
+	return err
+}
+
+// Expire ends a session if it is over; before that it does nothing. The user's streams are closed at once. A job
+// that still runs keeps the session's credentials until it is done: then its runner calls Expire again.
+func (m *Manager) Expire(ctx context.Context, hash string) {
+	row, err := m.d.Store.Get(ctx, hash)
+	if err == nil && !m.over(row) {
+		return
+	}
+	gone, err := m.d.Store.DeleteIfOver(ctx, hash, m.d.Clock.Now(), m.d.IdleTimeout)
+	if err != nil {
+		m.d.Log.Warn("ending expired session", "error", err.Error())
+	}
+	if gone {
+		m.closeQuietly(hash)
+		return
+	}
+	if err := m.registry.CloseMatching(hash, func(name string) bool { return name == Streams }); err != nil {
+		m.d.Log.Warn("closing session streams", "error", err.Error())
 	}
 }
 
@@ -146,62 +217,65 @@ func (m *Manager) ClearCookie(w http.ResponseWriter) {
 	})
 }
 
-// RunWatchdog closes registered streams of sessions that were ended on another replica (A13).
-// It blocks until ctx is done.
-func (m *Manager) RunWatchdog(ctx context.Context) {
-	m.run(ctx, watchdogPeriod, func() {
-		hashes := m.registry.Hashes()
-		if len(hashes) == 0 {
+// RunSignOuts closes what is open here for sessions that end on another replica, such as when the user signs out there.
+// The database server tells. It blocks until ctx is done, or returns at once when there is no other replica.
+func (m *Manager) RunSignOuts(ctx context.Context) {
+	for {
+		err := m.d.Listen(ctx, func() { m.closeEnded(ctx) }, func(hash string) { m.Expire(ctx, hash) })
+		switch {
+		case ctx.Err() != nil || errors.Is(err, store.ErrOneReplica):
+			return
+		case errors.Is(err, store.ErrNoNotifications):
+			m.d.Log.Warn("The database does not pass on notifications, so this replica looks for sessions that ended on others every 5 seconds. "+
+				"With a connection pooler, connect to the database directly or use session pooling.", "error", err.Error())
+			m.look(ctx)
 			return
 		}
-		alive, err := m.d.Store.Exists(ctx, hashes)
-		if err != nil {
-			m.d.Log.Warn("session watchdog", "error", err.Error())
+		m.d.Log.Warn("listening for ended sessions", "error", err.Error())
+		t := m.d.Clock.NewTimer(listenRetry)
+		select {
+		case <-ctx.Done():
+			t.Stop()
 			return
+		case <-t.C():
 		}
-		still := make(map[string]bool, len(alive))
-		for _, h := range alive {
-			still[h] = true
-		}
-		for _, h := range hashes {
-			if !still[h] {
-				m.closeQuietly(h)
-			}
-		}
-	})
-}
-
-// RunSweep deletes expired sessions every minute and closes their registered streams.
-// It blocks until ctx is done.
-func (m *Manager) RunSweep(ctx context.Context) {
-	m.run(ctx, sweepPeriod, func() {
-		gone, err := m.d.Store.DeleteExpired(ctx, m.d.Clock.Now(), m.d.IdleTimeout)
-		if err != nil {
-			m.d.Log.Warn("session sweep", "error", err.Error())
-			return
-		}
-		for _, h := range gone {
-			m.closeQuietly(h)
-		}
-	})
-}
-
-func (m *Manager) closeQuietly(hash string) {
-	if err := m.registry.Close(hash); err != nil {
-		m.d.Log.Warn("closing session resources", "error", err.Error())
 	}
 }
 
-// run calls fn every interval until ctx is done.
-func (m *Manager) run(ctx context.Context, interval time.Duration, fn func()) {
-	t := m.d.Clock.NewTicker(interval)
+// look looks for ended sessions until ctx is done.
+func (m *Manager) look(ctx context.Context) {
+	t := m.d.Clock.NewTicker(lookPeriod)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C():
-			fn()
+			m.closeEnded(ctx)
 		}
+	}
+}
+
+// closeEnded closes what is registered here for sessions that are no longer in the database.
+func (m *Manager) closeEnded(ctx context.Context) {
+	hashes := m.registry.Hashes()
+	if len(hashes) == 0 {
+		return
+	}
+	alive, err := m.d.Store.Exists(ctx, hashes)
+	if err != nil {
+		m.d.Log.Warn("looking for ended sessions", "error", err.Error())
+		return
+	}
+	for _, h := range hashes {
+		if !slices.Contains(alive, h) {
+			m.closeQuietly(h)
+		}
+	}
+}
+
+func (m *Manager) closeQuietly(hash string) {
+	if err := m.registry.Close(hash); err != nil {
+		m.d.Log.Warn("closing session resources", "error", err.Error())
 	}
 }

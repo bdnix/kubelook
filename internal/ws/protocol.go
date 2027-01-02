@@ -16,6 +16,7 @@ const (
 	CloseProtocolError = 1008
 	CloseTooBig        = 1009
 	CloseSessionEnded  = 4401
+	CloseHidden        = 4402 // the tab was not visible for a while; it connects again when it is
 	CloseHeartbeat     = 4408
 )
 

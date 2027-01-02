@@ -35,6 +35,8 @@ type LocalOptions struct {
 	DatabaseFile string
 	Key          []byte
 	VaultAddress string
+	// HiddenTabTimeout is how long a hidden tab stays connected; 0 → the default.
+	HiddenTabTimeout time.Duration
 }
 
 // NewLocal is the configuration of Kubelook on a person's own machine, for that person alone.
@@ -44,6 +46,7 @@ func NewLocal(o LocalOptions) (*Config, error) {
 	c.Server.ListenAddress = o.Address
 	c.Server.PublicURL = "http://" + o.Address
 	c.Session.IdleTimeout, c.Session.MaxLifetime = Duration(localSession), Duration(localSession)
+	c.Session.HiddenTabTimeout = Duration(o.HiddenTabTimeout)
 	c.Vault.Address = o.VaultAddress
 	c.Kubeconfig.Enabled = &off // their kubeconfigs are read where they are
 	c.NodeShell.Enabled = &on   // with their own rights, as kubectl debug would

@@ -16,6 +16,8 @@ export type ShellStatus = 'connecting' | 'running' | 'exited' | 'lost' | 'error'
 
 export const LOST_MESSAGE = 'The server connection was lost and the shell session ended.';
 
+export const HIDDEN_MESSAGE = 'The shell was closed because this tab was hidden. Its output is kept below.';
+
 export interface Shell {
   status: ShellStatus;
   /** The shell that started, such as `/bin/bash`. */
@@ -80,10 +82,10 @@ export function useShell(request: ShellRequest): Shell {
               break;
           }
         },
-        onConnectionLost() {
+        onConnectionLost(hidden) {
           open = false;
           setStatus('lost');
-          setError(LOST_MESSAGE);
+          setError(hidden ? HIDDEN_MESSAGE : LOST_MESSAGE);
         },
       },
     );

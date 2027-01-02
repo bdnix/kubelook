@@ -30,7 +30,6 @@ test('opens a cluster and shows its pods live, with status badges and updates fr
   let opened = false;
   await mockApi(page, {
     'GET /me': (r) => r.fulfill(json(me)),
-    'GET /status': (r) => r.fulfill(json({ vault: { configured: true, reachable: true, since: null } })),
     'GET /clusters': (r) => r.fulfill(json(cluster.sources(opened ? 'open' : 'closed'))),
     'POST /clusters/v%3Aprod/open': (r) => {
       expect(r.request().headers()['x-csrf-token']).toBe('csrf-1');
@@ -73,7 +72,6 @@ test('opens a cluster and shows its pods live, with status badges and updates fr
 test('a pod opens its logs in the dock, which survives navigating to another page', async ({ page }) => {
   await mockApi(page, {
     'GET /me': (r) => r.fulfill(json(me)),
-    'GET /status': (r) => r.fulfill(json({ vault: { configured: true, reachable: true, since: null } })),
     'GET /clusters': (r) => r.fulfill(json(cluster.sources('open'))),
     'GET /clusters/v%3Aprod/discovery': (r) => r.fulfill(json(discovery)),
   });
@@ -114,9 +112,10 @@ test('while Vault is unreachable the banner shows and closed Vault clusters cann
 }) => {
   await mockApi(page, {
     'GET /me': (r) => r.fulfill(json(me)),
-    'GET /status': (r) =>
-      r.fulfill(json({ vault: { configured: true, reachable: false, since: '2026-11-14T12:00:00Z' } })),
-    'GET /clusters': (r) => r.fulfill(json(cluster.sources('closed'))),
+    'GET /clusters': (r) =>
+      r.fulfill(
+        json({ sources: cluster.sources('closed').sources.map((s) => ({ ...s, status: 'unreachable' })) }),
+      ),
   });
   await page.goto('/');
   await expect(page.getByRole('alert')).toContainText(

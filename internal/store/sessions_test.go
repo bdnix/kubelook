@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/bdnix/kubelook/internal/clock"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/store/storetest"
+	"github.com/bdnix/kubelook/internal/testutil"
 )
 
 type sessionEnv struct {
@@ -43,7 +45,7 @@ func TestSessions_CreateThenGet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, store.SessionRow{
 		Hash: "h1", UserID: e.userID, CSRFToken: "csrf-h1",
-		CreatedAt: t0, LastSeenAt: t0, ExpiresAt: t0.Add(12 * time.Hour),
+		CreatedAt: t0, ExpiresAt: t0.Add(12 * time.Hour), ActiveAt: t0,
 	}, got)
 }
 
@@ -55,16 +57,6 @@ func TestSessions_Get_Unknown_ErrNotFound(t *testing.T) {
 func TestSessions_Create_UnknownUser_ReturnsError(t *testing.T) {
 	e := newSessions(t)
 	assert.Error(t, e.sessions.Create(t.Context(), "h", "ghost", "c", t0, t0.Add(time.Hour)))
-}
-
-func TestSessions_Touch_UpdatesLastSeen_UnknownIsNotFound(t *testing.T) {
-	e := newSessions(t)
-	e.create(t, "h1", t0.Add(time.Hour))
-	require.NoError(t, e.sessions.Touch(t.Context(), "h1", t0.Add(time.Minute)))
-	got, _ := e.sessions.Get(t.Context(), "h1")
-	assert.Equal(t, t0.Add(time.Minute), got.LastSeenAt)
-
-	assert.ErrorIs(t, e.sessions.Touch(t.Context(), "nope", t0), store.ErrNotFound)
 }
 
 func TestSessions_Delete_RemovesSessionAndCredentials(t *testing.T) {
@@ -80,25 +72,79 @@ func TestSessions_Delete_RemovesSessionAndCredentials(t *testing.T) {
 	assert.NoError(t, e.sessions.Delete(t.Context(), "h1"), "deleting twice is not an error")
 }
 
-func TestSessions_DeleteExpired_RemovesAbsoluteAndIdleReturningSortedHashes(t *testing.T) {
+// job stores a job of the session.
+func (e sessionEnv) job(t *testing.T, id, session, status string) {
+	t.Helper()
+	require.NoError(t, store.NewJobs(e.db).Insert(t.Context(), store.JobRow{
+		ID: id, UserID: e.userID, SessionHash: session, Type: "drain", Target: "{}", Status: status, Progress: "{}", Offers: "[]",
+		LeaseExpiresAt: t0, CreatedAt: t0, UpdatedAt: t0,
+	}))
+}
+
+func TestSessions_DeleteExpired_KeepsTheOnesThatAJobNeeds(t *testing.T) {
 	e := newSessions(t)
 	now := t0.Add(time.Hour)
-	idle := 30 * time.Minute
-	e.create(t, "z-expired", now)               // expires_at <= now
-	e.create(t, "a-idle", now.Add(time.Hour))   // last seen at t0 = now-60m
-	e.create(t, "fresh", now.Add(time.Hour))    // touched below
-	e.create(t, "boundary", now.Add(time.Hour)) // last seen exactly now-idle
-	require.NoError(t, e.sessions.Touch(t.Context(), "fresh", now.Add(-time.Minute)))
-	require.NoError(t, e.sessions.Touch(t.Context(), "boundary", now.Add(-idle)))
+	e.create(t, "over", now)
+	e.create(t, "over-job-done", now)
+	e.job(t, "j1", "over-job-done", store.JobFailed)
+	e.create(t, "over-job-running", now)
+	e.job(t, "j2", "over-job-running", store.JobRunning)
+	e.create(t, "current", now.Add(time.Millisecond))
 
-	got, err := e.sessions.DeleteExpired(t.Context(), now, idle)
+	gone, err := e.sessions.DeleteExpired(t.Context(), now, 2*time.Hour)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"a-idle", "boundary", "z-expired"}, got)
-	assert.Equal(t, 1, e.count(t, "sessions"))
+	assert.ElementsMatch(t, []string{"over", "over-job-done"}, gone)
+	left, err := e.sessions.Exists(t.Context(), []string{"over", "over-job-done", "over-job-running", "current"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"current", "over-job-running"}, left)
 
-	got, err = e.sessions.DeleteExpired(t.Context(), now, idle)
+	require.NoError(t, e.sessions.DeleteAll(t.Context()))
+	assert.Zero(t, e.count(t, "sessions"))
+}
+
+func TestSessions_DeleteIfOver(t *testing.T) {
+	e := newSessions(t)
+	now := t0.Add(time.Hour)
+	e.create(t, "over", now)
+	e.create(t, "current", now.Add(time.Hour))
+	e.create(t, "needed", now)
+	e.job(t, "j", "needed", store.JobQueued)
+	for hash, want := range map[string]bool{"over": true, "unknown": true, "current": false, "needed": false} {
+		gone, err := e.sessions.DeleteIfOver(t.Context(), hash, now, 2*time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, want, gone, hash)
+	}
+	assert.Equal(t, 2, e.count(t, "sessions"))
+}
+
+func TestSessions_ListenEnded_HearsOfEveryEnd(t *testing.T) {
+	e := newSessions(t)
+	e.create(t, "a", t0)
+	e.create(t, "b", t0)
+	if e.db.Dialect() == store.SQLite {
+		require.ErrorIs(t, e.sessions.ListenEnded(t.Context(), nil, nil), store.ErrOneReplica)
+		return
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	ready, ended, done := make(chan struct{}), make(chan string, 4), make(chan error, 1)
+	go func() { done <- e.sessions.ListenEnded(ctx, func() { close(ready) }, func(h string) { ended <- h }) }()
+	testutil.Recv(t, ready)
+	require.NoError(t, e.sessions.Delete(t.Context(), "nobody"))
+	require.NoError(t, e.sessions.Delete(t.Context(), "a"))
+	gone, err := e.sessions.DeleteIfOver(t.Context(), "b", t0, time.Hour)
 	require.NoError(t, err)
-	assert.Empty(t, got)
+	assert.True(t, gone)
+	e.create(t, "c", t0.Add(time.Hour))
+	require.NoError(t, e.sessions.EndNow(t.Context(), "c", t0))
+	all, err := e.sessions.DeleteExpired(t.Context(), t0, time.Hour)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"c"}, all)
+	assert.Equal(t, "a", testutil.Recv(t, ended), "and nothing about a session that was not there")
+	assert.Equal(t, "b", testutil.Recv(t, ended))
+	assert.Equal(t, "c", testutil.Recv(t, ended), "its end")
+	assert.Equal(t, "c", testutil.Recv(t, ended), "its removal")
+	cancel()
+	require.ErrorIs(t, testutil.Recv(t, done), context.Canceled)
 }
 
 func TestSessions_Exists_ReturnsSubset(t *testing.T) {
@@ -175,4 +221,72 @@ func TestSessions_Count_CountsEveryStoredSession(t *testing.T) {
 	got, err = e.sessions.Count(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, 2, got)
+}
+
+func TestSessions_TheDatabaseFails_SoDoesRemoving(t *testing.T) {
+	e := newSessions(t)
+	require.NoError(t, e.db.Close())
+	_, err := e.sessions.DeleteExpired(t.Context(), t0, time.Hour)
+	require.Error(t, err)
+	require.Error(t, e.sessions.EndNow(t.Context(), "h", t0))
+	require.Error(t, e.sessions.Connected(t.Context(), "h"))
+	require.Error(t, e.sessions.Disconnected(t.Context(), "h", t0))
+	require.Error(t, e.sessions.DeleteAll(t.Context()))
+	require.Error(t, e.sessions.Delete(t.Context(), "h"))
+	_, err = e.sessions.DeleteIfOver(t.Context(), "h", t0, time.Hour)
+	require.Error(t, err)
+}
+
+func TestSessions_Connections_AndTheLastUse(t *testing.T) {
+	e := newSessions(t)
+	e.create(t, "h", t0.Add(6*time.Hour))
+	get := func() (int, time.Time) {
+		r, err := e.sessions.Get(t.Context(), "h")
+		require.NoError(t, err)
+		return r.Connections, r.ActiveAt
+	}
+	require.NoError(t, e.sessions.Connected(t.Context(), "h"))
+	require.NoError(t, e.sessions.Connected(t.Context(), "h"))
+	require.NoError(t, e.sessions.Disconnected(t.Context(), "h", t0.Add(20*time.Minute)))
+	n, at := get()
+	assert.Equal(t, 1, n)
+	assert.Equal(t, t0.Add(20*time.Minute), at)
+	require.NoError(t, e.sessions.Disconnected(t.Context(), "h", t0.Add(10*time.Minute)))
+	require.NoError(t, e.sessions.Disconnected(t.Context(), "h", time.Time{}))
+	n, at = get()
+	assert.Zero(t, n, "never below none")
+	assert.Equal(t, t0.Add(20*time.Minute), at, "the latest of what the tabs said")
+	require.ErrorIs(t, e.sessions.Connected(t.Context(), "nobody"), store.ErrNotFound)
+}
+
+func TestSessions_DeleteExpired_TheOnesNobodyUses(t *testing.T) {
+	e := newSessions(t)
+	end := t0.Add(6 * time.Hour)
+	e.create(t, "left", end)
+	e.create(t, "connected", end)
+	require.NoError(t, e.sessions.Connected(t.Context(), "connected"))
+	e.create(t, "earlier-version", end)
+	_, err := e.db.Exec(t.Context(), "UPDATE sessions SET active_at = 0 WHERE id_hash = 'earlier-version'")
+	require.NoError(t, err)
+	gone, err := e.sessions.DeleteExpired(t.Context(), t0.Add(29*time.Minute), 30*time.Minute)
+	require.NoError(t, err)
+	assert.Empty(t, gone)
+	gone, err = e.sessions.DeleteExpired(t.Context(), t0.Add(30*time.Minute), 30*time.Minute)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"left"}, gone)
+}
+
+func TestSessions_ForgetConnections_OnlyWithADatabaseFile(t *testing.T) {
+	e := newSessions(t)
+	e.create(t, "h", t0.Add(6*time.Hour))
+	require.NoError(t, e.sessions.Connected(t.Context(), "h"))
+	require.NoError(t, e.sessions.ForgetConnections(t.Context(), t0.Add(time.Hour)))
+	r, err := e.sessions.Get(t.Context(), "h")
+	require.NoError(t, err)
+	if e.db.Dialect() == store.Postgres {
+		assert.Equal(t, 1, r.Connections, "a tab of another replica")
+		return
+	}
+	assert.Zero(t, r.Connections)
+	assert.Equal(t, t0.Add(time.Hour), r.ActiveAt)
 }

@@ -2,7 +2,6 @@ package cluster_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -201,7 +200,7 @@ func err2s(err error) string {
 	return err.Error()
 }
 
-func TestRestore_OK_StoresTokenAndReturnsStatusAndClusters(t *testing.T) {
+func TestRestore_OK_StoresTokenAndReturnsStatus(t *testing.T) {
 	e := newEnv(t)
 	sealed := e.add(t)
 	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
@@ -214,9 +213,32 @@ func TestRestore_OK_StoresTokenAndReturnsStatusAndClusters(t *testing.T) {
 	assert.Equal(t, vault.AddressLabel(e.vault.URL()), res[0].Label)
 	require.NotNil(t, res[0].Vault)
 	assert.Equal(t, "ent-1", res[0].Vault.EntityID)
-	require.Len(t, res[0].Clusters, 1)
-	assert.Equal(t, "prod", res[0].Clusters[0].Name)
 	assert.Equal(t, 1, e.count(t, "vault_token"))
+}
+
+func TestRestore_AgainInTheSameSession_AsksVaultNothing(t *testing.T) {
+	e := newEnv(t)
+	sealed, want, err := e.c.AddVaultToken(t.Context(), e.sess, cluster.VaultSettings{}, vaultTok)
+	require.NoError(t, err)
+	_, err = e.reg.List(t.Context(), e.sess)
+	require.NoError(t, err)
+	lookups, mounts := e.vault.Calls("lookup-self"), e.vault.Calls("mounts")
+	e.clock.Advance(10 * time.Minute)
+
+	res := e.c.Restore(t.Context(), e.sess, []string{sealed}) // the page was loaded again
+	require.Equal(t, "ok", res[0].Status)
+	want.TTLSeconds -= 600
+	want.Warning = true // less than 30 minutes left
+	assert.Equal(t, &want, res[0].Vault, "what Vault said, by the clock of now")
+	_, err = e.reg.List(t.Context(), e.sess)
+	require.NoError(t, err)
+	assert.Equal(t, lookups, e.vault.Calls("lookup-self"))
+	assert.Equal(t, mounts, e.vault.Calls("mounts"))
+
+	e.clock.Advance(time.Hour)
+	res = e.c.Restore(t.Context(), e.sess, []string{sealed})
+	assert.Equal(t, "expired", res[0].Status)
+	assert.Equal(t, lookups, e.vault.Calls("lookup-self"))
 }
 
 func TestRestore_CopyOfAnotherUser_WrongUser_NothingStored(t *testing.T) {
@@ -294,21 +316,6 @@ func TestRestore_VaultDown_UnreachableAndTokenKept(t *testing.T) {
 	require.NotNil(t, st, "the kept token is still the session's token")
 	assert.False(t, st.Expired, "and Vault still accepts it")
 	assert.Equal(t, "ent-1", st.EntityID)
-}
-
-func TestRestore_DiscoveryUnreachable_TokenKept(t *testing.T) {
-	e := newEnv(t)
-	sealed := e.add(t)
-	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
-	failing := &discoveryDown{Client: e.vaultClient()}
-	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vaults: e.directory(failing), Clock: e.clock, Config: e.cfg,
-		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }), Registry: e.sessions.Registry(), Ender: e.sessions,
-		Log: slog.New(slog.NewJSONHandler(e.logs, nil)),
-	})
-	res := e.c.Restore(t.Context(), e.sess, []string{sealed})
-	assert.Equal(t, "vault_unreachable", res[0].Status)
-	assert.Equal(t, 1, e.count(t, "vault_token"))
 }
 
 func TestRenew_Renewable_CallsRenewSelfAndReflectsNewTTL(t *testing.T) {
@@ -506,12 +513,6 @@ func TestVaultStatus_CorruptSessionCredential_Error(t *testing.T) {
 }
 
 // discoveryDown answers the token calls normally and fails Mounts as unreachable.
-type discoveryDown struct{ *vault.Client }
-
-func (d *discoveryDown) Mounts(context.Context, string) (map[string]string, error) {
-	return nil, fmt.Errorf("listing: %w", vault.ErrUnreachable)
-}
-
 func TestAdd_VaultAnswersWithAnError_GenericErrorNotATokenRejection(t *testing.T) {
 	e := newEnv(t)
 	e.vault.ForceStatus(400)
@@ -529,24 +530,6 @@ func (e *env) sealedCopy(t *testing.T) string {
 	s, err := e.sealer.Seal([]byte(`{"kind":"vault_token","vault":{"address":"`+e.vault.URL()+`"},"token":"`+vaultTok+`","savedAt":"2026-11-14T12:00:00Z"}`), crypto.AAD(crypto.PurposeSavedCredential, e.user.ID))
 	require.NoError(t, err)
 	return s
-}
-
-func TestRestore_DiscoveryFailsForAnotherReason_Invalid(t *testing.T) {
-	e := newEnv(t)
-	e.c = cluster.NewCredentials(cluster.Deps{
-		Sessions: store.NewSessions(e.db), Roles: store.NewClusterRoles(e.db, e.clock), Sealer: e.sealer, Vaults: e.directory(&discoveryBroken{Client: e.vaultClient()}), Clock: e.clock, Config: e.cfg,
-		Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }), Registry: e.sessions.Registry(), Ender: e.sessions,
-		Log: slog.New(slog.NewJSONHandler(e.logs, nil)),
-	})
-	res := e.c.Restore(t.Context(), e.sess, []string{e.sealedCopy(t)})
-	assert.Equal(t, "invalid", res[0].Status)
-	assert.Contains(t, e.logs.String(), "discovering clusters")
-}
-
-type discoveryBroken struct{ *vault.Client }
-
-func (d *discoveryBroken) Mounts(context.Context, string) (map[string]string, error) {
-	return nil, fmt.Errorf("boom")
 }
 
 const tokenKubeconfig = `apiVersion: v1
