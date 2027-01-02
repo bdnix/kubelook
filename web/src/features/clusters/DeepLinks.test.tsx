@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -55,8 +55,8 @@ describe('deep links', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Vault is unreachable');
     expect(opens).toBe(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/Opening the cluster/)).toBeInTheDocument();
-    expect(opens).toBe(2);
+    await waitFor(() => expect(opens).toBe(2));
+    await waitFor(() => expect(screen.queryByText('Vault is unreachable')).toBeNull());
   });
 
   it('a cluster in the session opens as usual', async () => {
