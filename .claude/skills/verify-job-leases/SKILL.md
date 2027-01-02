@@ -121,7 +121,7 @@ change the model (and `facts.sh` if a new guard appeared) first, then run the ch
 
 ## Coverage record
 
-Sync commit: the one in `model/sync-commit` (89a34b2 on 2026-12-03, the merge of #51). Fingerprint: `model/covered.sha256`.
+Sync commit: the one in `model/sync-commit` (bccf69c on 2027-01-02: a hook after a job's outcome, no change of the protocol). Fingerprint: `model/covered.sha256`.
 
 | Code | Model |
 | --- | --- |
