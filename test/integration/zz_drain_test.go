@@ -4,12 +4,10 @@ package integration
 
 import (
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/bdnix/kubelook/test/integration/it"
 )
@@ -42,21 +40,10 @@ spec:
 	})
 
 	it.Kubectl(t, "alpha", "delete", "namespace", going, "--wait=false")
-	var started struct {
-		JobID string `json:"jobId"`
-	}
-	require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, "/api/v1/clusters/v:alpha/nodes/"+node+"/drain", map[string]any{}, &started))
-	require.NotEmpty(t, started.JobID)
-
-	var job struct {
-		Status  string `json:"status"`
-		Message string `json:"message"`
-	}
-	it.Eventually(t, 5*time.Minute, func() bool {
-		c.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job)
-		return job.Status == "succeeded" || job.Status == "failed" || job.Status == "interrupted"
-	}, "the drain job finishes")
+	_, ch := startRun(t, c.WS(), "alpha", "drain", map[string]string{"node": node})
+	job := hear(t, ch, 5*time.Minute, over)
 	assert.Equal(t, "succeeded", job.Status, job.Message)
+	assert.Equal(t, job.Progress.Total, job.Progress.Done)
 
 	assert.Equal(t, "true", it.Kubectl(t, "alpha", "get", "node", node, "-o", "jsonpath={.spec.unschedulable}"), "the node is cordoned")
 	after := it.Kubectl(t, "alpha", "-n", ns, "get", "pods", "-l", "app=victim", "-o", "jsonpath={.items[*].metadata.uid}")

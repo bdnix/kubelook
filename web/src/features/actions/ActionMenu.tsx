@@ -6,9 +6,8 @@ import { ACTIONS, missingPermission } from '../../kinds/actions';
 import { getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 import { kubectlCommand } from '../editor/kubectlCommand';
-import { useRefreshJobs } from '../jobs/useJobs';
-import { EMPTY_DIR_NOTE } from './BulkConfirm';
 import { ConfirmDialog, type Clipboard } from './ConfirmDialog';
+import { DrainDialog } from './DrainDialog';
 import { ExpandDialog } from './ExpandDialog';
 import { RollbackDialog, type Revision } from './RollbackDialog';
 import { ScaleDialog } from './ScaleDialog';
@@ -90,7 +89,6 @@ export function ActionMenu({
 }: ActionMenuProps) {
   const [active, setActive] = useState<string>();
   const { run, busy, error, reset } = useAction(cluster);
-  const refreshJobs = useRefreshJobs();
   const name = getString(object, 'metadata.name');
   const namespace = getString(object, 'metadata.namespace');
   const known = actions.filter((a) => ACTIONS[a] !== undefined);
@@ -108,7 +106,6 @@ export function ActionMenu({
     if (await run(action, ref, params)) {
       close();
       toast({ title: `${DONE[action] ?? 'Done'}: ${kind} ${name}` });
-      if (action === 'drain') void refreshJobs();
     }
   };
   const kubectl = (a: 'delete' | 'evict' | 'restart'): string => {
@@ -222,20 +219,14 @@ export function ActionMenu({
         />
       )}
       {active === 'drain' && (
-        <ConfirmDialog
-          title={`Drain ${kind} ${name}?`}
-          confirmLabel="Drain"
-          destructive
+        <DrainDialog
+          node={name}
           busy={busy}
           error={error}
-          kubectl={kubectlCommand({ type: 'drain', name })}
           onConfirm={() => void exec('drain')}
           onCancel={close}
           clipboard={clipboard}
-        >
-          <p>The node is cordoned first, then its pods are evicted. This runs as a job.</p>
-          <p>{EMPTY_DIR_NOTE}</p>
-        </ConfirmDialog>
+        />
       )}
       {(active === 'delete' || active === 'evict' || active === 'restart') && (
         <ConfirmDialog

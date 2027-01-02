@@ -4,15 +4,17 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { releaseSeverity } from './status';
 import { IconPackage, IconPlus } from '@tabler/icons-react';
 import { DataTable, PageHeader } from '../../components/Page';
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useFeatures } from '../../api/me';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { formatAge } from '../../lib/age';
 import { useNow } from '../../lib/clock';
-import { JobRow } from '../jobs/JobRow';
-import { useJobs, useRetryJob, type Job } from '../jobs/useJobs';
-import { useHelmJob, useReleases } from './api';
+import { isActive } from '../jobs/jobs';
+import { JobList } from '../jobs/JobsPanel';
+import { useJobs } from '../jobs/useJobs';
+import { useReleases } from './api';
 import { InstallDialog } from './InstallDialog';
 import { ReleaseDetails } from './ReleaseDetails';
 import { RepositoriesPanel } from './RepositoriesPanel';
@@ -20,35 +22,18 @@ import { RepositoriesPanel } from './RepositoriesPanel';
 const MINUTE = 60_000;
 const COLUMNS = ['Name', 'Namespace', 'Status', 'Chart', 'App version', 'Revision', 'Updated'];
 
-/** The progress rows of the Helm jobs, with the buttons a job offers. */
+/** The Helm jobs of this tab. When one is over, what the page shows of the releases is read again. */
 function HelmJobs({ cluster }: { cluster: string }) {
-  const jobs = useJobs();
-  const retry = useRetryJob();
-  const start = useHelmJob(cluster);
-  const list = (jobs.data ?? []).filter((j) => j.type.startsWith('helm-') && j.cluster === cluster);
-  if (list.length === 0) return null;
-  const offer = (job: Job, what: string) => {
-    const t = job.target as { name: string; namespace: string; startRevision: number };
-    if (what === 'retry') retry.mutate(job.id);
-    else if (what === 'rollback')
-      void start.start({
-        action: 'rollback',
-        namespace: t.namespace,
-        name: t.name,
-        revision: t.startRevision,
-      });
-    else if (what === 'uninstall')
-      void start.start({ action: 'uninstall', namespace: t.namespace, name: t.name });
-  };
-  return (
-    <section aria-label="Helm jobs">
-      <ul className="kl-rows">
-        {list.map((j) => (
-          <JobRow key={j.id} job={j} busy={retry.isPending || start.busy} onOffer={offer} />
-        ))}
-      </ul>
-    </section>
-  );
+  const queries = useQueryClient();
+  const jobs = useJobs().filter((j) => j.type.startsWith('helm-') && j.cluster === cluster);
+  const over = jobs
+    .filter((j) => !isActive(j))
+    .map((j) => j.id)
+    .join();
+  useEffect(() => {
+    if (over !== '') void queries.invalidateQueries({ queryKey: ['helm', cluster] });
+  }, [queries, cluster, over]);
+  return <JobList jobs={jobs} label="Helm jobs" />;
 }
 
 /** The Helm releases of a cluster. Releases cannot be watched, so the list is read every 15 s. */

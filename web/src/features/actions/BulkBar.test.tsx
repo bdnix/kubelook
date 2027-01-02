@@ -1,53 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { createClient } from '../../api/client';
-import { jsonResponse, renderApp } from '../../test/render';
+import { jobServer } from '../../test/jobs';
+import { renderApp } from '../../test/render';
 import { BulkBar, bulkActionsFor, MAX_BULK } from './BulkBar';
 
 const obj = (name: string, namespace = 'ns') => ({ metadata: { name, namespace, uid: `uid-${name}` } });
 
-interface Sent {
-  method: string;
-  url: string;
-  body?: unknown;
-}
-
-function mount(
-  props: Partial<Parameters<typeof BulkBar>[0]> = {},
-  opts: { fail?: string; progress?: string } = {},
-) {
-  const sent: Sent[] = [];
-  const fetch = vi.fn((url: string, init?: RequestInit) => {
-    const method = init?.method ?? 'GET';
-    const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (method === 'GET' && url.includes('/jobs')) {
-      return Promise.resolve(
-        jsonResponse({
-          jobs: opts.progress
-            ? [
-                {
-                  id: 'job-9',
-                  cluster: 'v:prod',
-                  type: 'bulk',
-                  target: { name: 'delete' },
-                  status: 'running',
-                  progress: { done: 1, total: 2, text: opts.progress },
-                  message: '',
-                  offers: [],
-                  createdAt: '2026-11-14T12:00:00Z',
-                  updatedAt: '2026-11-14T12:00:00Z',
-                },
-              ]
-            : [],
-        }),
-      );
-    }
-    sent.push({ method, url, body });
-    if (opts.fail)
-      return Promise.resolve(jsonResponse({ error: { code: 'bad_request', message: opts.fail } }, 400));
-    return Promise.resolve(jsonResponse({ jobId: 'job-9' }));
-  });
+function mount(props: Partial<Parameters<typeof BulkBar>[0]> = {}) {
+  const server = jobServer();
   const onDone = vi.fn();
   renderApp(
     <BulkBar
@@ -61,9 +22,9 @@ function mount(
       clipboard={{ writeText: vi.fn(() => Promise.resolve()) }}
       {...props}
     />,
-    { client: createClient({ fetch }) },
+    { socket: server.socket },
   );
-  return { sent, onDone };
+  return { server, onDone };
 }
 
 describe('bulkActionsFor', () => {
@@ -104,8 +65,8 @@ describe('BulkBar', () => {
     ]);
   });
 
-  it('confirming starts a bulk job with every target and shows its progress', async () => {
-    const m = mount({}, { progress: 'Processed 1 of 2 items' });
+  it('confirming starts a bulk job with every target', async () => {
+    const m = mount();
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete 2 Pods' });
     expect(
@@ -115,11 +76,10 @@ describe('BulkBar', () => {
     ).toEqual(['ns/a', 'other/b']);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete 2 objects' }));
 
-    await waitFor(() => expect(m.sent).toHaveLength(1));
-    expect(m.sent[0]).toEqual({
-      method: 'POST',
-      url: '/api/v1/clusters/v%3Aprod/bulk',
-      body: {
+    expect(await m.server.request()).toMatchObject({
+      cluster: 'v:prod',
+      type: 'bulk',
+      params: {
         action: 'delete',
         targets: [
           { group: 'core', version: 'v1', resource: 'pods', namespace: 'ns', name: 'a' },
@@ -127,8 +87,9 @@ describe('BulkBar', () => {
         ],
       },
     });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(await screen.findByText('Processed 1 of 2 items')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    m.server.tell({});
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(m.onDone).toHaveBeenCalled();
   });
 
@@ -137,14 +98,15 @@ describe('BulkBar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Label…' }));
     await userEvent.type(screen.getByLabelText('Labels to add'), 'env=prod');
     await userEvent.click(screen.getByRole('button', { name: 'Label 2 objects' }));
-    await waitFor(() => expect(m.sent).toHaveLength(1));
-    expect((m.sent[0]?.body as { params: unknown }).params).toEqual({ add: { env: 'prod' }, remove: [] });
+    expect((await m.server.request()).params).toMatchObject({ params: { add: { env: 'prod' }, remove: [] } });
   });
 
   it('shows the server error and keeps the dialog open', async () => {
-    mount({}, { fail: 'Select fewer objects.' });
+    const { server } = mount();
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete 2 objects' }));
+    await server.request();
+    server.refuse('Select fewer objects.');
     expect(await screen.findByRole('alert')).toHaveTextContent('Select fewer objects.');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
@@ -154,7 +116,7 @@ describe('BulkBar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(m.sent).toEqual([]);
+    expect(m.server.asked()).toEqual([]);
   });
 
   it('refuses more than 500 objects', () => {

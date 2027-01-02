@@ -14,6 +14,7 @@ import { getKind } from '../../../kinds/registry';
 import { get, getArray, getString } from '../../../lib/path';
 import { formatBytes, parseQuantity } from '../../../lib/quantity';
 import type { K8sObject } from '../../../state/live';
+import { CordonedNode } from '../../actions/CordonedNode';
 import { UsageChart, cores } from '../../metrics/MetricsPanel';
 import { memoryText } from '../../metrics/columns';
 import { usePodMetrics } from '../../metrics/useMetrics';
@@ -37,6 +38,7 @@ export function NodeView({ cluster, object, now }: Part) {
   const allocatable = (get(object, 'status.allocatable') ?? {}) as Record<string, string>;
   return (
     <>
+      <CordonedNode cluster={cluster} node={object} pods={pods.items} />
       <PodRows cluster={cluster} pods={pods.items} now={now} status={pods.status} title="Pods on this node" />
       <Panel title="Machine" icon={IconServer}>
         <Facts

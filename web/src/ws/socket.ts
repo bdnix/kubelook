@@ -100,8 +100,11 @@ export function createSocket(deps: SocketDeps): Socket {
     if (ws && ws.readyState === 1) ws.send(frame);
   };
 
-  const sendOpen = (r: ChannelRecord) =>
-    rawSend(r.op, r.ch, typeof r.data === 'function' ? (r.data as () => unknown)() : r.data);
+  /** A channel that is not sent now is sent when the connection is there. `data` is asked for only when it is sent. */
+  const sendOpen = (r: ChannelRecord) => {
+    if (ws?.readyState === 1)
+      rawSend(r.op, r.ch, typeof r.data === 'function' ? (r.data as () => unknown)() : r.data);
+  };
 
   const idle = () => ({ idleSeconds: Math.round(deps.idleMs() / 1000) });
 

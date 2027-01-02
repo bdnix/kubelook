@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -19,7 +17,6 @@ import (
 	"github.com/bdnix/kubelook/internal/crypto"
 	"github.com/bdnix/kubelook/internal/helm"
 	"github.com/bdnix/kubelook/internal/helm/helm4"
-	"github.com/bdnix/kubelook/internal/jobs"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/testutil"
@@ -34,8 +31,7 @@ func (f helmFactory) Driver(_ context.Context, _ session.Session, _, _, workDir 
 
 type helmEnv struct {
 	*writeEnv
-	runner *jobs.Runner
-	helm   *helmtest.Env
+	helm *helmtest.Env
 }
 
 // newHelmEnv has a cluster with release web (revisions 1 and 2) in team-a and a chart repository serving web 1.0.0 and 1.1.0.
@@ -60,11 +56,6 @@ func newHelmEnv(t *testing.T) *helmEnv {
 
 	sealer, err := crypto.NewSealer(bytes.Repeat([]byte{4}, 32), testutil.Rand("helm"))
 	require.NoError(t, err)
-	n := 0
-	e.runner = jobs.NewRunner(jobs.Deps{
-		Store: store.NewJobs(e.db), Clock: e.fake, Sealer: sealer, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		ReplicaID: "r1", NewID: func() string { n++; return fmt.Sprintf("hjob%d", n) }, Sessions: store.NewSessions(e.db),
-	})
 	svc := &helm.Service{
 		Factory:  helmFactory{env: e.helm},
 		Repos:    &helm.Repos{Org: []config.HelmRepo{{Name: "charts", URL: repo.URL}}, Sessions: store.NewSessions(e.db), Sealer: sealer, Clock: e.fake},
@@ -72,11 +63,6 @@ func newHelmEnv(t *testing.T) *helmEnv {
 		Audit:    e.deps.Audit,
 		TempRoot: t.TempDir(),
 	}
-	for _, h := range helm.NewJobHandlers(svc.JobDeps()) {
-		e.runner.Register(h)
-	}
-	t.Cleanup(e.runner.Close)
-	e.deps.Jobs = e.runner
 	e.deps.Helm = svc
 	return e
 }
@@ -179,69 +165,6 @@ func TestHelm_Preview_Validation(t *testing.T) {
 	}
 }
 
-func TestHelm_Jobs_InstallThenUpgradeThenRollbackAndUninstall(t *testing.T) {
-	e := newHelmEnv(t)
-	start := func(body string) string {
-		rec := e.post(helmBase+"/jobs", body)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		id := jsonField(t, rec, "jobId")
-		e.runner.Wait()
-		job := e.get("/api/v1/jobs/" + id)
-		require.Equal(t, "succeeded", jsonField(t, job, "status"), job.Body.String())
-		return job.Body.String()
-	}
-	body := start(`{"action":"install","namespace":"team-b","name":"api","chart":{"repo":"charts","name":"web","version":"1.0.0"},"values":{"token":"s3cr3t"}}`)
-	assert.Contains(t, body, `"type":"helm-install"`)
-	assert.NotContains(t, body, "s3cr3t", "values are not part of the job the API shows")
-	start(`{"action":"upgrade","namespace":"team-b","name":"api","chart":{"repo":"charts","name":"web","version":"1.1.0"}}`)
-	start(`{"action":"rollback","namespace":"team-b","name":"api","revision":1}`)
-	start(`{"action":"test","namespace":"team-b","name":"api"}`)
-	start(`{"action":"uninstall","namespace":"team-b","name":"api"}`)
-	assert.Equal(t, []string{
-		"helm-install:requested", "helm-install:success", "helm-upgrade:requested", "helm-upgrade:success",
-		"helm-rollback:requested", "helm-rollback:success", "helm-test:requested", "helm-test:success",
-		"helm-uninstall:requested", "helm-uninstall:success",
-	}, e.verbsAndOutcomes(t))
-	assert.NotContains(t, e.auditOut.String(), "s3cr3t")
-}
-
-func TestHelm_Jobs_RecordTheStartingRevisionInTheTarget(t *testing.T) {
-	e := newHelmEnv(t)
-	rec := e.post(helmBase+"/jobs", `{"action":"upgrade","namespace":"team-a","name":"web","chart":{"repo":"charts","name":"web","version":"1.0.0"}}`)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	e.runner.Wait()
-	job := e.get("/api/v1/jobs/" + jsonField(t, rec, "jobId"))
-	assert.Contains(t, job.Body.String(), `"startRevision":2`)
-	assert.Contains(t, job.Body.String(), `"name":"web"`)
-}
-
-func TestHelm_Jobs_Validation(t *testing.T) {
-	e := newHelmEnv(t)
-	for name, c := range map[string]struct {
-		body string
-		want int
-	}{
-		"unknown action":          {`{"action":"explode","namespace":"n","name":"web"}`, http.StatusBadRequest},
-		"install without a chart": {`{"action":"install","namespace":"n","name":"web"}`, http.StatusBadRequest},
-		"bad namespace":           {`{"action":"uninstall","namespace":"Bad Ns","name":"web"}`, http.StatusBadRequest},
-		"rollback without rev":    {`{"action":"rollback","namespace":"team-a","name":"web"}`, http.StatusBadRequest},
-		"unknown field":           {`{"action":"uninstall","namespace":"n","name":"web","bogus":1}`, http.StatusBadRequest},
-		"upgrade of a missing":    {`{"action":"upgrade","namespace":"team-a","name":"nope","chart":{"repo":"charts","name":"web"}}`, http.StatusNotFound},
-		"uninstall of a missing":  {`{"action":"uninstall","namespace":"team-a","name":"nope"}`, http.StatusNotFound},
-	} {
-		assert.Equal(t, c.want, e.post(helmBase+"/jobs", c.body).Code, name)
-	}
-	assert.Empty(t, e.verbsAndOutcomes(t), "nothing was started")
-}
-
-func TestHelm_Jobs_ServerShuttingDown_503(t *testing.T) {
-	e := newHelmEnv(t)
-	e.runner.Close()
-	rec := e.post(helmBase+"/jobs", `{"action":"uninstall","namespace":"team-a","name":"web"}`)
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Equal(t, "server_busy", errorCode(t, rec))
-}
-
 func TestHelm_Repositories(t *testing.T) {
 	e := newHelmEnv(t)
 	rec := e.post(helmBase+"/repositories", `{"name":"mine","url":"https://charts.internal","username":"alice","password":"s3cret"}`)
@@ -266,7 +189,7 @@ func TestHelm_UnknownClusterAndSession(t *testing.T) {
 	e := newHelmEnv(t)
 	assert.Equal(t, http.StatusNotFound, e.get("/api/v1/clusters/v:nope/helm/releases").Code)
 	assert.Equal(t, http.StatusUnauthorized, e.doWithSession(http.MethodGet, helmBase+"/releases", "", "").Code)
-	assert.Equal(t, http.StatusForbidden, e.doWithSession(http.MethodPost, helmBase+"/jobs", e.id, "").Code, "a write needs the CSRF token")
+	assert.Equal(t, http.StatusForbidden, e.doWithSession(http.MethodPost, helmBase+"/preview", e.id, "").Code, "a POST needs the CSRF token")
 }
 
 func TestHelm_NotMountedWithoutTheService(t *testing.T) {
@@ -301,30 +224,14 @@ func TestHelm_Repositories_NeedASession(t *testing.T) {
 func TestHelm_Releases_ForAClusterWhoseDiscoveryFails(t *testing.T) {
 	e := newHelmEnv(t)
 	assert.Equal(t, http.StatusNotFound, e.post("/api/v1/clusters/v:nope/helm/preview", `{}`).Code)
-	assert.Equal(t, http.StatusNotFound, e.post("/api/v1/clusters/v:nope/helm/jobs", `{}`).Code)
 	assert.Equal(t, http.StatusNotFound, e.post("/api/v1/clusters/v:nope/helm/releases/a/b/values/reveal", `{}`).Code)
 	assert.Equal(t, http.StatusNotFound, e.get("/api/v1/clusters/v:nope/helm/releases/a/b").Code)
 }
 
-type busyGuard struct{}
-
-func (busyGuard) Busy() bool { return true }
-
-type refusalLog struct{ kinds []string }
-
-func (r *refusalLog) Refused(kind string) { r.kinds = append(r.kinds, kind) }
-
-func TestHelm_Jobs_BusyServer_503_NothingIsStarted(t *testing.T) {
-	e := newHelmEnv(t)
-	refusals := &refusalLog{}
-	e.deps.Helm.Guard, e.deps.Helm.Refusals = busyGuard{}, refusals
-
-	rec := e.post(helmBase+"/jobs", `{"action":"uninstall","namespace":"team-a","name":"web"}`)
-
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Equal(t, "server_busy", errorCode(t, rec))
-	assert.Contains(t, rec.Body.String(), "The server is busy. Try again shortly.")
-	assert.Equal(t, []string{"helm"}, refusals.kinds)
-	jobsList := e.get("/api/v1/jobs")
-	assert.NotContains(t, jobsList.Body.String(), "uninstall")
+func jsonField(t *testing.T, rec *httptest.ResponseRecorder, key string) string {
+	t.Helper()
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &m), rec.Body.String())
+	s, _ := m[key].(string)
+	return s
 }

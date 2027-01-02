@@ -9,6 +9,8 @@ import { createClient, type ApiClient } from '../api/client';
 import { VaultStoreContext } from '../features/credentials/context';
 import type { VaultStore } from '../features/credentials/vaultStore';
 import { theme } from '../theme/theme';
+import { SocketContext } from '../ws/context';
+import type { Socket } from '../ws/socket';
 
 /**
  * Mantine with the app's theme. The test environment turns off transitions and renders portals inline, and no
@@ -81,7 +83,16 @@ export function renderApp(
     client = fakeClient({}),
     vaultStore,
     queryClient,
-  }: { route?: string; client?: ApiClient; vaultStore?: VaultStore; queryClient?: QueryClient } = {},
+    socket,
+  }: {
+    route?: string;
+    client?: ApiClient;
+    vaultStore?: VaultStore;
+    queryClient?: QueryClient;
+    /** A connection that the test plays the server of. */
+    socket?: Socket;
+  } = {},
 ): RenderResult {
-  return rtlRender(ui, { wrapper: makeWrapper(client, route, vaultStore, queryClient) });
+  const connected = socket ? <SocketContext.Provider value={socket}>{ui}</SocketContext.Provider> : ui;
+  return rtlRender(connected, { wrapper: makeWrapper(client, route, vaultStore, queryClient) });
 }

@@ -146,7 +146,7 @@ Each cluster has its own Kubernetes secrets engine mount at `kubernetes/<cluster
 
 ## Architecture
 
-A Go backend sits between the browser and every cluster. Its replicas share one database for sessions, settings and audit records, so any replica can serve any request; the only state a replica holds itself is its open connections (watches, log streams, shells), the objects cached for those watches, and its queue of Helm jobs, which is why WebSockets are sticky. It holds credentials, proxies API calls under the user's identity, and multiplexes watches and streams over one WebSocket per browser tab.
+A Go backend sits between the browser and every cluster. Its replicas share one database for sessions, settings and audit records, so any replica can serve any request; the only state a replica holds itself is its open connections (watches, log streams, shells), the objects cached for those watches, and the long actions it carries out, which is why WebSockets are sticky. It holds credentials, proxies API calls under the user's identity, and multiplexes watches and streams over one WebSocket per browser tab.
 
 ```mermaid
 flowchart TB
@@ -170,7 +170,7 @@ flowchart TB
   backend -- "as the user" --> clusters
 ```
 
-The browser talks only to the backend. The backend talks to Google or GitHub to sign the user in, to Vault for cluster credentials, to the database for sessions, encrypted session credentials, user settings, jobs and audit records, and to each cluster's API server as the user.
+The browser talks only to the backend. The backend talks to Google or GitHub to sign the user in, to Vault for cluster credentials, to the database for sessions, encrypted session credentials, user settings and audit records, and to each cluster's API server as the user.
 
 - **Backend language: Go.** client-go, the Helm SDK and the Flux APIs are all Go.
 - **Frontend:** React and TypeScript, Monaco for YAML, xterm.js for shells.
@@ -190,12 +190,12 @@ The browser talks only to the backend. The backend talks to Google or GitHub to 
 - **Shells** can't survive the connection that carries them, so a shell on a stopped replica ends, in the container too, unless the replica crashed. The terminal shows an error explaining that the server connection was lost and the shell session ended, and offers to start a new shell. **File transfers** in progress fail with a similar message and must be started again.
 - **No separate stream service:** shells, log streams and file transfers run in the same process as everything else. Restarting or redeploying a replica ends the shells it carries. That is accepted for v1.
 - **Maintenance banner:** whoever deploys the console can set a message (`maintenance.banner`) that every signed-in user sees at the top of every page, for example "Kubelook restarts at 14:00 UTC; open shells will end." It is set before a planned restart and cleared afterwards. There is no drain period: a stopping replica closes its connections at once.
-- **Long actions are durable jobs.** Helm installs, upgrades, rollbacks and uninstalls, node drains and bulk actions are written to the database before they start: who started them, the cluster and objects, the target state (for Helm: chart, version, the values, stored encrypted like session credentials, and the starting revision), status and progress. The replica running a job renews a short lease on it, and stops the job if it can't renew. If the lease expires because the replica died, another replica checks the cluster against the target state:
-  - Helm release deployed at the target: the job is marked succeeded.
-  - Helm release unchanged from the starting revision, or a drain or bulk action part-way through: the job is marked interrupted.
-  - Helm release stuck in a `pending-*` state: the job is marked interrupted, with rollback to the starting revision offered. A first install stuck in `pending-install` has no earlier revision, so uninstall is offered instead.
-
-  An interrupted job is never retried automatically. The user sees what happened and what is left, and clicks Retry (or Roll back); the retry runs under their current credentials and is audited like any other action. Users can see their jobs' progress from any tab or after reconnecting.
+- **Long actions run on the server, and the cluster keeps their result.** Helm installs, upgrades, rollbacks, uninstalls and tests, node drains and bulk actions run on the replica the tab is connected to, which tells the tab how they go over its connection. Nothing asks for it again and again, and nothing of it is written to the database: a copy there could only be older than what the cluster shows.
+  - **Without the tab they go on:** an action isn't stopped by hiding, closing or reloading its page, nor by the end of the session. The session's credentials are kept until its last action is over, and deleted then. A tab that is shown or loaded again hears of its actions again. An action is given up after 12 hours.
+  - **After a crash the cluster shows how far it got.** A Helm release that was left half changed, or whose last change failed, says so with what Helm wrote into it, and offers to roll back to the last revision that worked, or to uninstall it when there is none. A cordoned node names the pods that a drain would still evict, and offers to continue the drain. Of a bulk action, the objects themselves show what was done. Nothing is retried by itself.
+  - **While the page is open, a failed action can be retried** with the same values; a bulk action only for what failed or wasn't reached. The values may hold secrets, so they are kept in the memory of the page alone, and a page that was loaded again can't retry.
+  - **A replica that stops** takes no new actions and gives the running ones 15 seconds to finish. The audit log has every action when it is requested and when it ends, so one that was cut off has no end there.
+  - A drain evicts through the eviction API and hears from one watch of the node's pods when they are gone. Only an eviction that a PodDisruptionBudget refuses is asked for again, every 5 seconds.
 
 ### Replica memory
 
@@ -203,7 +203,7 @@ Memory grows with what users have open, so each part has a bound, and the replic
 
 - **Watches:** the 30-second idle and hidden-tab close keeps each user to the views they are actually looking at. Before an object is kept in memory, the backend drops what the view did not ask for (Fields, above) and always `metadata.managedFields`, which keeps large lists (such as all pods on a big cluster) small. A user can hold at most 50 watches at once (proposed); past that, the oldest hidden view is closed first.
 - **Log streams:** each stream has a small fixed server-side buffer. If a browser can't keep up, the oldest buffered lines are dropped instead of queued without limit, on top of the per-stream rate cap. File transfers are streamed in chunks and never held whole.
-- **Helm jobs:** each replica runs at most `helm.maxConcurrentJobs` (proposed 5) Helm jobs at once and queues the rest, and refuses charts larger than `helm.maxChartBytes` (proposed 10 MiB).
+- **Helm jobs:** each replica runs at most `helm.maxConcurrentJobs` (proposed 5) Helm jobs at once, and 2 drains or bulk actions, and queues the rest, in its memory, and refuses charts larger than `helm.maxChartBytes` (proposed 10 MiB).
 - **Replica ceiling:** the pod has a Kubernetes memory limit, and Go's `GOMEMLIMIT` is set just below it so garbage collection works harder before the limit. Above `memory.refuseNewWorkPercent` (proposed 80%) of the limit, the replica refuses new watches, shells and Helm jobs with a clear "server busy, try again shortly" message instead of running out of memory and dropping everyone's connections. Existing connections keep working.
 - **Measuring:** the objects in the watch caches, watches per user, dropped log lines and refused requests are exported as Prometheus metrics. The proposed numbers above have not been measured under load.
 

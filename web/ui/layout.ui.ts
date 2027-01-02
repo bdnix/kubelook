@@ -53,7 +53,6 @@ const served = (group: string, resource: string, kind: string, namespaced = true
 const routes = {
   'GET /me': (r) => r.fulfill(json({ ...me, settings: { ...me.settings, favouriteClusters: ['v:prod'] } })),
   'GET /clusters': (r) => r.fulfill(json(sources)),
-  'GET /jobs': (r) => r.fulfill(json({ jobs: [] })),
   [`GET /clusters/${cluster.path}/discovery`]: (r) =>
     r.fulfill(
       json({

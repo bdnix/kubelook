@@ -173,8 +173,19 @@ func (m *Manager) DeleteExpired(ctx context.Context) error {
 	return err
 }
 
-// Expire ends a session if it is over; before that it does nothing. The user's streams are closed at once. A job
-// that still runs keeps the session's credentials until it is done: then its runner calls Expire again.
+// Hold keeps the session's credentials for an action, also when the session ends meanwhile, until Release.
+func (m *Manager) Hold(ctx context.Context, hash string) error { return m.d.Store.Hold(ctx, hash) }
+
+// Release hears that the action is over. When the session's time is over too, it goes now.
+func (m *Manager) Release(ctx context.Context, hash string) {
+	if err := m.d.Store.Release(ctx, hash); err != nil {
+		m.d.Log.Warn("releasing a session", "error", err.Error())
+	}
+	m.Expire(ctx, hash)
+}
+
+// Expire ends a session if it is over; before that it does nothing. The user's streams are closed at once. An action
+// that still runs keeps the session's credentials until it is done (Hold).
 func (m *Manager) Expire(ctx context.Context, hash string) {
 	row, err := m.d.Store.Get(ctx, hash)
 	if err == nil && !m.over(row) {

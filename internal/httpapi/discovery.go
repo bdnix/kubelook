@@ -20,7 +20,6 @@ func (d Deps) registerKube(mux *http.ServeMux) {
 	d.registerAccess(mux, d.Access)
 	d.registerOpenAPI(mux, kube.NewOpenAPI(d.Kube, d.Clock))
 	d.registerActions(mux)
-	d.registerBulk(mux)
 	d.registerHelm(mux)
 	d.registerFlux(mux)
 	d.registerLogs(mux)

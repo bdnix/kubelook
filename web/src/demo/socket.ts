@@ -197,6 +197,9 @@ export class DemoSocket implements WebSocketLike {
         );
         return;
       }
+      case 'run.open':
+        reply(ch, 'error', { code: 'demo', message: 'This is a demo: nothing is changed.' });
+        return;
       case 'exec.open':
         this.shells.set(ch, '');
         reply(ch, 'opened', { shell: '/bin/sh' });

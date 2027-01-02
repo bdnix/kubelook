@@ -41,21 +41,7 @@ const detail = {
   valuesHidden: true,
 };
 
-const job = (over: Record<string, unknown> = {}) => ({
-  id: 'j1',
-  cluster: 'v:prod',
-  type: 'helm-upgrade',
-  target: { name: 'web', namespace: 'shop', action: 'upgrade', startRevision: 2 },
-  status: 'running',
-  progress: { done: 0, total: 0, text: 'Running helm upgrade for shop/web' },
-  message: '',
-  offers: [],
-  createdAt: '2026-11-20T00:00:00Z',
-  updatedAt: '2026-11-20T00:00:01Z',
-  ...over,
-});
-
-function routes(state: { revealed: number; submitted?: unknown }) {
+function routes(state: { revealed: number }) {
   return {
     [`GET ${base}/releases`]: (r: import('@playwright/test').Route) =>
       r.fulfill(json({ releases: [release] })),
@@ -74,12 +60,6 @@ function routes(state: { revealed: number; submitted?: unknown }) {
       ),
     [`POST ${base}/preview`]: (r: import('@playwright/test').Route) =>
       r.fulfill(json({ currentManifest: 'replicas: "3"\n', newManifest: 'replicas: "5"\n' })),
-    [`POST ${base}/jobs`]: (r: import('@playwright/test').Route) => {
-      state.submitted = r.request().postDataJSON();
-      return r.fulfill(json({ jobId: 'j1' }));
-    },
-    'GET /jobs': (r: import('@playwright/test').Route) =>
-      r.fulfill(json({ jobs: state.submitted ? [job()] : [] })),
   };
 }
 
@@ -112,8 +92,16 @@ test('the releases list, with the values hidden until Reveal', async ({ page }) 
 test('the upgrade dialog shows both diffs before Confirm is enabled, and a submitted job shows its progress row', async ({
   page,
 }) => {
-  const state: { revealed: number; submitted?: unknown } = { revealed: 0 };
-  await setup(page, routes(state));
+  let submitted: Record<string, unknown> | undefined;
+  await setup(page, routes({ revealed: 0 }), {
+    extra: (msg, send) => {
+      if (msg.op !== 'run.open') return;
+      submitted = msg.d;
+      send({ ch: msg.ch, t: 'opened' });
+      const progress = { done: 0, total: 0, text: 'Running helm upgrade for shop/web' };
+      send({ ch: msg.ch, t: 'state', d: { status: 'running', progress, message: '' } });
+    },
+  });
   await page.goto(`/c/${cluster.path}/helm`);
   await page.getByRole('button', { name: 'web', exact: true }).click();
   await page.getByRole('region', { name: 'Release web' }).getByRole('button', { name: 'Upgrade' }).click();
@@ -131,7 +119,7 @@ test('the upgrade dialog shows both diffs before Confirm is enabled, and a submi
   await expect(dialog.getByRole('button', { name: 'Confirm upgrade' })).toBeEnabled();
 
   await dialog.getByRole('button', { name: 'Confirm upgrade' }).click();
-  await expect.poll(() => (state.submitted as { action?: string } | undefined)?.action).toBe('upgrade');
+  await expect.poll(() => submitted?.type).toBe('helm-upgrade');
   const jobs = page.getByRole('region', { name: 'Helm jobs' });
-  await expect(jobs).toContainText('Running');
+  await expect(jobs).toContainText('Running helm upgrade for shop/web');
 });

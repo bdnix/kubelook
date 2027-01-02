@@ -12,9 +12,10 @@ import (
 	"github.com/bdnix/kubelook/internal/session"
 )
 
-// registerHelm mounts the Helm endpoints. They need the Helm service, the job runner and the audit recorder.
+// registerHelm mounts the Helm endpoints. They need the Helm service and the audit recorder. The actions that change
+// releases are runs (internal/runs).
 func (d Deps) registerHelm(mux *http.ServeMux) {
-	if d.Helm == nil || d.Jobs == nil || d.Audit == nil {
+	if d.Helm == nil || d.Audit == nil {
 		return
 	}
 	const base = "/api/v1/clusters/{cluster}/helm"
@@ -22,7 +23,6 @@ func (d Deps) registerHelm(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base+"/releases/{namespace}/{name}", d.helmDetail)
 	mux.HandleFunc("POST "+base+"/releases/{namespace}/{name}/values/reveal", d.helmReveal)
 	mux.HandleFunc("POST "+base+"/preview", d.helmPreview)
-	mux.HandleFunc("POST "+base+"/jobs", d.helmStart)
 	mux.HandleFunc("GET "+base+"/repositories", d.helmRepos)
 	mux.HandleFunc("POST "+base+"/repositories", d.helmAddRepo)
 	mux.HandleFunc("DELETE "+base+"/repositories/{name}", d.helmDeleteRepo)
@@ -151,7 +151,7 @@ func (d Deps) helmReveal(w http.ResponseWriter, r *http.Request) {
 
 type helmActionRequest struct {
 	Action string `json:"action"`
-	helm.JobRequest
+	helm.Change
 }
 
 func (d Deps) helmPreview(w http.ResponseWriter, r *http.Request) {
@@ -164,30 +164,12 @@ func (d Deps) helmPreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, d.Log, err)
 		return
 	}
-	current, next, err := d.Helm.Preview(r.Context(), s, cluster, req.Action, req.JobRequest)
+	current, next, err := d.Helm.Preview(r.Context(), s, cluster, req.Action, req.Change)
 	if err != nil {
 		writeError(w, r, d.Log, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"currentManifest": current, "newManifest": next})
-}
-
-func (d Deps) helmStart(w http.ResponseWriter, r *http.Request) {
-	s, cluster, ok := d.helmCall(w, r)
-	if !ok {
-		return
-	}
-	var req helmActionRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeError(w, r, d.Log, err)
-		return
-	}
-	id, err := d.Helm.Submit(r.Context(), d.Jobs, s, cluster, req.Action, req.JobRequest)
-	if err != nil {
-		writeError(w, r, d.Log, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"jobId": id})
 }
 
 func (d Deps) helmRepos(w http.ResponseWriter, r *http.Request) {

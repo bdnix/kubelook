@@ -129,7 +129,6 @@ func TestAAD_JoinsPurposeAndBinding(t *testing.T) {
 	assert.Equal(t, []byte("saved-credential|user-1"), crypto.AAD("saved-credential", "user-1"))
 	assert.Equal(t, "saved-credential", crypto.PurposeSavedCredential)
 	assert.Equal(t, "session-credential", crypto.PurposeSessionCredential)
-	assert.Equal(t, "job", crypto.PurposeJob)
 	assert.Equal(t, "oauth-state", crypto.PurposeOAuthState)
 }
 

@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,32 +31,10 @@ func addChartRepo(t *testing.T, c *it.Client, cluster string) {
 	require.Equal(t, http.StatusOK, status, "%+v", apiErr)
 }
 
-type jobResult struct {
-	ID      string `json:"id"`
-	Status  string `json:"status"`
-	Message string `json:"message"`
-}
-
-// helmJob starts a Helm job and waits until it has ended.
-func helmJob(t *testing.T, c *it.Client, cluster, action string, req map[string]any) jobResult {
+// helmJob runs a Helm action to its end.
+func helmJob(t *testing.T, c *it.Client, cluster, action string, req map[string]any) runState {
 	t.Helper()
-	body := map[string]any{"action": action}
-	for k, v := range req {
-		body[k] = v
-	}
-	var started struct {
-		JobID string `json:"jobId"`
-	}
-	status := c.JSON(http.MethodPost, helmBase(cluster)+"/jobs", body, &started)
-	require.Equal(t, http.StatusOK, status, "starting %s", action)
-	require.NotEmpty(t, started.JobID)
-
-	var job jobResult
-	it.Eventually(t, 3*time.Minute, func() bool {
-		require.Equal(t, http.StatusOK, c.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job))
-		return job.Status != "queued" && job.Status != "running"
-	}, "the "+action+" job ends")
-	return job
+	return run(t, c, cluster, "helm-"+action, req)
 }
 
 type releaseRow struct {

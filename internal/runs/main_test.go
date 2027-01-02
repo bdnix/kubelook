@@ -1,4 +1,4 @@
-package jobs_test
+package runs_test
 
 import (
 	"testing"

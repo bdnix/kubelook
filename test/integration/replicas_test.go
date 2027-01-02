@@ -81,7 +81,8 @@ func TestReplicas_StoppingAReplica_TheSessionContinuesOnTheOtherAndAWatchDeliver
 	assert.NotEmpty(t, snap.Items)
 }
 
-func TestReplicas_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFromTheOther(t *testing.T) {
+// Nothing takes over what a killed replica did: the cluster shows how far it got, and the user goes on from there.
+func TestReplicas_ADrainOfAKilledReplica_IsSeenInTheClusterFromTheOther(t *testing.T) {
 	c1 := replicaSignedIn(t, "replicas-job")
 	c2 := c1.On(it.Replica2URL)
 	node := it.Kubectl(t, "alpha", "get", "nodes", "-o", "jsonpath={.items[0].metadata.name}")
@@ -94,29 +95,20 @@ func TestReplicas_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFrom
 	})
 
 	// The PodDisruptionBudget of "web" (maxUnavailable: 0) keeps the drain from ever finishing.
-	var started struct {
-		JobID string `json:"jobId"`
-	}
-	require.Equal(t, http.StatusOK, c1.JSON(http.MethodPost, "/api/v1/clusters/v:alpha/nodes/"+node+"/drain", map[string]any{}, &started))
-	require.NotEmpty(t, started.JobID)
-	var job struct {
-		Status  string   `json:"status"`
-		Message string   `json:"message"`
-		Offers  []string `json:"offers"`
-	}
-	it.Eventually(t, 60*time.Second, func() bool {
-		c1.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job)
-		return job.Status == "running"
-	}, "the drain job runs")
-
+	id, ch := startRun(t, c1.WS(), "alpha", "drain", map[string]string{"node": node})
+	hear(t, ch, 60*time.Second, func(s runState) bool {
+		require.False(t, over(s), "the drain ended before its replica was killed: %s", s.Message)
+		return s.Status == "running" && s.Progress.Total > 0
+	})
 	it.Kubelook(t, "kill", "1")
-	it.Eventually(t, 90*time.Second, func() bool {
-		job.Status, job.Offers = "", nil
-		c2.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job)
-		require.NotContains(t, []string{"failed", "succeeded"}, job.Status, "the job ended before its replica was killed: %s", job.Message)
-		return job.Status == "interrupted"
-	}, "replica 2 sees the job as interrupted within 90 seconds")
-	assert.Contains(t, job.Offers, "retry")
+
+	typ, raw := c2.WS().TryOpen("run.open", map[string]any{"id": id, "attach": true}).NextOf(30*time.Second, "opened", "error")
+	require.Equal(t, "error", typ)
+	assert.Contains(t, string(raw), "run_lost")
+	assert.Equal(t, "true", it.Kubectl(t, "alpha", "get", "node", node, "-o", "jsonpath={.spec.unschedulable}"), "the node is still cordoned")
+	status, pods := listItems(t, c2, "v:alpha", "core", "v1", "pods", "demo")
+	require.Equal(t, http.StatusOK, status)
+	assert.NotEmpty(t, pods, "what is left to evict")
 }
 
 // This test replaces the key of both replicas.

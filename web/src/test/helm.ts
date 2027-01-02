@@ -59,7 +59,6 @@ export function helmApi(
       jsonResponse({ userValues: 'replicas: 3\n', computedValues: 'replicas: 3\nmessage: hello\n' }),
     [`POST ${base}/preview`]: () =>
       jsonResponse({ currentManifest: 'replicas: "3"\n', newManifest: 'replicas: "5"\n' }),
-    [`POST ${base}/jobs`]: () => jsonResponse({ jobId: 'job-1' }),
     [`GET ${base}/repositories`]: () =>
       jsonResponse({
         repositories: [{ name: 'charts', url: 'https://charts.example.org', scope: 'org', hasAuth: false }],
@@ -73,7 +72,6 @@ export function helmApi(
           reason: 'no create on secrets',
         })),
       }),
-    'GET /jobs': () => jsonResponse({ jobs: [] }),
     'GET /me': () =>
       jsonResponse({
         user: {},

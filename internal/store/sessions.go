@@ -92,17 +92,22 @@ func (s *Sessions) Delete(ctx context.Context, hash string) error {
 	return nil
 }
 
-// unused is the condition on a session that no unfinished job needs: a job keeps the credentials of its session.
-const unused = "NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.session_hash = sessions.id_hash AND jobs.status IN ('queued', 'running'))"
+// heldFor is the longest that an action keeps the credentials of a session whose time is over. No action runs as long: one
+// that is still counted then was lost in a crash.
+const heldFor = 24 * time.Hour
+
+// unused is the condition on a session that no action needs. Its arguments are the time before which a session must have
+// ended to go in any case, and now: a replica of the version before, during an upgrade, still keeps its actions as jobs.
+const unused = "(runs <= 0 OR expires_at <= ?) AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.session_hash = sessions.id_hash AND jobs.status IN ('queued', 'running') AND jobs.lease_expires_at > ?)"
 
 // over is the condition on a session whose time is over, or that no tab is connected for and nobody used for a while.
 // Its arguments are now, and the time of the last use that is too long ago.
 const over = "(expires_at <= ? OR (connections <= 0 AND active_at > 0 AND active_at <= ?))"
 
-// DeleteIfOver removes the session when it is over and no job needs it any more; idle is how long it may go unused.
+// DeleteIfOver removes the session when it is over and no action needs it any more; idle is how long it may go unused.
 // It reports whether the session is gone.
 func (s *Sessions) DeleteIfOver(ctx context.Context, hash string, now time.Time, idle time.Duration) (gone bool, err error) {
-	deleted, err := s.changeAndTell(ctx, hash, "DELETE FROM sessions WHERE id_hash = ? AND "+over+" AND "+unused, hash, ms(now), ms(now.Add(-idle)))
+	deleted, err := s.changeAndTell(ctx, hash, "DELETE FROM sessions WHERE id_hash = ? AND "+over+" AND "+unused, hash, ms(now), ms(now.Add(-idle)), ms(now.Add(-heldFor)), ms(now))
 	if err != nil {
 		return false, fmt.Errorf("deleting session: %w", err)
 	}
@@ -135,12 +140,12 @@ func (s *Sessions) changeAndTell(ctx context.Context, hash, query string, args .
 	return changed, err
 }
 
-// DeleteExpired removes the sessions that are over, except those that an unfinished job needs, and returns their hashes.
+// DeleteExpired removes the sessions that are over, except those that an action still needs, and returns their hashes.
 // The other replicas are told.
 func (s *Sessions) DeleteExpired(ctx context.Context, now time.Time, idle time.Duration) ([]string, error) {
 	var gone []string
 	err := s.db.InTx(ctx, func(tx *Tx) error {
-		rows, err := tx.Query(ctx, "DELETE FROM sessions WHERE "+over+" AND "+unused+" RETURNING id_hash", ms(now), ms(now.Add(-idle)))
+		rows, err := tx.Query(ctx, "DELETE FROM sessions WHERE "+over+" AND "+unused+" RETURNING id_hash", ms(now), ms(now.Add(-idle)), ms(now.Add(-heldFor)), ms(now))
 		if err != nil {
 			return err
 		}
@@ -204,7 +209,7 @@ active_at = CASE WHEN active_at < ? THEN ? ELSE active_at END WHERE id_hash = ?`
 	return nil
 }
 
-// ForgetConnections uncounts every tab of a database file, which has one replica: a crash leaves tabs counted. When their
+// ForgetConnections uncounts every tab and action of a database file, which has one replica: a crash leaves them counted. When their
 // users last did something is not known, so their time starts again. With a server it does nothing: others have tabs.
 func (s *Sessions) ForgetConnections(ctx context.Context, now time.Time) error {
 	if s.db.Dialect() != SQLite {
@@ -212,6 +217,9 @@ func (s *Sessions) ForgetConnections(ctx context.Context, now time.Time) error {
 	}
 	if _, err := s.db.Exec(ctx, "UPDATE sessions SET connections = 0, active_at = ? WHERE connections > 0", ms(now)); err != nil {
 		return fmt.Errorf("uncounting connections: %w", err)
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE sessions SET runs = 0 WHERE runs > 0"); err != nil {
+		return fmt.Errorf("uncounting actions: %w", err)
 	}
 	return nil
 }
@@ -221,6 +229,26 @@ func (s *Sessions) EndNow(ctx context.Context, hash string, now time.Time) error
 	_, err := s.changeAndTell(ctx, hash, "UPDATE sessions SET expires_at = ? WHERE id_hash = ? AND expires_at > ?", ms(now), hash, ms(now))
 	if err != nil {
 		return fmt.Errorf("ending session: %w", err)
+	}
+	return nil
+}
+
+// Hold counts an action that runs with the credentials of the session: it is not deleted until Release, even when it is
+// over. It returns ErrNotFound when the session is gone.
+func (s *Sessions) Hold(ctx context.Context, hash string) error {
+	res, err := s.db.Exec(ctx, "UPDATE sessions SET runs = runs + 1 WHERE id_hash = ?", hash)
+	if ok, err := won(res, err, "holding a session"); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("session: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// Release uncounts an action that ended.
+func (s *Sessions) Release(ctx context.Context, hash string) error {
+	if _, err := s.db.Exec(ctx, "UPDATE sessions SET runs = CASE WHEN runs > 0 THEN runs - 1 ELSE 0 END WHERE id_hash = ?", hash); err != nil {
+		return fmt.Errorf("releasing a session: %w", err)
 	}
 	return nil
 }
@@ -332,4 +360,16 @@ func optMS(t time.Time) int64 {
 		return 0
 	}
 	return ms(t)
+}
+
+// won reports whether an UPDATE changed exactly the row the caller meant.
+func won(res sql.Result, err error, what string) (bool, error) {
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", what, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", what, err)
+	}
+	return n == 1, nil
 }

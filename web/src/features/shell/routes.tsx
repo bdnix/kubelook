@@ -128,7 +128,7 @@ function SignedIn({ me }: { me: Me }) {
   // Reading anything of the cluster would open it with the default role.
   const waiting = useNotYet(page.cluster);
   const hasTabs = useDock().tabs.length > 0;
-  const jobs = useJobs().data ?? [];
+  const jobs = useJobs();
   const hasJobs = jobs.length > 0;
   return (
     <Layout

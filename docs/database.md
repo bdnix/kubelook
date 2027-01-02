@@ -1,6 +1,6 @@
 # The database
 
-Kubelook keeps its sessions, encrypted session credentials, user settings, durable jobs and audit records in one SQL database.
+Kubelook keeps its sessions, encrypted session credentials, user settings and audit records in one SQL database.
 There are two choices:
 
 - **The built-in database** needs nothing from you: no address, no credentials, no setup. Kubelook creates a SQLite file on its data
@@ -24,6 +24,9 @@ install and at every upgrade. There is no command, script or setting for it.
   start tries it again. If Kubelook is stopped in the middle, the next start goes on from there.
 - **A rolling upgrade** keeps the old replicas running until the new ones answer, so a migration must leave the tables usable for the
   version before it.
+- **From a version with a jobs list kept in the database** (up to 0.1.0-rc.5): let running Helm jobs, drains and bulk actions finish
+  before you upgrade. The new version doesn't pick them up. The table `jobs` isn't used any more; it stays for the replicas of the
+  version before, and a later version removes it.
 - The chart gives a new pod ten minutes to update the schema before Kubernetes restarts it.
 
 There are no migrations back to an older schema, so take a backup of the database before you upgrade.

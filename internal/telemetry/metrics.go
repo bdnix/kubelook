@@ -36,18 +36,12 @@ type WatchStats struct {
 	PerUser                             []int // the number of upstream watches of each user that has any
 }
 
-// JobCount is the number of jobs of one type in one status.
-type JobCount struct {
-	Type, Status string
-	Count        int
-}
-
 // Sources are read when the metrics are scraped. A nil source reads as zero.
 type Sources struct {
 	Sessions      func() int
 	Watch         func() WatchStats
 	WSConnections func() int
-	Jobs          func() []JobCount
+	Runs          func() map[string]int // actions that are queued or work on this replica, by type
 }
 
 // Deps are the dependencies of Metrics.
@@ -137,7 +131,7 @@ func NewMetrics(reg *prometheus.Registry, d Deps) *Metrics {
 	} {
 		reg.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: g.name, Help: g.help}, g.fn))
 	}
-	reg.MustRegister(&scrapeCollector{watch: watch, jobs: s.Jobs})
+	reg.MustRegister(&scrapeCollector{watch: watch, runs: s.Runs})
 	return m
 }
 
@@ -196,22 +190,22 @@ func bound(allowed []string, v string) string {
 }
 
 // scrapeCollector exports what is only known at scrape time and has no fixed set of labels:
-// the number of watches of each user as a histogram and the job counts by type and status (both come from the server's own job handlers, never from users).
+// the number of watches of each user as a histogram and the actions by type (the types are the server's own, never from users).
 type scrapeCollector struct {
 	watch func() WatchStats
-	jobs  func() []JobCount
+	runs  func() map[string]int
 }
 
 var (
 	perUserDesc = prometheus.NewDesc("kubelook_watches_per_user", "Upstream watches held per user that has any.", nil, nil)
-	jobsDesc    = prometheus.NewDesc("kubelook_jobs", "Jobs by type and status.", []string{"type", "status"}, nil)
+	runsDesc    = prometheus.NewDesc("kubelook_running_actions", "Helm changes, drains and bulk actions that are queued or work on this replica, by type.", []string{"type"}, nil)
 	// watchBuckets surround the default limit of 50 watches per user.
 	watchBuckets = []float64{1, 2, 5, 10, 20, 30, 40, 50}
 )
 
 func (c *scrapeCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- perUserDesc
-	ch <- jobsDesc
+	ch <- runsDesc
 }
 
 func (c *scrapeCollector) Collect(ch chan<- prometheus.Metric) {
@@ -226,10 +220,10 @@ func (c *scrapeCollector) Collect(ch chan<- prometheus.Metric) {
 		}
 	}
 	ch <- prometheus.MustNewConstHistogram(perUserDesc, uint64(len(users)), sum, counts)
-	if c.jobs == nil {
+	if c.runs == nil {
 		return
 	}
-	for _, j := range c.jobs() {
-		ch <- prometheus.MustNewConstMetric(jobsDesc, prometheus.GaugeValue, float64(j.Count), j.Type, j.Status)
+	for typ, n := range c.runs() {
+		ch <- prometheus.MustNewConstMetric(runsDesc, prometheus.GaugeValue, float64(n), typ)
 	}
 }
