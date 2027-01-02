@@ -10,10 +10,8 @@ import (
 	"github.com/bdnix/kubelook/internal/apperr"
 )
 
-// Frame sizes and limits.
+// Limits.
 const (
-	// ChunkBytes is the size of one transfer chunk before base64, so a frame stays under the 1 MiB limit.
-	ChunkBytes = 48 << 10
 	// ReadLimit is how much of a file the editor loads.
 	ReadLimit = 1 << 20
 	// binaryProbe is how many leading bytes are searched for NUL.

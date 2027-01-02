@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import { encodeUtf8 } from '../../lib/bytes';
 import { jsonResponse, renderApp } from '../../test/render';
-import type { SaveFile } from '../../lib/saveFile';
+import type { StartDownload } from '../../lib/saveFile';
 import { FilesPanel } from './FilesPanel';
 import { FileError, type Files, type FileEntry } from './useFiles';
 
@@ -42,7 +42,6 @@ const stat = { size: 5, modified: '2026-11-14T10:00:00Z' };
 
 function makeFiles(over: Partial<Files> = {}): Files {
   return {
-    status: 'ready',
     list: vi.fn(() =>
       Promise.resolve({
         entries: [entry('etc', 'dir'), entry('hello.txt'), entry('current', 'link', { target: 'etc' })],
@@ -52,9 +51,8 @@ function makeFiles(over: Partial<Files> = {}): Files {
     read: vi.fn(() => Promise.resolve({ data: encodeUtf8('hello'), binary: false, truncated: false, stat })),
     save: vi.fn(() => Promise.resolve({ size: 6, modified: '2026-11-14T11:00:00Z' })),
     remove: vi.fn(() => Promise.resolve()),
-    download: vi.fn(() => Promise.resolve({ data: encodeUtf8('payload'), tar: false })),
+    download: vi.fn((p: string) => Promise.resolve({ url: `/dl?${p}`, name: p.slice(1) })),
     upload: vi.fn(() => Promise.resolve()),
-    reconnect: vi.fn(),
     ...over,
   };
 }
@@ -83,7 +81,7 @@ const meBody = (fileBrowser: boolean) => ({
   keyId: 'k',
 });
 
-function mount(opts: { fileBrowser?: boolean; allowed?: boolean; saveFile?: SaveFile } = {}) {
+function mount(opts: { fileBrowser?: boolean; allowed?: boolean; startDownload?: StartDownload } = {}) {
   const fetch = vi.fn((url: string) =>
     Promise.resolve(
       url.endsWith('/me')
@@ -91,9 +89,11 @@ function mount(opts: { fileBrowser?: boolean; allowed?: boolean; saveFile?: Save
         : jsonResponse({ results: [{ allowed: opts.allowed ?? true }] }),
     ),
   );
-  const saveFile = opts.saveFile ?? vi.fn<SaveFile>();
-  renderApp(<FilesPanel target={target} saveFile={saveFile} />, { client: createClient({ fetch }) });
-  return { saveFile, fetch };
+  const startDownload = opts.startDownload ?? vi.fn<StartDownload>();
+  renderApp(<FilesPanel target={target} startDownload={startDownload} />, {
+    client: createClient({ fetch }),
+  });
+  return { startDownload, fetch };
 }
 
 beforeEach(() => {
@@ -147,7 +147,9 @@ describe('FilesPanel', () => {
   it('shows the conflict message when the file changed meanwhile', async () => {
     files = makeFiles({
       save: vi.fn(() =>
-        Promise.reject(new FileError('conflict', 'The file changed in the container after you opened it.')),
+        Promise.reject(
+          new FileError(422, 'conflict', 'The file changed in the container after you opened it.'),
+        ),
       ),
     });
     mount();
@@ -163,11 +165,11 @@ describe('FilesPanel', () => {
     files = makeFiles({
       read: vi.fn(() => Promise.resolve({ data: new Uint8Array(), binary: true, truncated: false, stat })),
     });
-    const { saveFile } = mount();
+    const { startDownload } = mount();
     await userEvent.click(await screen.findByRole('button', { name: 'hello.txt' }));
     expect(await screen.findByText('Binary file')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
-    await waitFor(() => expect(saveFile).toHaveBeenCalledWith('hello.txt', expect.anything()));
+    await waitFor(() => expect(startDownload).toHaveBeenCalledWith('/dl?/hello.txt', 'hello.txt'));
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(await screen.findByRole('table', { name: 'Files' })).toBeInTheDocument();
   });
@@ -183,39 +185,27 @@ describe('FilesPanel', () => {
       list: vi
         .fn()
         .mockResolvedValueOnce({ entries: [entry('current', 'link', { target: '/etc/hosts' })], skipped: 0 })
-        .mockRejectedValueOnce(new FileError('bad_request', 'Not a directory')),
+        .mockRejectedValueOnce(new FileError(422, 'bad_request', 'Not a directory')),
     });
     mount();
     await userEvent.click(await screen.findByRole('button', { name: 'current' }));
     await waitFor(() => expect(files.read).toHaveBeenCalledWith('/current'));
   });
 
-  it('downloads a file, and a directory arrives as a .tar', async () => {
-    files = makeFiles({
-      download: vi.fn((p: string) => Promise.resolve({ data: encodeUtf8('x'), tar: p === '/etc' })),
-    });
-    const { saveFile } = mount();
+  it('leaves a download to the browser', async () => {
+    const { startDownload } = mount();
     await userEvent.click(await screen.findByRole('button', { name: 'Download hello.txt' }));
-    await waitFor(() => expect(saveFile).toHaveBeenCalledWith('hello.txt', expect.anything()));
-    await userEvent.click(screen.getByRole('button', { name: 'Download etc' }));
-    await waitFor(() => expect(saveFile).toHaveBeenCalledWith('etc.tar', expect.anything()));
+    await waitFor(() => expect(startDownload).toHaveBeenCalledWith('/dl?/hello.txt', 'hello.txt'));
   });
 
-  it('shows download progress while it runs', async () => {
-    let progress: (n: number) => void = () => undefined;
-    let finish: (v: { data: Uint8Array; tar: boolean }) => void = () => undefined;
+  it('says why there can be no download', async () => {
     files = makeFiles({
-      download: vi.fn((_p: string, onProgress?: (n: number) => void) => {
-        progress = onProgress ?? progress;
-        return new Promise<{ data: Uint8Array; tar: boolean }>((resolve) => (finish = resolve));
-      }),
+      download: vi.fn(() => Promise.reject(new FileError(422, 'no_tar', 'This container has no tar.'))),
     });
-    mount();
-    await userEvent.click(await screen.findByRole('button', { name: 'Download hello.txt' }));
-    act(() => progress(1234));
-    expect(await screen.findByRole('status')).toHaveTextContent('Downloading hello.txt: 1234 bytes');
-    await act(async () => finish({ data: new Uint8Array(), tar: false }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    const { startDownload } = mount();
+    await userEvent.click(await screen.findByRole('button', { name: 'Download etc' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This container has no tar.');
+    expect(startDownload).not.toHaveBeenCalled();
   });
 
   it('delete asks first, naming the path, and then removes it (directories recursively)', async () => {
@@ -236,7 +226,7 @@ describe('FilesPanel', () => {
 
   it('a failed delete shows its message as text', async () => {
     files = makeFiles({
-      remove: vi.fn(() => Promise.reject(new FileError('forbidden', 'rm: Permission denied'))),
+      remove: vi.fn(() => Promise.reject(new FileError(422, 'forbidden', 'rm: Permission denied'))),
     });
     mount();
     await userEvent.click(await screen.findByRole('button', { name: 'Delete hello.txt' }));
@@ -263,15 +253,9 @@ describe('FilesPanel', () => {
   });
 
   it('a folder goes up as one tar archive and progress is shown', async () => {
-    let report: (n: number) => void = () => undefined;
     let done: () => void = () => undefined;
     files = makeFiles({
-      upload: vi.fn(
-        (_d: string, _n: string | undefined, _data: Uint8Array, onProgress?: (n: number) => void) => {
-          report = onProgress ?? report;
-          return new Promise<void>((resolve) => (done = resolve));
-        },
-      ),
+      upload: vi.fn(() => new Promise<void>((resolve) => (done = resolve))),
     });
     mount();
     await screen.findByRole('table', { name: 'Files' });
@@ -284,8 +268,7 @@ describe('FilesPanel', () => {
     });
     await waitFor(() => expect(files.upload).toHaveBeenCalled());
     expect((files.upload as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toBeUndefined();
-    act(() => report(512));
-    expect(await screen.findByRole('status')).toHaveTextContent(/Uploading site\/: \d+%/);
+    expect(await screen.findByRole('status')).toHaveTextContent('Uploading site/…');
     await act(async () => done());
   });
 
@@ -305,7 +288,7 @@ describe('FilesPanel', () => {
 
   it('shows listing errors as text, and how many lines could not be read', async () => {
     files = makeFiles({
-      list: vi.fn().mockRejectedValue(new FileError('not_found', 'ls: No such file or directory')),
+      list: vi.fn().mockRejectedValue(new FileError(422, 'not_found', 'ls: No such file or directory')),
     });
     mount();
     expect(await screen.findByRole('alert')).toHaveTextContent('ls: No such file or directory');
@@ -321,13 +304,5 @@ describe('FilesPanel', () => {
     files = makeFiles({ list: vi.fn(() => Promise.resolve({ entries: [entry('a')], skipped: 3 })) });
     mount();
     expect(await screen.findByText('3 lines of the listing could not be read.')).toBeInTheDocument();
-  });
-
-  it('a lost connection offers a reconnect', async () => {
-    files = makeFiles({ status: 'lost' });
-    mount();
-    await userEvent.click(await screen.findByRole('button', { name: 'Reconnect' }));
-    expect(files.reconnect).toHaveBeenCalled();
-    expect(files.list).not.toHaveBeenCalled();
   });
 });

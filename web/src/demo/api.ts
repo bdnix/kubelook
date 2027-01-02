@@ -1,4 +1,5 @@
 // Answers the app's API calls from the demo data, in the browser. The demo page has no server.
+import { files } from './files';
 import type { K8sObject } from '../state/live';
 import { ago, inventory, jobs, modules, nodeNames, objects, releases, served, usage } from './data';
 import './more';
@@ -288,6 +289,11 @@ function inCluster(
   query: URLSearchParams,
   body: unknown,
 ): unknown {
+  if (path === 'files' || path.startsWith('files/')) {
+    const done = files(method, path.slice('files'.length), query, body);
+    if (done === undefined) throw new Refused(422, 'invalid', 'This is a demo: files are not changed.');
+    return done;
+  }
   if (path === 'discovery') return { serverVersion: 'v1.35.2', resources: served };
   if (path === 'modules') return { modules };
   if (path === 'access')
@@ -365,7 +371,6 @@ function inCluster(
 function answer(method: string, url: URL, body: unknown): unknown {
   const path = url.pathname.replace('/api/v1/', '');
   if (path === 'auth/providers') return { providers: ['github', 'google'] };
-  if (path === 'status') return { vault: { configured: true, reachable: true, since: null } };
   if (path === 'auth/logout') {
     state.signedIn = false;
     return undefined;
@@ -402,7 +407,12 @@ function answer(method: string, url: URL, body: unknown): unknown {
 /** The demo's fetch, for createClient. */
 export function demoFetch(input: string, init?: RequestInit): Promise<Response> {
   try {
-    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    const body: unknown =
+      typeof init?.body === 'string'
+        ? JSON.parse(init.body)
+        : ArrayBuffer.isView(init?.body)
+          ? new TextDecoder().decode(init.body)
+          : undefined;
     const result = answer(init?.method ?? 'GET', new URL(input, 'http://demo'), body);
     return Promise.resolve(
       new Response(result === undefined ? null : JSON.stringify(result), {

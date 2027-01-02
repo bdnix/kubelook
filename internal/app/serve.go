@@ -273,16 +273,16 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit,
 		IdleTimeout: time.Duration(cfg.Shell.IdleTimeout), NodeShell: cfg.NodeShell.IsEnabled(), Log: log, Metrics: c.metrics, Guard: guard, Refusals: c.metrics,
 	}))
-	c.ws.Register("file.open", files.NewFactory(files.Deps{
-		Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit, Enabled: cfg.FileBrowser.IsEnabled(),
-		MaxTransferBytes: cfg.FileBrowser.MaxTransferBytes,
-	}))
 	var signIn interface{ Register(*http.ServeMux) } = authHandlers
 	if cfg.Local != nil {
 		c.link = auth.NewLink(authHandlers, cfg.Local.UserName)
 		signIn = c.link
 	}
 	c.handler = httpapi.New(httpapi.Deps{
+		Files: files.NewBrowser(files.Deps{
+			Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit, Enabled: cfg.FileBrowser.IsEnabled(),
+			MaxTransferBytes: cfg.FileBrowser.MaxTransferBytes,
+		}),
 		Config: cfg, Clock: o.Clock, Log: log, WebFS: webui.FS(), Sessions: mgr, Users: c.users,
 		Auth: signIn, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
 		Metrics:  metrics.New(metrics.Deps{Clients: kubeClients, Access: access, Clock: o.Clock, Prometheus: cfg.Prometheus}),

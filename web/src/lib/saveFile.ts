@@ -9,3 +9,13 @@ export const browserSaveFile: SaveFile = (name, bytes) => {
   a.click();
   URL.revokeObjectURL(url);
 };
+
+/** Lets the browser download an address. Its download manager does it: the page may be hidden or closed meanwhile. */
+export type StartDownload = (url: string, name: string) => void;
+
+export const browserDownload: StartDownload = (url, name) => {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+};

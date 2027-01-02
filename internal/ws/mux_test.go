@@ -452,15 +452,21 @@ func TestMux_Connections_CountsTheOpenConnections(t *testing.T) {
 	assert.Equal(t, 1, e.mux.Connections())
 }
 
+// until skips frames up to the next one of the type.
+func until(t *testing.T, c *websocket.Conn, typ string) {
+	t.Helper()
+	for recv(t, c).T != typ {
+		continue
+	}
+}
+
 // idle answers the next ping as a browser whose user did nothing for the given time.
 func (e *env) idle(t *testing.T, c *websocket.Conn, d time.Duration) {
 	t.Helper()
-	for f := recv(t, c); f.T != "ping"; f = recv(t, c) {
-	}
+	until(t, c, "ping")
 	send(t, c, "pong", 0, map[string]any{"idleSeconds": d.Seconds()})
 	send(t, c, "nope", 0, nil) // its answer shows that the pong was read
-	for f := recv(t, c); f.T != "error"; f = recv(t, c) {
-	}
+	until(t, c, "error")
 }
 
 func (e *env) row(t *testing.T) store.SessionRow {
@@ -507,29 +513,15 @@ func TestIdle_ABrowserThatDoesNotSay_CountsAsUnused(t *testing.T) {
 	e := newEnv(t)
 	c := e.connect(t)
 	e.clock.BlockUntil(1)
-	done := make(chan websocket.StatusCode, 1)
-	go func() {
-		for {
-			_, b, err := c.Read(t.Context())
-			if err != nil {
-				done <- websocket.CloseStatus(err)
-				return
-			}
-			if strings.Contains(string(b), "ping") {
-				_ = c.Write(t.Context(), websocket.MessageText, []byte(`{"op":"pong","ch":0,"d":{"idleSeconds":-1}}`))
-			}
-		}
-	}()
-	for range 90 {
+	for range 89 { // 29 minutes and 40 seconds
 		e.clock.Advance(20 * time.Second)
-		select {
-		case code := <-done:
-			assert.EqualValues(t, ws.CloseSessionEnded, code)
-			return
-		case <-time.After(10 * time.Millisecond): // lets the browser answer
-		}
+		until(t, c, "ping")
+		send(t, c, "pong", 0, map[string]any{"idleSeconds": -1})
+		send(t, c, "nope", 0, nil)
+		until(t, c, "error")
 	}
-	assert.EqualValues(t, ws.CloseSessionEnded, testutil.Recv(t, done))
+	e.clock.Advance(20 * time.Second)
+	assert.EqualValues(t, ws.CloseSessionEnded, closeCode(t, c))
 }
 
 func TestHidden_TheTabIsDisconnectedAfterAWhile_AndTheSessionGoesOn(t *testing.T) {
@@ -540,8 +532,7 @@ func TestHidden_TheTabIsDisconnectedAfterAWhile_AndTheSessionGoesOn(t *testing.T
 		send(t, c, "pong", 0, nil)
 		send(t, c, "visibility", 0, map[string]any{"hidden": hidden, "idleSeconds": 0})
 		send(t, c, "nope", 0, nil)
-		for f := recv(t, c); f.T != "error"; f = recv(t, c) {
-		}
+		until(t, c, "error")
 	}
 	visibility(true)
 	e.clock.Advance(20 * time.Second)

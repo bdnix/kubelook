@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64ToBytes, bytesToBase64, chunk, decodeUtf8, encodeUtf8, humanSize } from './bytes';
+import { base64ToBytes, bytesToBase64, decodeUtf8, encodeUtf8, humanSize } from './bytes';
 
 describe('bytes', () => {
   it('round-trips base64, including large inputs', () => {
@@ -14,15 +14,6 @@ describe('bytes', () => {
     expect(decodeUtf8(encodeUtf8('héllo ✓'))).toBe('héllo ✓');
     expect(decodeUtf8(new Uint8Array([0xff, 0xfe, 0x00]))).toBeNull();
     expect(decodeUtf8(new Uint8Array())).toBe('');
-  });
-
-  it('splits into chunks', () => {
-    expect(chunk(new Uint8Array([1, 2, 3, 4, 5]), 2).map((c) => Array.from(c))).toEqual([
-      [1, 2],
-      [3, 4],
-      [5],
-    ]);
-    expect(chunk(new Uint8Array(), 2)).toEqual([]);
   });
 
   it.each([

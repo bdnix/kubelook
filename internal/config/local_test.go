@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,10 +26,16 @@ func TestNewLocal(t *testing.T) {
 	assert.False(t, c.Egress.Blocks(), "their clusters may be on this computer")
 	assert.Equal(t, 4, c.Helm.Version, "the defaults apply")
 	assert.Empty(t, c.Warnings())
+	assert.Equal(t, 3*time.Minute, c.Session.HiddenTabTimeout.D())
 	require.NotNil(t, c.Local)
 	assert.Equal(t, "/home/ada/.kube", c.Local.Source())
 	c.Local.KubeFiles = []string{"/a", "/b"}
 	assert.Equal(t, "/a:/b", c.Local.Source())
+
+	o.HiddenTabTimeout = time.Hour
+	c, err = config.NewLocal(o)
+	require.NoError(t, err)
+	assert.Equal(t, time.Hour, c.Session.HiddenTabTimeout.D())
 
 	o.Key = nil
 	_, err = config.NewLocal(o)

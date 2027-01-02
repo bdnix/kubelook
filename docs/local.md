@@ -55,6 +55,9 @@ changes to the files when you reload the page. Credential plugins (`aws`, `gke-g
 clusters on your own computer work as with `kubectl`. A plugin can't ask for input in the terminal: when one needs you to log in,
 do that first, for example with `aws sso login`. The old `auth-provider` entries aren't supported.
 
+**Hidden tabs.** A tab that you have not looked at for 3 minutes is disconnected, and connects again when you come back. A shell in it ends; keep
+Kubelook in a window of its own when you want to work elsewhere with a shell open.
+
 **Vault.** Add a token under *Settings*, with the address of your Vault. You can have several. The address is filled in from
 `--vault-url` or `VAULT_ADDR`. The token is only ever entered in the browser.
 
@@ -64,6 +67,7 @@ do that first, for example with `aws sso login`. The old `auth-provider` entries
 | `--vault-url` | `VAULT_ADDR` | Vault address to fill in when you add a token |
 | `--port` | `7654` | Port on this computer. Saved Vault tokens belong to the port they were saved on |
 | `--data-dir` | `~/.config/kubelook`, on macOS `~/Library/Application Support/kubelook` | Kubelook's key, database and log |
+| `--hidden-tab-timeout` | `3m` | How long a hidden tab stays connected, for example `30m` |
 | `--no-browser` | off | Only print the link |
 
 ## What protects it

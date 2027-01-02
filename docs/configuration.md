@@ -31,7 +31,9 @@ In the chart these come from Secrets that you create and name in the values: `en
 | --- | --- | --- |
 | `server.listenAddress` | `:8080` | Address the server listens on. The chart derives the container port from it |
 | `server.publicURL` | required | The address users open. An `http` or `https` URL. It is the base of the sign-in redirect addresses, and the session cookie gets the `Secure` attribute when it starts with `https://`. Production needs `https://` |
-| `session.maxLifetime` | `6h` | How long a session lasts after sign-in, whatever the user does. `session.idleTimeout` of earlier versions has no effect; remove it, a later version refuses it |
+| `session.idleTimeout` | `30m` | A session ends when its user has done nothing for this long: no key, click, touch, scroll or mouse movement in any Kubelook tab. Open logs and lists do not count |
+| `session.maxLifetime` | `6h` | The longest a session lasts after sign-in, whatever the user does |
+| `session.hiddenTabTimeout` | `3m` | A browser tab that is not visible is disconnected after this long, and connects again when it is shown. Shells in it end |
 
 ### Sign-in
 

@@ -274,7 +274,7 @@ func TestLocalCommand_Flags(t *testing.T) {
 	}
 	code, msg := run(nil, "--help")
 	assert.Equal(t, 0, code)
-	for _, f := range []string{"-kube-dir", "-vault-url", "-port", "-data-dir", "-no-browser"} {
+	for _, f := range []string{"-kube-dir", "-vault-url", "-port", "-data-dir", "-no-browser", "-hidden-tab-timeout"} {
 		assert.Contains(t, msg, f)
 	}
 	code, _ = run(nil, "--nope")

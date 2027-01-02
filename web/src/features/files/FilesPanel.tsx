@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAccess } from '../../api/access';
 import { useFeatures } from '../../api/me';
-import { Banner } from '../../components/Banner';
 import { ErrorText } from '../../components/ErrorText';
-import { browserSaveFile, type SaveFile } from '../../lib/saveFile';
+import { browserDownload, type StartDownload } from '../../lib/saveFile';
 import { ConfirmDialog } from '../actions/ConfirmDialog';
 import { quote } from '../editor/kubectlCommand';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -31,7 +30,7 @@ interface Open {
 }
 
 /** The directory listing, the file editor, upload and download of one container. */
-function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: SaveFile }) {
+function FilesBrowser({ target, startDownload }: { target: FileTarget; startDownload: StartDownload }) {
   const files = useFiles(target);
   const [path, setPath] = useState('/');
   const [entries, setEntries] = useState<FileEntry[]>([]);
@@ -41,7 +40,6 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
   const [confirm, setConfirm] = useState<FileEntry>();
   const [progress, setProgress] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const ready = files.status === 'ready';
   const { list } = files;
 
   const load = useCallback(
@@ -62,8 +60,8 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
   );
 
   useEffect(() => {
-    if (ready) void load('/').catch(() => undefined);
-  }, [ready, load, target.pod, target.container]);
+    void load('/').catch(() => undefined);
+  }, [load]);
 
   const openFile = async (p: string) => {
     setError(undefined);
@@ -89,15 +87,13 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
     await openFile(full);
   };
 
-  const download = async (p: string, name: string) => {
+  const download = async (p: string) => {
     setError(undefined);
     try {
-      const r = await files.download(p, (n) => setProgress(`Downloading ${name}: ${n} bytes`));
-      saveFile(r.tar ? `${name}.tar` : name, r.data);
+      const { url, name } = await files.download(p);
+      startDownload(url, name);
     } catch (e) {
       setError(message(e));
-    } finally {
-      setProgress(undefined);
     }
   };
 
@@ -134,9 +130,8 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
       const jobs = planUploads(picked);
       for (const job of jobs) {
         const name = job.kind === 'file' ? job.name : `${job.label}/`;
-        await files.upload(path, job.kind === 'file' ? job.name : undefined, job.data, (sent) =>
-          setProgress(`Uploading ${name}: ${Math.round((sent / Math.max(job.data.length, 1)) * 100)}%`),
-        );
+        setProgress(`Uploading ${name}…`);
+        await files.upload(path, job.kind === 'file' ? job.name : undefined, job.data);
       }
       await load(path);
     } catch (e) {
@@ -149,16 +144,11 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
 
   return (
     <div className="kl-section">
-      {files.status === 'lost' && (
-        <Banner kind="error" action={{ label: 'Reconnect', onClick: files.reconnect }}>
-          The server connection was lost.
-        </Banner>
-      )}
       <Breadcrumbs path={path} onNavigate={(p) => void load(p).catch(() => undefined)} />
       <ErrorText message={error} />
       {skipped > 0 && <p>{`${skipped} lines of the listing could not be read.`}</p>}
       {progress && <p role="status">{progress}</p>}
-      <UploadDrop onPick={(p) => void upload(p)} busy={busy || !ready} />
+      <UploadDrop onPick={(p) => void upload(p)} busy={busy} />
       {open ? (
         <FileEditor
           path={open.path}
@@ -167,14 +157,14 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
           error={open.error}
           canWrite
           onSave={(d) => void save(d)}
-          onDownload={() => void download(open.path, open.path.slice(open.path.lastIndexOf('/') + 1))}
+          onDownload={() => void download(open.path)}
           onClose={() => setOpen(undefined)}
         />
       ) : (
         <FileList
           entries={entries}
           onOpen={(e) => void openEntry(e)}
-          onDownload={(e) => void download(joinPath(path, e.name), e.name)}
+          onDownload={(e) => void download(joinPath(path, e.name))}
           onDelete={setConfirm}
         />
       )}
@@ -202,10 +192,10 @@ function FilesBrowser({ target, saveFile }: { target: FileTarget; saveFile: Save
 /** The file browser of a container; hidden unless the feature is on and the user may exec in the pod. */
 export function FilesPanel({
   target,
-  saveFile = browserSaveFile,
+  startDownload = browserDownload,
 }: {
   target: FileTarget;
-  saveFile?: SaveFile;
+  startDownload?: StartDownload;
 }) {
   const features = useFeatures();
   const access = useAccess(
@@ -223,5 +213,5 @@ export function FilesPanel({
     features?.fileBrowser === true,
   );
   if (features?.fileBrowser !== true || access.data?.[0]?.allowed !== true) return null;
-  return <FilesBrowser target={target} saveFile={saveFile} />;
+  return <FilesBrowser target={target} startDownload={startDownload} />;
 }

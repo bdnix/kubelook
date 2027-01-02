@@ -30,13 +30,6 @@ export function encodeUtf8(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
 
-/** Splits bytes into pieces of at most `size` bytes. */
-export function chunk(bytes: Uint8Array, size: number): Uint8Array[] {
-  const out: Uint8Array[] = [];
-  for (let i = 0; i < bytes.length; i += size) out.push(bytes.subarray(i, i + size));
-  return out;
-}
-
 /** `1.5 KiB` style size. */
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;

@@ -41,6 +41,8 @@ type Handler = (route: Route) => Promise<void> | void;
 /** Answers API requests from a table of "METHOD /path" → handler. Anything else is a 404 that fails the test. */
 export async function mockApi(page: Page, routes: Record<string, Handler>): Promise<string[]> {
   const unhandled: string[] = [];
+  // Every page connects. A test that plays the server routes the socket again (mockSocket).
+  await page.routeWebSocket('**/api/v1/ws', () => undefined);
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const key = `${route.request().method()} ${url.pathname.replace('/api/v1', '')}`;

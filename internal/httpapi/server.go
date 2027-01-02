@@ -15,6 +15,7 @@ import (
 	"github.com/bdnix/kubelook/internal/cluster"
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/execs"
+	"github.com/bdnix/kubelook/internal/files"
 	"github.com/bdnix/kubelook/internal/flux"
 	"github.com/bdnix/kubelook/internal/helm"
 	"github.com/bdnix/kubelook/internal/jobs"
@@ -61,6 +62,8 @@ type Deps struct {
 	Helm *helm.Service
 	// Metrics reads pod and node usage; nil → the metrics endpoints are not mounted.
 	Metrics *metrics.Service
+	// Files is the file browser of pods; nil → its endpoints are not mounted.
+	Files *files.Browser
 	// WS serves GET /api/v1/ws; nil → no WebSocket endpoint.
 	WS http.Handler
 	// Tracer makes one server span per request; nil → no spans.
@@ -102,6 +105,7 @@ func New(d Deps) http.Handler {
 		mux.HandleFunc("POST /api/v1/clusters/refresh", d.listClusters(d.Clusters.Refresh))
 	}
 	d.registerOpen(mux)
+	d.registerFiles(mux)
 	d.registerJobs(mux)
 	d.registerKube(mux)
 	d.registerWS(mux)
