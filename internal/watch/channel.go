@@ -24,6 +24,8 @@ type openRequest struct {
 	Namespace string `json:"namespace"`
 	// FieldSelector narrows the watch, for example "metadata.name=web-1".
 	FieldSelector string `json:"fieldSelector"`
+	// Fields are the parts of each object that the view reads; none means the whole object.
+	Fields []string `json:"fields"`
 }
 
 // Factory returns the "watch.open" factory for the WebSocket mux.
@@ -39,6 +41,10 @@ func (h *Hub) Factory() ws.Factory {
 		if req.Cluster == "" || req.Version == "" || req.Resource == "" {
 			return nil, fmt.Errorf("watch.open needs a cluster, a version and a resource: %w", apperr.ErrInvalid)
 		}
+		fields, err := NewFields(req.Fields)
+		if err != nil {
+			return nil, err
+		}
 		if h.d.Guard != nil && h.d.Guard.Busy() {
 			if h.d.Refusals != nil {
 				h.d.Refusals.Refused("watch")
@@ -47,7 +53,7 @@ func (h *Hub) Factory() ws.Factory {
 		}
 		sess := c.Session()
 		key := Key{
-			UserID: sess.UserID, Cluster: req.Cluster, Namespace: req.Namespace, FieldSelector: req.FieldSelector,
+			UserID: sess.UserID, Cluster: req.Cluster, Namespace: req.Namespace, FieldSelector: req.FieldSelector, Fields: fields,
 			GVR: schema.GroupVersionResource{Group: req.Group, Version: req.Version, Resource: req.Resource},
 		}
 		wc := &channel{conn: c, ch: ch}
