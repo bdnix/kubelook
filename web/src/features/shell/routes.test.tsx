@@ -284,6 +284,19 @@ describe('AppRoutes (signed in)', () => {
     expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
   });
 
+  it("on the user's own computer, a new kubeconfig shows up when they come back to the window", async () => {
+    let sources: unknown[] = [];
+    const client = signedIn({
+      me: { local: { kubeconfigs: '/home/ada/.kube' } },
+      extra: { 'GET /clusters': () => jsonResponse({ sources }) },
+    });
+    renderApp(<AppRoutes />, { client });
+    await screen.findByText(/found no kubeconfig/);
+    sources = twoClusters;
+    window.dispatchEvent(new Event('focus'));
+    expect(await screen.findByRole('heading', { name: 'Choose a cluster' })).toBeInTheDocument();
+  });
+
   it('unknown paths show "Page not found"', async () => {
     renderApp(<AppRoutes />, { client: signedIn(), route: '/nope/never' });
     expect(await screen.findByText('Page not found')).toBeInTheDocument();

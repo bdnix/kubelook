@@ -50,8 +50,10 @@ To check a download, compare it with `checksums.txt` of the release, or run
 `kubelook local` prints a link and opens it. The link signs in one browser, once. Press Enter in the terminal for a new one, for
 example for another browser, and Ctrl+C to stop.
 
-**Your kubeconfigs.** Every kubeconfig directly in `~/.kube` is read, or the files in `KUBECONFIG` when it is set. Kubelook sees
-changes to the files when you reload the page. Credential plugins (`aws`, `gke-gcloud-auth-plugin`, `kubelogin` and others), certificate files and
+**Your kubeconfigs.** Every kubeconfig directly in `~/.kube` is read, or the files in `KUBECONFIG` when it is set. Changes
+to the files are used without a restart or a reload: Kubelook looks at the files whenever it uses a cluster, and when you come back to its
+window. New clusters appear, removed ones go, and an open cluster whose address or credentials changed is connected again. Shells and logs
+that are already open stay on their old connection. Credential plugins (`aws`, `gke-gcloud-auth-plugin`, `kubelogin` and others), certificate files and
 clusters on your own computer work as with `kubectl`. A plugin can't ask for input in the terminal: when one needs you to log in,
 do that first, for example with `aws sso login`. The old `auth-provider` entries aren't supported.
 

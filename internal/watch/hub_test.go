@@ -524,11 +524,11 @@ func TestHub_Idle_ReturningBeforeTheTimeoutCancelsTheStop(t *testing.T) {
 	e.watcher(t)
 
 	r.active.Store(false)
-	e.hub.ActivityChanged(sessA, keyFor(sessA, ""))
+	e.hub.ActivityChanged(keyFor(sessA, ""))
 	e.clock.BlockUntil(1)
 	e.clock.Advance(9 * time.Second)
 	r.active.Store(true)
-	e.hub.ActivityChanged(sessA, keyFor(sessA, ""))
+	e.hub.ActivityChanged(keyFor(sessA, ""))
 	e.clock.Advance(5 * time.Second) // the cancelled timer would have fired by now
 	e.clock.Advance(20 * time.Second)
 
@@ -619,9 +619,28 @@ func TestHub_Close_RefusesNewSubscribers(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrBusy)
 }
 
+func TestHub_ActivityChanged_AfterTheCredentialChanged_StillFindsTheWatch(t *testing.T) {
+	e := newHubEnv(t, func(e *hubEnv) { e.idleSecs = 10 })
+	token := "old"
+	e.spy.restFor = func(session.Session) *rest.Config { return &rest.Config{Host: "https://x", BearerToken: token} }
+	k := watch.Key{UserID: sessA.UserID, Cluster: "k:config/dev", GVR: podsGVR}
+	r := newRec()
+	_, err := e.hub.Subscribe(t.Context(), sessA, k, r)
+	require.NoError(t, err)
+	r.next(t)
+	e.watcher(t)
+
+	token = "new"
+	r.active.Store(false)
+	e.hub.ActivityChanged(k)
+	e.clock.BlockUntil(1)
+	e.clock.Advance(10 * time.Second)
+	assert.Equal(t, "paused", r.next(t))
+}
+
 func TestHub_ActivityChanged_UnknownKeyIsIgnored(t *testing.T) {
 	e := newHubEnv(t)
-	e.hub.ActivityChanged(sessA, keyFor(sessA, "nope"))
+	e.hub.ActivityChanged(keyFor(sessA, "nope"))
 }
 
 func TestHub_WatchErrorEventThatIsNotGone_BacksOffAndReconnects(t *testing.T) {

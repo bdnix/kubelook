@@ -64,7 +64,12 @@ func (o *OpenAPI) Get(ctx context.Context, sess session.Session, clusterID, grou
 	if err != nil {
 		return nil, err
 	}
-	key := sess.Hash + "\x00" + clusterID + "\x00" + path
+	cfg, err := o.clients.REST(ctx, sess, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	// With the server: a context of a kubeconfig can be pointed at another one.
+	key := sess.Hash + "\x00" + clusterID + "\x00" + cfg.Host + "\x00" + path
 	now := o.clock.Now()
 	o.mu.Lock()
 	if e, ok := o.cache[key]; ok && now.Sub(e.fetched) < openAPITTL {
@@ -73,10 +78,6 @@ func (o *OpenAPI) Get(ctx context.Context, sess session.Session, clusterID, grou
 	}
 	o.mu.Unlock()
 
-	cfg, err := o.clients.REST(ctx, sess, clusterID)
-	if err != nil {
-		return nil, err
-	}
 	body, err := fetchOpenAPI(ctx, cfg, path)
 	if err != nil {
 		return nil, err

@@ -123,3 +123,43 @@ func TestLocal_SaysHowEachContextSignsIn(t *testing.T) {
 	}
 	assert.Empty(t, kubeconfig.NewLocal("/does/not/exist", nil, quiet).Files())
 }
+
+func TestLocal_Revisions_ChangeWithTheConnectionOnly(t *testing.T) {
+	dir := t.TempDir()
+	l := kubeconfig.NewLocal(dir, nil, quiet)
+	tick := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	write := func(name, content string) {
+		p := put(t, dir, name, content)
+		tick = tick.Add(time.Second)
+		require.NoError(t, os.Chtimes(p, tick, tick))
+	}
+	look := func() map[string]int {
+		revisions := map[string]int{}
+		for _, f := range l.Files() {
+			for _, c := range f.Contexts {
+				revisions[c.ID] = c.Revision
+				_, err := f.RESTConfig(c.Context) // using a context is no change of it
+				require.NoError(t, err)
+			}
+		}
+		return revisions
+	}
+	plugin := "{exec: {apiVersion: client.authentication.k8s.io/v1, command: aws, interactiveMode: IfAvailable}}"
+	write("config", localConfig("a", "https://a", plugin))
+	write("other", localConfig("b", "https://b", "{token: t}"))
+	before := look()
+	require.Len(t, before, 2)
+
+	write("config", localConfig("a", "https://a", plugin)+"current-context: a\n")
+	assert.Equal(t, before, look(), "the current context is not Kubelook's business")
+
+	write("other", localConfig("b", "https://b", "{token: new}"))
+	now := look()
+	assert.NotEqual(t, before["k:other/b"], now["k:other/b"])
+	assert.Equal(t, before["k:config/a"], now["k:config/a"])
+
+	require.NoError(t, os.Remove(filepath.Join(dir, "config")))
+	assert.NotContains(t, look(), "k:config/a")
+	write("config", localConfig("a", "https://a", plugin))
+	assert.Equal(t, now, look(), "the same connection as before")
+}

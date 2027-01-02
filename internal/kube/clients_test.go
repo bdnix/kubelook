@@ -173,3 +173,40 @@ func TestClients_DefaultBuilder_BadConfigFails(t *testing.T) {
 	_, err := c.Typed(t.Context(), sessA, "v:prod")
 	require.Error(t, err)
 }
+
+func TestClients_Reset_BuildsTheClientsAgain(t *testing.T) {
+	e := newClientEnv()
+	ctx := t.Context()
+	for range 3 {
+		_, err := e.clients.Dynamic(ctx, sessA, "k:a/b")
+		require.NoError(t, err)
+		_, err = e.clients.Dynamic(ctx, sessB, "k:a/b")
+		require.NoError(t, err)
+		e.clients.(kube.Invalidator).Reset(sessA, "k:a/b")
+	}
+	assert.EqualValues(t, 4, e.builds.Load(), "three for the session that was reset, one for the other")
+	assert.Equal(t, 1, e.closers.Count("a"), "one closer, however often it is reset")
+}
+
+// resetting resets the clients while their settings are being read, once.
+type resetting struct {
+	source
+	reset func()
+}
+
+func (s *resetting) RESTConfig(ctx context.Context, sess session.Session, id string) (*rest.Config, error) {
+	cfg, err := s.source.RESTConfig(ctx, sess, id)
+	if s.calls.Load() == 1 {
+		s.reset()
+	}
+	return cfg, err
+}
+
+func TestClients_SettingsReadBeforeAReset_AreNotKept(t *testing.T) {
+	src := &resetting{}
+	c := kube.NewClients(kube.Deps{Config: src, Clock: clock.NewFake(t0)})
+	src.reset = func() { c.(kube.Invalidator).Reset(sessA, "prod") }
+	_, err := c.Typed(t.Context(), sessA, "prod")
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, src.calls.Load())
+}
