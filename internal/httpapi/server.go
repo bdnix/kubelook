@@ -119,7 +119,7 @@ func New(d Deps) http.Handler {
 	if d.Tracer != nil {
 		mws = append(mws, traceRequests(d.Tracer))
 	}
-	mws = append(mws, accessLog(d.Log, d.Clock, d.Telemetry), securityHeaders(d.Config.CookieSecure()))
+	mws = append(mws, accessLog(d.Log, d.Clock, d.Telemetry), securityHeaders(d.Config.CookieSecure()), compress)
 	if d.Sessions != nil {
 		fail := func(w http.ResponseWriter, r *http.Request, err error) { writeError(w, r, d.Log, err) }
 		mws = append(mws, d.Sessions.Require(fail), session.CSRF(fail))

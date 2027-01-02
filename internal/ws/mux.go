@@ -123,7 +123,11 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.d.Fail(w, r, apperr.ErrBusy)
 		return
 	}
-	wsConn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{m.d.PublicHost}})
+	wsConn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		OriginPatterns: []string{m.d.PublicHost},
+		// Each message on its own: a context per connection would cost more than a megabyte of memory each.
+		CompressionMode: websocket.CompressionNoContextTakeover,
+	})
 	if err != nil {
 		return // Accept has answered
 	}
