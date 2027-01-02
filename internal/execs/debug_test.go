@@ -385,7 +385,7 @@ func TestShell_NodeShellOpensTheNodeCommandOnlyWhenEnabled(t *testing.T) {
 	e.deps.NodeShell = true
 	ch, err := execs.Open(t.Context(), e.deps, e.sink, sess, 1, raw)
 	require.NoError(t, err)
-	t.Cleanup(ch.Close)
+	t.Cleanup(func() { e.closeShell(ch) })
 	assert.Equal(t, "opened", e.next().Type)
 	assert.Equal(t, []string{"nsenter"}, e.exec.commands())
 }

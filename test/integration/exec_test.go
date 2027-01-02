@@ -95,3 +95,22 @@ func TestExec_Audit_RecordsStartAndStopButNeverTheOutput(t *testing.T) {
 		return start && stop
 	}, "exec-start and exec-stop are audited")
 }
+
+// The container runtime leaves a shell running when its stream is cut off, so Kubelook ends it, with what runs in it.
+func TestExec_ClosingAShellEndsItInTheContainer(t *testing.T) {
+	c := devopsClient(t, "exec-close")
+	pod := podOf(t, "alpha", "shell")
+	open := func() *it.Channel {
+		ch := c.WS().Open("exec.open", map[string]any{"cluster": "v:alpha", "namespace": "demo", "pod": pod, "cols": 80, "rows": 24})
+		awaitShell(t, ch)
+		return ch
+	}
+	first := open()
+	first.Send("exec.stdin", stdin("echo $$ > /tmp/closed-shell; echo saved-$((6*7)); sleep 3600\n"))
+	readUntil(t, first, "saved-42", 30*time.Second)
+	first.Send("exec.close", nil)
+
+	second := open()
+	second.Send("exec.stdin", stdin("while [ -d /proc/$(cat /tmp/closed-shell) ]; do sleep 1; done; echo gone-$((6*7))\n"))
+	readUntil(t, second, "gone-42", 30*time.Second)
+}
