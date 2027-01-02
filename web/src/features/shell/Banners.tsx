@@ -3,6 +3,7 @@ import { useNow } from '../../lib/clock';
 import { useVaultStatus, type VaultStatus } from '../../state/vaultStatus';
 import { useRenew } from '../credentials/useRenew';
 import { useRefreshClusters, type Source } from '../clusters/useClusters';
+import { IdleWarning } from './IdleWarning';
 import { useSignOut } from './useSignOut';
 
 const MINUTE = 60_000;
@@ -20,6 +21,8 @@ export interface BannersProps {
   notices: string[];
   /** When the user has to sign in again (`me.sessionExpiresAt`). */
   sessionExpiresAt?: string | undefined;
+  /** How long the user may do nothing (`me.limits.sessionIdleSeconds`). */
+  sessionIdleSeconds?: number | undefined;
 }
 
 /** Everything the app wants the user to know at the top of the page. */
@@ -29,6 +32,7 @@ export function Banners({
   vaultWarningSeconds,
   notices,
   sessionExpiresAt,
+  sessionIdleSeconds,
 }: BannersProps) {
   const { vaults } = useVaultStatus();
   const down = new Set(
@@ -38,6 +42,7 @@ export function Banners({
   return (
     <>
       {maintenanceBanner !== '' && <Banner kind="info">{maintenanceBanner}</Banner>}
+      {sessionIdleSeconds !== undefined && <IdleWarning idleSeconds={sessionIdleSeconds} />}
       {sessionExpiresAt !== undefined && <SessionEnd at={Date.parse(sessionExpiresAt)} />}
       {notices.map((n) => (
         <Banner key={n} kind="warning">

@@ -2,7 +2,9 @@ server:
   listenAddress: ":9090"
   publicURL: https://kubelook.example.org
 session:
+  idleTimeout: 10m
   maxLifetime: 2h
+  hiddenTabTimeout: 1m
 auth:
   restrictSignIn: false
   google:

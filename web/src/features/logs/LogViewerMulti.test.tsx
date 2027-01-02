@@ -16,6 +16,7 @@ function makeSocket() {
     url: 'ws://x/api/v1/ws',
     WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
     timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as number) },
+    idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
 }

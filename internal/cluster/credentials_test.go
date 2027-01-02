@@ -69,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	log := slog.New(slog.NewJSONHandler(e.logs, nil))
 	e.sessions = session.NewManager(session.Deps{
 		Store: store.NewSessions(e.db), Clock: e.clock, Rand: testutil.Rand("sessions"), Log: log,
-		MaxLifetime: 12 * time.Hour,
+		IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour,
 	})
 	_, e.sess, err = e.sessions.Create(t.Context(), e.user.ID)
 	require.NoError(t, err)

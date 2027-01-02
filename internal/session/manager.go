@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/bdnix/kubelook/internal/apperr"
@@ -42,6 +41,7 @@ type Deps struct {
 	Rand         io.Reader
 	Log          *slog.Logger
 	MaxLifetime  time.Duration // from the sign-in to the end of the session, whatever the user does
+	IdleTimeout  time.Duration // how long the user may do nothing; the server knows from the tabs (Connected)
 	CookieSecure bool
 	// Listen tells of sessions that end on other replicas; nil → Store.ListenEnded.
 	Listen func(ctx context.Context, ready func(), ended func(hash string)) error
@@ -51,9 +51,6 @@ type Deps struct {
 type Manager struct {
 	d        Deps
 	registry *Registry
-
-	mu     sync.Mutex
-	timers map[string]clock.Timer // by session hash: ends the session when its time is over
 }
 
 // NewManager returns a Manager with an empty registry.
@@ -61,7 +58,7 @@ func NewManager(d Deps) *Manager {
 	if d.Listen == nil {
 		d.Listen = d.Store.ListenEnded
 	}
-	return &Manager{d: d, registry: NewRegistry(), timers: map[string]clock.Timer{}}
+	return &Manager{d: d, registry: NewRegistry()}
 }
 
 // Registry returns the per-replica registry of things to close when a session ends.
@@ -96,14 +93,14 @@ func (m *Manager) Create(ctx context.Context, userID string) (id string, s Sessi
 		return "", Session{}, err
 	}
 	// Nothing runs by the clock to look after old sessions: whoever signs in does. It is no reason to refuse them.
-	if err := m.d.Store.DeleteExpired(ctx, now); err != nil {
+	if err := m.DeleteExpired(ctx); err != nil {
 		m.d.Log.Warn("deleting expired sessions", "error", err.Error())
 	}
-	m.endInTime(s.Hash, s.ExpiresAt)
 	return id, s, nil
 }
 
-// Load returns the session for the request's cookie. A session whose time is over is ended.
+// Load returns the session for the request's cookie. A session that is over is ended. Requests do not count
+// as use: pages make them by themselves.
 func (m *Manager) Load(ctx context.Context, r *http.Request) (Session, error) {
 	c, err := r.Cookie(cookieName)
 	if err != nil || c.Value == "" {
@@ -117,32 +114,73 @@ func (m *Manager) Load(ctx context.Context, r *http.Request) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	if !m.d.Clock.Now().Before(row.ExpiresAt) {
+	if m.over(row) {
 		m.Expire(ctx, hash)
 		return Session{}, apperr.ErrUnauthenticated
 	}
-	m.endInTime(hash, row.ExpiresAt)
 	return Session{Hash: hash, UserID: row.UserID, CSRFToken: row.CSRFToken, CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt}, nil
 }
 
-// endInTime makes sure that the session ends on this replica when its time is over.
-func (m *Manager) endInTime(hash string, at time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, ok := m.timers[hash]; ok {
-		return
-	}
-	m.timers[hash] = m.d.Clock.AfterFunc(at.Sub(m.d.Clock.Now()), func() { m.Expire(context.Background(), hash) })
+// over reports whether the session may not be used any more: its time is over, or the user did nothing for too long. While
+// a tab is connected, the connection looks after that (Idle).
+func (m *Manager) over(row store.SessionRow) bool {
+	now := m.d.Clock.Now()
+	return !now.Before(row.ExpiresAt) ||
+		(row.Connections <= 0 && !row.ActiveAt.IsZero() && !now.Before(row.ActiveAt.Add(m.d.IdleTimeout)))
 }
 
-// Expire ends a session if its time is over; before that it does nothing. The user's streams are closed at once. A job
+// Connected counts a browser tab that connected. An error means that the session is gone.
+func (m *Manager) Connected(ctx context.Context, hash string) error {
+	return m.d.Store.Connected(ctx, hash)
+}
+
+// Disconnected uncounts it. active is when the user last did something, in any tab; zero when the browser did not say.
+func (m *Manager) Disconnected(ctx context.Context, hash string, active time.Time) {
+	if err := m.d.Store.Disconnected(ctx, hash, active); err != nil {
+		m.d.Log.Warn("uncounting a connection", "error", err.Error())
+	}
+}
+
+// EndIfIdle ends the session of a connected tab when its time is over or the user last did something too long ago. It
+// reports whether it did.
+func (m *Manager) EndIfIdle(ctx context.Context, s Session, active time.Time) bool {
+	now := m.d.Clock.Now()
+	if now.Before(s.ExpiresAt) && now.Before(active.Add(m.d.IdleTimeout)) {
+		return false
+	}
+	if err := m.d.Store.EndNow(ctx, s.Hash, now); err != nil {
+		m.d.Log.Warn("ending idle session", "error", err.Error())
+	}
+	m.Expire(ctx, s.Hash)
+	return true
+}
+
+// Start puts the sessions in order before the server takes requests: the ones that are over go. With a database file this
+// is the only replica, so no tab is connected yet, whatever a crash left in the database.
+func (m *Manager) Start(ctx context.Context) error {
+	if err := m.d.Store.ForgetConnections(ctx, m.d.Clock.Now()); err != nil {
+		return err
+	}
+	return m.DeleteExpired(ctx)
+}
+
+// DeleteExpired removes the sessions that are over, and closes what is open here for them.
+func (m *Manager) DeleteExpired(ctx context.Context) error {
+	gone, err := m.d.Store.DeleteExpired(ctx, m.d.Clock.Now(), m.d.IdleTimeout)
+	for _, h := range gone {
+		m.closeQuietly(h)
+	}
+	return err
+}
+
+// Expire ends a session if it is over; before that it does nothing. The user's streams are closed at once. A job
 // that still runs keeps the session's credentials until it is done: then its runner calls Expire again.
 func (m *Manager) Expire(ctx context.Context, hash string) {
 	row, err := m.d.Store.Get(ctx, hash)
-	if err == nil && m.d.Clock.Now().Before(row.ExpiresAt) {
+	if err == nil && !m.over(row) {
 		return
 	}
-	gone, err := m.d.Store.DeleteIfOver(ctx, hash, m.d.Clock.Now())
+	gone, err := m.d.Store.DeleteIfOver(ctx, hash, m.d.Clock.Now(), m.d.IdleTimeout)
 	if err != nil {
 		m.d.Log.Warn("ending expired session", "error", err.Error())
 	}
@@ -155,22 +193,11 @@ func (m *Manager) Expire(ctx context.Context, hash string) {
 	}
 }
 
-// close forgets the session on this replica and closes everything registered for it.
-func (m *Manager) close(hash string) error {
-	m.mu.Lock()
-	if t, ok := m.timers[hash]; ok {
-		t.Stop()
-		delete(m.timers, hash)
-	}
-	m.mu.Unlock()
-	return m.registry.Close(hash)
-}
-
 // End deletes the session and its credentials and closes everything registered for it on
 // this replica. The closers run even if the delete fails; all errors are joined.
 func (m *Manager) End(ctx context.Context, hash string) error {
 	delErr := m.d.Store.Delete(ctx, hash)
-	closeErr := m.close(hash)
+	closeErr := m.registry.Close(hash)
 	return errors.Join(delErr, closeErr)
 }
 
@@ -194,7 +221,7 @@ func (m *Manager) ClearCookie(w http.ResponseWriter) {
 // The database server tells. It blocks until ctx is done, or returns at once when there is no other replica.
 func (m *Manager) RunSignOuts(ctx context.Context) {
 	for {
-		err := m.d.Listen(ctx, func() { m.closeEnded(ctx) }, m.closeQuietly)
+		err := m.d.Listen(ctx, func() { m.closeEnded(ctx) }, func(hash string) { m.Expire(ctx, hash) })
 		switch {
 		case ctx.Err() != nil || errors.Is(err, store.ErrOneReplica):
 			return
@@ -248,7 +275,7 @@ func (m *Manager) closeEnded(ctx context.Context) {
 }
 
 func (m *Manager) closeQuietly(hash string) {
-	if err := m.close(hash); err != nil {
+	if err := m.registry.Close(hash); err != nil {
 		m.d.Log.Warn("closing session resources", "error", err.Error())
 	}
 }

@@ -13,7 +13,7 @@ import { SocketContext } from '../../ws/context';
 import { ContainerPicker, runningContainers } from './ContainerPicker';
 import { OpenShell } from './OpenShell';
 import { ShellTab } from './ShellTab';
-import { LOST_MESSAGE, useShell } from './useShell';
+import { HIDDEN_MESSAGE, LOST_MESSAGE, useShell } from './useShell';
 
 vi.mock('../../adapters/xterm/Terminal', () => ({
   Terminal: ({ onReady, label }: { onReady: (h: unknown) => void; label: string }) => {
@@ -54,6 +54,7 @@ function socketWrapper() {
     url: 'ws://t/api/v1/ws',
     WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
     timers: { setTimeout: () => 0, clearTimeout: () => undefined },
+    idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
   return ({ children }: { children: ReactNode }) => (
@@ -163,6 +164,15 @@ describe('useShell', () => {
       status: 'error',
       error: 'This container has no shell (/bin/bash or /bin/sh).',
     });
+  });
+
+  it('a shell of a tab that was hidden says why it is gone, and keeps its output', () => {
+    const { result, term } = mount();
+    server({ t: 'opened', d: { shell: '/bin/bash' } });
+    act(() => FakeWebSocket.last.serverClose(4402));
+    expect(result.current).toMatchObject({ status: 'lost', error: HIDDEN_MESSAGE });
+    term.data('x');
+    expect(FakeWebSocket.last.frames.filter((f) => f.op === 'exec.stdin')).toHaveLength(0);
   });
 
   it('a dropped connection ends the shell with the fixed message and does not reopen it; restart opens a new one', () => {

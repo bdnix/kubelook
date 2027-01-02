@@ -15,6 +15,7 @@ function setup(t: FileTarget | undefined = target) {
     url: 'ws://t/api/v1/ws',
     WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
     timers: { setTimeout: () => 0, clearTimeout: () => undefined },
+    idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -48,6 +49,7 @@ describe('useFiles', () => {
       url: 'ws://t/api/v1/ws',
       WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
       timers: { setTimeout: () => 0, clearTimeout: () => undefined },
+      idleMs: () => 0,
       visibility: { isHidden: () => false, subscribe: () => () => undefined },
     });
     renderHook(() => useFiles(undefined), {

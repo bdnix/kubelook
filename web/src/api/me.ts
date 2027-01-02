@@ -29,6 +29,8 @@ export interface MeLimits {
   logsHistoryMaxLines: number;
   logsLiveBufferLines: number;
   vaultExpiryWarningSeconds: number;
+  /** How long the user may do nothing before the session ends; absent on their own computer. */
+  sessionIdleSeconds?: number;
 }
 
 /** The Vault the server suggests, and what it assumes about any Vault. */

@@ -32,6 +32,7 @@ import { VaultStoreContext } from '../credentials/context';
 import { useRestore, type RestoreState } from '../credentials/useRestore';
 import { openVaultStore } from '../credentials/vaultStore';
 import { Banners } from './Banners';
+import { useConnection } from './useConnection';
 import { Layout } from './Layout';
 import { TopBar } from './TopBar';
 import { ResourceSidebar } from './Sidebar';
@@ -99,6 +100,7 @@ function NotFound() {
 
 /** The signed-in app: restores saved credentials, then shows the cluster rail, banners and pages. */
 function SignedIn({ me }: { me: Me }) {
+  useConnection();
   const restore = useRestore();
   const clusters = useClusters();
   const { update } = useSettings();
@@ -147,6 +149,7 @@ function SignedIn({ me }: { me: Me }) {
             sources={sources}
             vaultWarningSeconds={me.limits.vaultExpiryWarningSeconds}
             sessionExpiresAt={me.sessionExpiresAt}
+            sessionIdleSeconds={me.limits.sessionIdleSeconds}
             notices={restore.notices}
           />
         </>

@@ -7,6 +7,7 @@ type Frame = { type: string; data: unknown };
 function setup() {
   FakeWebSocket.reset();
   let hidden = false;
+  let idle = 0;
   let notify: () => void = () => undefined;
   const timers = {
     setTimeout: vi.fn((fn: () => void, ms: number) => globalThis.setTimeout(fn, ms)),
@@ -16,6 +17,7 @@ function setup() {
     url: 'ws://app/api/v1/ws',
     WebSocketCtor: FakeWebSocket as unknown as WebSocketCtor,
     timers,
+    idleMs: () => idle,
     visibility: {
       isHidden: () => hidden,
       subscribe: (fn) => {
@@ -27,6 +29,9 @@ function setup() {
   return {
     socket,
     timers,
+    setIdle(ms: number) {
+      idle = ms;
+    },
     setHidden(h: boolean) {
       hidden = h;
       notify();
@@ -69,7 +74,7 @@ describe('createSocket', () => {
     FakeWebSocket.last.serverOpen();
     collect(socket, 'logs.open', { pod: 'a' });
     const frames = FakeWebSocket.last.frames;
-    expect(frames[0]).toEqual({ op: 'visibility', ch: 0, d: { hidden: false } });
+    expect(frames[0]).toEqual({ op: 'visibility', ch: 0, d: { hidden: false, idleSeconds: 0 } });
     expect(frames[1]).toEqual({ op: 'watch.open', ch: 1, d: { resource: 'pods' } });
     expect(frames[2]).toEqual({ op: 'logs.open', ch: 2, d: { pod: 'a' } });
   });
@@ -96,7 +101,7 @@ describe('createSocket', () => {
     channel.send('echo.say', { x: 1 });
     channel.send('echo.poke');
     const frames = FakeWebSocket.last.frames;
-    expect(frames).toContainEqual({ op: 'pong', ch: 0 });
+    expect(frames).toContainEqual({ op: 'pong', ch: 0, d: { idleSeconds: 0 } });
     expect(frames).toContainEqual({ op: 'echo.say', ch: 1, d: { x: 1 } });
     expect(frames).toContainEqual({ op: 'echo.poke', ch: 1 });
   });
@@ -172,7 +177,7 @@ describe('createSocket', () => {
     t.setHidden(true);
     t.setHidden(false);
     const visibility = FakeWebSocket.last.frames.filter((f) => f.op === 'visibility');
-    expect(visibility.map((f) => f.d)).toEqual([{ hidden: false }, { hidden: true }, { hidden: false }]);
+    expect(visibility.map((f) => (f.d as { hidden: boolean }).hidden)).toEqual([false, true, false]);
   });
 
   it('re-opens paused channels (on a new channel number) when the tab becomes visible again', () => {
@@ -242,6 +247,81 @@ describe('createSocket', () => {
     const { channel } = collect(socket);
     channel.send('echo.say');
     expect(FakeWebSocket.last.sent).toEqual([]);
+  });
+
+  it('tells the server with every ping how long the user has done nothing', () => {
+    const { socket, setIdle } = setup();
+    setIdle(4_400);
+    socket.connect();
+    FakeWebSocket.last.serverOpen();
+    expect(FakeWebSocket.last.frames).toEqual([
+      { op: 'visibility', ch: 0, d: { hidden: false, idleSeconds: 4 } },
+    ]);
+    setIdle(61_000);
+    FakeWebSocket.last.serverSend({ ch: 0, t: 'ping' });
+    expect(FakeWebSocket.last.frames[1]).toEqual({ op: 'pong', ch: 0, d: { idleSeconds: 61 } });
+  });
+
+  it('a hidden tab stays away once the server closed its connection, and is back as soon as it is shown', () => {
+    const { socket, setHidden } = setup();
+    const list = collect(socket);
+    const lost = vi.fn();
+    socket.open('exec.open', {}, { onFrame: () => undefined, onConnectionLost: lost });
+    FakeWebSocket.last.serverOpen();
+    setHidden(true);
+    FakeWebSocket.last.serverClose(4402);
+    expect(lost).toHaveBeenCalledWith(true);
+    vi.advanceTimersByTime(60 * 60_000);
+    collect(socket); // a view that opens meanwhile waits too
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    setHidden(false);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    FakeWebSocket.last.serverOpen();
+    expect(FakeWebSocket.last.frames.map((f) => f.op)).toEqual(['visibility', 'watch.open', 'watch.open']);
+    expect(list.frames).toEqual([]);
+  });
+
+  it('a tab that is opened in the background connects when it is shown', () => {
+    const { socket, setHidden } = setup();
+    setHidden(true);
+    socket.connect();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    setHidden(false);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('a tab that is shown does not wait for the next try', () => {
+    const { socket, setHidden } = setup();
+    socket.connect();
+    for (let i = 0; i < 6; i++) {
+      FakeWebSocket.last.serverClose(1006);
+      vi.advanceTimersByTime(30_000);
+    }
+    FakeWebSocket.last.serverClose(1006);
+    const before = FakeWebSocket.instances.length;
+    setHidden(true);
+    setHidden(false);
+    expect(FakeWebSocket.instances).toHaveLength(before + 1);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(before + 1);
+  });
+
+  it('says when a connection was refused, not when one was lost', () => {
+    const { socket } = setup();
+    const refused = vi.fn();
+    const off = socket.onRefused(refused);
+    socket.connect();
+    FakeWebSocket.last.serverOpen();
+    FakeWebSocket.last.serverClose(1006);
+    expect(refused).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    FakeWebSocket.last.serverClose(1006);
+    expect(refused).toHaveBeenCalledOnce();
+    off();
+    vi.advanceTimersByTime(2000);
+    FakeWebSocket.last.serverClose(1006);
+    expect(refused).toHaveBeenCalledOnce();
   });
 });
 

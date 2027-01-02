@@ -23,6 +23,8 @@ const (
 type SessionRow struct {
 	Hash, UserID, CSRFToken string
 	CreatedAt, ExpiresAt    time.Time
+	Connections             int       // browser tabs that are connected
+	ActiveAt                time.Time // when the user last did something, as of the last tab that disconnected; zero → not known
 }
 
 // CredentialRow is one sealed credential. The store never sees plaintext.
@@ -41,8 +43,8 @@ func NewSessions(db *DB) *Sessions { return &Sessions{db: db} }
 // before, which run next to this one during an upgrade and end a session that they believe idle.
 func (s *Sessions) Create(ctx context.Context, hash, userID, csrf string, now, expiresAt time.Time) error {
 	_, err := s.db.Exec(ctx,
-		"INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-		hash, userID, csrf, ms(now), ms(expiresAt), ms(expiresAt))
+		"INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, last_seen_at, expires_at, active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		hash, userID, csrf, ms(now), ms(expiresAt), ms(expiresAt), ms(now))
 	if err != nil {
 		return fmt.Errorf("creating session: %w", err)
 	}
@@ -52,10 +54,10 @@ func (s *Sessions) Create(ctx context.Context, hash, userID, csrf string, now, e
 // Get returns the session or ErrNotFound.
 func (s *Sessions) Get(ctx context.Context, hash string) (SessionRow, error) {
 	var r SessionRow
-	var created, expires int64
+	var created, expires, active int64
 	err := s.db.QueryRow(ctx,
-		"SELECT id_hash, user_id, csrf_token, created_at, expires_at FROM sessions WHERE id_hash = ?", hash).
-		Scan(&r.Hash, &r.UserID, &r.CSRFToken, &created, &expires)
+		"SELECT id_hash, user_id, csrf_token, created_at, expires_at, connections, active_at FROM sessions WHERE id_hash = ?", hash).
+		Scan(&r.Hash, &r.UserID, &r.CSRFToken, &created, &expires, &r.Connections, &active)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SessionRow{}, fmt.Errorf("session: %w", ErrNotFound)
 	}
@@ -63,6 +65,9 @@ func (s *Sessions) Get(ctx context.Context, hash string) (SessionRow, error) {
 		return SessionRow{}, fmt.Errorf("reading session: %w", err)
 	}
 	r.CreatedAt, r.ExpiresAt = fromMS(created), fromMS(expires)
+	if active > 0 {
+		r.ActiveAt = fromMS(active)
+	}
 	return r, nil
 }
 
@@ -81,7 +86,7 @@ const sessionEnded = "kubelook_session_ended"
 // Delete removes the session and, by cascade, its credentials, and tells the other replicas. Deleting a missing session
 // is not an error.
 func (s *Sessions) Delete(ctx context.Context, hash string) error {
-	if _, err := s.deleteAndTell(ctx, hash, "DELETE FROM sessions WHERE id_hash = ?", hash); err != nil {
+	if _, err := s.changeAndTell(ctx, hash, "DELETE FROM sessions WHERE id_hash = ?", hash); err != nil {
 		return fmt.Errorf("deleting session: %w", err)
 	}
 	return nil
@@ -90,10 +95,14 @@ func (s *Sessions) Delete(ctx context.Context, hash string) error {
 // unused is the condition on a session that no unfinished job needs: a job keeps the credentials of its session.
 const unused = "NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.session_hash = sessions.id_hash AND jobs.status IN ('queued', 'running'))"
 
-// DeleteIfOver removes the session when its time is over and no job needs it any more. It reports whether the session
-// is gone.
-func (s *Sessions) DeleteIfOver(ctx context.Context, hash string, now time.Time) (gone bool, err error) {
-	deleted, err := s.deleteAndTell(ctx, hash, "DELETE FROM sessions WHERE id_hash = ? AND expires_at <= ? AND "+unused, hash, ms(now))
+// over is the condition on a session whose time is over, or that no tab is connected for and nobody used for a while.
+// Its arguments are now, and the time of the last use that is too long ago.
+const over = "(expires_at <= ? OR (connections <= 0 AND active_at > 0 AND active_at <= ?))"
+
+// DeleteIfOver removes the session when it is over and no job needs it any more; idle is how long it may go unused.
+// It reports whether the session is gone.
+func (s *Sessions) DeleteIfOver(ctx context.Context, hash string, now time.Time, idle time.Duration) (gone bool, err error) {
+	deleted, err := s.changeAndTell(ctx, hash, "DELETE FROM sessions WHERE id_hash = ? AND "+over+" AND "+unused, hash, ms(now), ms(now.Add(-idle)))
 	if err != nil {
 		return false, fmt.Errorf("deleting session: %w", err)
 	}
@@ -107,7 +116,7 @@ func (s *Sessions) DeleteIfOver(ctx context.Context, hash string, now time.Time)
 	return false, err
 }
 
-func (s *Sessions) deleteAndTell(ctx context.Context, hash, query string, args ...any) (deleted bool, err error) {
+func (s *Sessions) changeAndTell(ctx context.Context, hash, query string, args ...any) (changed bool, err error) {
 	err = s.db.InTx(ctx, func(tx *Tx) error {
 		res, err := tx.Exec(ctx, query, args...)
 		if err != nil {
@@ -117,27 +126,101 @@ func (s *Sessions) deleteAndTell(ctx context.Context, hash, query string, args .
 		if err != nil {
 			return err
 		}
-		deleted = n > 0
-		if deleted && s.db.Dialect() == Postgres {
+		changed = n > 0
+		if changed && s.db.Dialect() == Postgres {
 			_, err = tx.Exec(ctx, "SELECT pg_notify(?, ?)", sessionEnded, hash) // sent with the commit
 		}
 		return err
 	})
-	return deleted, err
+	return changed, err
 }
 
-// DeleteExpired removes the sessions whose time is over, except those that an unfinished job needs.
-func (s *Sessions) DeleteExpired(ctx context.Context, now time.Time) error {
-	if _, err := s.db.Exec(ctx, "DELETE FROM sessions WHERE expires_at <= ? AND "+unused, ms(now)); err != nil {
-		return fmt.Errorf("deleting expired sessions: %w", err)
+// DeleteExpired removes the sessions that are over, except those that an unfinished job needs, and returns their hashes.
+// The other replicas are told.
+func (s *Sessions) DeleteExpired(ctx context.Context, now time.Time, idle time.Duration) ([]string, error) {
+	var gone []string
+	err := s.db.InTx(ctx, func(tx *Tx) error {
+		rows, err := tx.Query(ctx, "DELETE FROM sessions WHERE "+over+" AND "+unused+" RETURNING id_hash", ms(now), ms(now.Add(-idle)))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var h string
+			if err := rows.Scan(&h); err != nil {
+				return err
+			}
+			gone = append(gone, h)
+		}
+		if err := rows.Err(); err != nil || s.db.Dialect() != Postgres {
+			return err
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, h := range gone {
+			if _, err := tx.Exec(ctx, "SELECT pg_notify(?, ?)", sessionEnded, h); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("deleting expired sessions: %w", err)
 	}
-	return nil
+	return gone, nil
 }
 
 // DeleteAll removes every session.
 func (s *Sessions) DeleteAll(ctx context.Context) error {
 	if _, err := s.db.Exec(ctx, "DELETE FROM sessions"); err != nil {
 		return fmt.Errorf("deleting the sessions: %w", err)
+	}
+	return nil
+}
+
+// Connected counts a browser tab that connected. It returns ErrNotFound when the session is gone.
+func (s *Sessions) Connected(ctx context.Context, hash string) error {
+	res, err := s.db.Exec(ctx, "UPDATE sessions SET connections = connections + 1 WHERE id_hash = ?", hash)
+	if ok, err := won(res, err, "counting a connection"); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("session: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// Disconnected uncounts a browser tab, and keeps when the user last did something in it (zero: not known).
+func (s *Sessions) Disconnected(ctx context.Context, hash string, active time.Time) error {
+	var at int64
+	if !active.IsZero() {
+		at = ms(active)
+	}
+	_, err := s.db.Exec(ctx, `UPDATE sessions SET connections = CASE WHEN connections > 0 THEN connections - 1 ELSE 0 END,
+active_at = CASE WHEN active_at < ? THEN ? ELSE active_at END WHERE id_hash = ?`, at, at, hash)
+	if err != nil {
+		return fmt.Errorf("uncounting a connection: %w", err)
+	}
+	return nil
+}
+
+// ForgetConnections uncounts every tab of a database file, which has one replica: a crash leaves tabs counted. When their
+// users last did something is not known, so their time starts again. With a server it does nothing: others have tabs.
+func (s *Sessions) ForgetConnections(ctx context.Context, now time.Time) error {
+	if s.db.Dialect() != SQLite {
+		return nil
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE sessions SET connections = 0, active_at = ? WHERE connections > 0", ms(now)); err != nil {
+		return fmt.Errorf("uncounting connections: %w", err)
+	}
+	return nil
+}
+
+// EndNow makes now the end of the session and tells the other replicas. It stays until DeleteIfOver removes it.
+func (s *Sessions) EndNow(ctx context.Context, hash string, now time.Time) error {
+	_, err := s.changeAndTell(ctx, hash, "UPDATE sessions SET expires_at = ? WHERE id_hash = ? AND expires_at > ?", ms(now), hash, ms(now))
+	if err != nil {
+		return fmt.Errorf("ending session: %w", err)
 	}
 	return nil
 }

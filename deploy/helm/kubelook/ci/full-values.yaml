@@ -15,7 +15,9 @@ database:
 persistence:
   enabled: false
 session:
+  idleTimeout: 10m
   maxLifetime: 2h
+  hiddenTabTimeout: 1m
 auth:
   restrictSignIn: false
   google:

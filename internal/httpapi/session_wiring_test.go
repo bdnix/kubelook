@@ -28,7 +28,7 @@ func withSessions(t *testing.T) (*harness, string, string) {
 	require.NoError(t, err)
 	h.deps.Sessions = session.NewManager(session.Deps{
 		Store: store.NewSessions(db), Clock: h.fake, Rand: testutil.Rand("seed"), Log: h.deps.Log,
-		MaxLifetime: 12 * time.Hour,
+		IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour,
 	})
 	id, s, err := h.deps.Sessions.Create(t.Context(), user.ID)
 	require.NoError(t, err)

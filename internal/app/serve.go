@@ -155,8 +155,6 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		if err := tidyLocal(ctx, cfg, db, o.Clock); err != nil {
 			return fail(err)
 		}
-	} else if err := store.NewSessions(db).DeleteExpired(ctx, o.Clock.Now()); err != nil {
-		return fail(err)
 	}
 
 	sealer, err := crypto.NewSealer(cfg.EncryptionKey, o.Rand)
@@ -165,8 +163,11 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	}
 	mgr := session.NewManager(session.Deps{
 		Store: store.NewSessions(db), Clock: o.Clock, Rand: o.Rand, Log: log,
-		MaxLifetime: cfg.Session.MaxLifetime.D(), CookieSecure: cfg.CookieSecure(),
+		IdleTimeout: cfg.Session.IdleTimeout.D(), MaxLifetime: cfg.Session.MaxLifetime.D(), CookieSecure: cfg.CookieSecure(),
 	})
+	if err := mgr.Start(ctx); err != nil {
+		return fail(err)
+	}
 	c := &components{
 		log: log, db: db, sealer: sealer, sessions: mgr, egressProxy: tunnel,
 		users: store.NewUsers(db, o.Clock, store.NewID),
@@ -260,7 +261,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	for _, h := range helm.NewJobHandlers(helmService.JobDeps()) {
 		c.jobs.Register(h)
 	}
-	c.ws = ws.NewMux(ws.Deps{Clock: o.Clock, Log: log, Sessions: mgr, PublicHost: publicURL.Host, Fail: httpapi.ErrorWriter(log), Metrics: c.metrics})
+	c.ws = ws.NewMux(ws.Deps{Clock: o.Clock, Log: log, Sessions: mgr, HiddenTimeout: cfg.Session.HiddenTabTimeout.D(), PublicHost: publicURL.Host, Fail: httpapi.ErrorWriter(log), Metrics: c.metrics})
 	c.ws.Register("watch.open", c.hub.Factory())
 	c.ws.Register("map.open", resourcemap.Factory(resourcemap.Deps{Source: c.hub, Clients: kubeClients, Access: access, Clock: o.Clock}))
 	c.ws.Register("logs.open", logs.NewFactory(logs.Deps{

@@ -43,7 +43,7 @@ func NewLocal(o LocalOptions) (*Config, error) {
 	c := &Config{Local: &o.Local}
 	c.Server.ListenAddress = o.Address
 	c.Server.PublicURL = "http://" + o.Address
-	c.Session.MaxLifetime = Duration(localSession)
+	c.Session.IdleTimeout, c.Session.MaxLifetime = Duration(localSession), Duration(localSession)
 	c.Vault.Address = o.VaultAddress
 	c.Kubeconfig.Enabled = &off // their kubeconfigs are read where they are
 	c.NodeShell.Enabled = &on   // with their own rights, as kubectl debug would

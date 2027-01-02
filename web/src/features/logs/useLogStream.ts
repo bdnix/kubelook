@@ -37,6 +37,10 @@ export interface LogStream {
 const sourceKey = (pod: string | undefined, container: string | undefined) =>
   `${pod ?? ''}/${container ?? ''}`;
 
+/** Shown when the log moved on so far while the tab was not connected that lines are missing. */
+export const GAP_NOTICE =
+  'Some lines are missing: the cluster deleted them while this tab was not connected.';
+
 /** Lines asked for per history request. */
 export const HISTORY_STEP = 500;
 
@@ -88,6 +92,7 @@ export function useLogStream(request: LogRequest | undefined, maxLines: number):
 
     let last: Last | undefined;
     let skipping: Last | undefined; // lines already seen before a reconnect
+    let kept = false; // a line from before is still in the log
 
     const publish = () => {
       if (!pausedRef.current) setLines(buffer.current);
@@ -99,9 +104,14 @@ export function useLogStream(request: LogRequest | undefined, maxLines: number):
         if (skipping) {
           const older = Date.parse(l.ts) < Date.parse(skipping.ts);
           const same = l.ts === skipping.ts && l.text === skipping.text;
-          if (older) continue;
+          if (older) {
+            kept = true;
+            continue;
+          }
           skipping = undefined;
           if (same) continue;
+          // Kubernetes sends everything since the second of the last line. Without that line, it has thrown some away.
+          if (!kept && !sources) setNotice(GAP_NOTICE); // of several logs, the last line says nothing about the others
         }
         out.push(l);
       }
@@ -146,6 +156,7 @@ export function useLogStream(request: LogRequest | undefined, maxLines: number):
             case 'opened':
               setStatus('streaming');
               skipping = last;
+              kept = false;
               break;
             case 'lines': {
               const fresh = accept(d.lines ?? []);

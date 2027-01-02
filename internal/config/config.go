@@ -96,10 +96,12 @@ var DefaultDatabaseURL = "sqlite:///data/kubelook.db"
 
 // Session holds session lifetimes.
 type Session struct {
-	// IdleTimeout has no effect any more. It is read so that a configuration that has it still loads.
+	// IdleTimeout is how long a user may do nothing before the session ends.
 	IdleTimeout Duration `json:"idleTimeout"`
-	// MaxLifetime is how long a session lasts, whatever the user does.
+	// MaxLifetime is the longest a session lasts, whatever the user does.
 	MaxLifetime Duration `json:"maxLifetime"`
+	// HiddenTabTimeout is how long a browser tab that is not visible stays connected.
+	HiddenTabTimeout Duration `json:"hiddenTabTimeout"`
 }
 
 // Auth holds sign-in settings.
@@ -317,6 +319,8 @@ func orDefault[T comparable](v *T, d T) {
 
 func (c *Config) applyDefaults() {
 	orDefault(&c.Server.ListenAddress, ":8080")
+	orDefault(&c.Session.IdleTimeout, Duration(30*time.Minute))
+	orDefault(&c.Session.HiddenTabTimeout, Duration(3*time.Minute))
 	orDefault(&c.Session.MaxLifetime, Duration(6*time.Hour))
 	orDefault(&c.Auth.Google.IssuerURL, "https://accounts.google.com")
 	orDefault(&c.Auth.GitHub.BaseURL, "https://github.com")
@@ -387,6 +391,14 @@ func (c *Config) validate() error {
 	case len(c.EncryptionKey) != 32:
 		add("%s must decode to 32 bytes, got %d", EnvEncryptionKey, len(c.EncryptionKey))
 	}
+	for name, d := range map[string]Duration{
+		"session.idleTimeout": c.Session.IdleTimeout, "session.maxLifetime": c.Session.MaxLifetime,
+		"session.hiddenTabTimeout": c.Session.HiddenTabTimeout, "shell.idleTimeout": c.Shell.IdleTimeout,
+	} {
+		if d < 0 {
+			add("%s must not be negative", name)
+		}
+	}
 	switch c.Helm.Version {
 	case 4:
 	case 3:
@@ -423,9 +435,6 @@ func (c *Config) validate() error {
 	}
 
 	c.warnings = nil
-	if c.Session.IdleTimeout != 0 {
-		c.warnings = append(c.warnings, "session.idleTimeout has no effect any more: a session ends session.maxLifetime after the sign-in. Remove the setting; a later version will not know it")
-	}
 	if c.Auth.Restrict() {
 		if c.Auth.Google.ClientID != "" && len(c.Auth.Google.AllowedDomains) == 0 {
 			c.warnings = append(c.warnings, "auth.restrictSignIn is true but auth.google.allowedDomains is empty: Google sign-in is refused until a domain is listed")

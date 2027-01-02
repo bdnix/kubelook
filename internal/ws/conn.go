@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -32,7 +33,8 @@ type Conn struct {
 	metrics Metrics  // nil → nothing is reported
 	kinds   sync.Map // channel number → kind ("watch", "logs", …), for the metrics
 
-	hidden atomic.Bool
+	hidden      atomic.Bool
+	hiddenSince atomic.Int64 // unix nanoseconds; only meaningful while hidden
 
 	mu        sync.Mutex
 	channels  map[int]Channel
@@ -42,6 +44,8 @@ type Conn struct {
 	nextSub   int
 	closeOnce sync.Once
 	lastPong  atomic.Int64 // unix nanoseconds of the last pong (or of the connection)
+	connected time.Time
+	active    atomic.Int64 // unix nanoseconds of the last thing the user did, as the browser says; 0 → it did not say
 }
 
 // Session returns the signed-in session of the connection.
@@ -65,6 +69,9 @@ func (c *Conn) OnVisibility(fn func(hidden bool)) (cancel func()) {
 }
 
 func (c *Conn) setHidden(h bool) {
+	if h && !c.hidden.Load() {
+		c.hiddenSince.Store(c.mux.d.Clock.Now().UnixNano())
+	}
 	c.hidden.Store(h)
 	c.mu.Lock()
 	subs := make([]func(bool), 0, len(c.visSubs))
@@ -75,6 +82,23 @@ func (c *Conn) setHidden(h bool) {
 	for _, f := range subs {
 		f(h)
 	}
+}
+
+// setIdle takes in how long the user has done nothing, in any tab of the browser.
+func (c *Conn) setIdle(d json.RawMessage) {
+	var v struct {
+		IdleSeconds *float64 `json:"idleSeconds"`
+	}
+	if json.Unmarshal(d, &v) != nil || v.IdleSeconds == nil || *v.IdleSeconds < 0 || *v.IdleSeconds > maxIdleSeconds {
+		return
+	}
+	c.active.Store(c.mux.d.Clock.Now().Add(-time.Duration(*v.IdleSeconds * float64(time.Second))).UnixNano())
+}
+
+// lastActive is when the user last did something, as far as the browser said.
+func (c *Conn) lastActive() (at time.Time, known bool) {
+	ns := c.active.Load()
+	return time.Unix(0, ns), ns != 0
 }
 
 func encode(ch int, typ string, d any) (item, error) {

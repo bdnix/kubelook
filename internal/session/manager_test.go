@@ -41,7 +41,7 @@ func newEnv(t *testing.T, secure bool) env {
 	st := store.NewSessions(db)
 	m := session.NewManager(session.Deps{
 		Store: st, Clock: fake, Rand: testutil.Rand("seed"), Log: nopLogger(),
-		MaxLifetime: 12 * time.Hour, CookieSecure: secure,
+		IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour, CookieSecure: secure,
 	})
 	return env{m: m, fake: fake, db: db, store: st, userID: u.ID}
 }
@@ -144,44 +144,108 @@ func TestLoad_NoCookieOrUnknownCookie_ErrUnauthenticated(t *testing.T) {
 	}
 }
 
-func TestLoad_WritesNothing_AndTheSessionLastsItsTimeWhateverTheUserDoes(t *testing.T) {
+// left disconnects the only tab; the user last did something at the given time.
+func (e env) left(t *testing.T, s session.Session, active time.Time) {
+	t.Helper()
+	require.NoError(t, e.m.Connected(t.Context(), s.Hash))
+	e.m.Disconnected(t.Context(), s.Hash, active)
+}
+
+func TestLoad_AfterTheLastTabIsGone_TheSessionLastsTheIdleTime(t *testing.T) {
 	e := newEnv(t, false)
 	id, s, _ := e.m.Create(t.Context(), e.userID)
-	closed := make(chan struct{}, 1)
-	e.m.Registry().Register(s.Hash, session.Streams, func() error { closed <- struct{}{}; return nil })
-	changes := func() (n int) {
-		require.NoError(t, e.db.QueryRow(t.Context(), "SELECT last_seen_at FROM sessions").Scan(&n))
-		return n
-	}
-	before := changes()
-
-	e.fake.Advance(11 * time.Hour) // nobody touched it
-	_, err := e.m.Load(t.Context(), e.request(id))
-	require.NoError(t, err)
-	assert.Equal(t, before, changes())
-	testutil.NoRecv(t, closed)
-
 	e.fake.Advance(time.Hour)
-	testutil.Recv(t, closed)
+	e.left(t, s, t0.Add(50*time.Minute)) // 10 minutes ago
+	e.fake.Advance(19 * time.Minute)
+	for range 3 {
+		_, err := e.m.Load(t.Context(), e.request(id))
+		require.NoError(t, err, "requests are no use, and no harm")
+	}
+	e.fake.Advance(time.Minute)
+	_, err := e.m.Load(t.Context(), e.request(id))
+	require.ErrorIs(t, err, apperr.ErrUnauthenticated)
 	_, err = e.store.Get(t.Context(), s.Hash)
-	require.ErrorIs(t, err, store.ErrNotFound, "gone with nobody asking for it")
-	_, err = e.m.Load(t.Context(), e.request(id))
-	assert.ErrorIs(t, err, apperr.ErrUnauthenticated)
+	assert.ErrorIs(t, err, store.ErrNotFound, "with its credentials")
 }
 
-func TestLoad_ASessionOfAnotherReplica_EndsInTimeHereToo(t *testing.T) {
+func TestLoad_WhileAnyTabIsConnected_TheSessionGoesOn(t *testing.T) {
 	e := newEnv(t, false)
 	id, s, _ := e.m.Create(t.Context(), e.userID)
-	other := session.NewManager(session.Deps{Store: e.store, Clock: e.fake, Rand: testutil.Rand("other"), Log: nopLogger(), MaxLifetime: 12 * time.Hour})
-	_, err := other.Load(t.Context(), e.request(id))
-	require.NoError(t, err)
-	closed := make(chan struct{}, 1)
-	other.Registry().Register(s.Hash, session.Streams, func() error { closed <- struct{}{}; return nil })
-	e.fake.Advance(12 * time.Hour)
-	testutil.Recv(t, closed)
+	require.NoError(t, e.m.Connected(t.Context(), s.Hash)) // on any replica
+	e.left(t, s, t0)
+	e.fake.Advance(5 * time.Hour)
+	_, err := e.m.Load(t.Context(), e.request(id))
+	require.NoError(t, err, "its connection looks after it")
+	e.fake.Advance(7 * time.Hour)
+	_, err = e.m.Load(t.Context(), e.request(id))
+	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "but not for ever")
 }
 
-func TestLoad_AfterTheEnd_WithoutATimer_IsRefused(t *testing.T) {
+func TestLoad_WritesNothing(t *testing.T) {
+	e := newEnv(t, false)
+	id, s, _ := e.m.Create(t.Context(), e.userID)
+	before, err := e.store.Get(t.Context(), s.Hash)
+	require.NoError(t, err)
+	for range 20 {
+		e.fake.Advance(time.Minute)
+		_, err := e.m.Load(t.Context(), e.request(id))
+		require.NoError(t, err)
+	}
+	after, err := e.store.Get(t.Context(), s.Hash)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+func TestEndIfIdle(t *testing.T) {
+	for name, tc := range map[string]struct {
+		after, idle time.Duration
+		want        bool
+	}{
+		"in use":                       {5 * time.Hour, time.Minute, false},
+		"almost idle":                  {time.Hour, 30*time.Minute - time.Second, false},
+		"idle":                         {time.Hour, 30 * time.Minute, true},
+		"its time is over, while used": {12 * time.Hour, 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, false)
+			id, s, _ := e.m.Create(t.Context(), e.userID)
+			require.NoError(t, e.m.Connected(t.Context(), s.Hash))
+			require.NoError(t, e.m.Connected(t.Context(), s.Hash)) // another tab is no excuse: idle is of all tabs
+			closed := make(chan struct{}, 1)
+			e.m.Registry().Register(s.Hash, session.Streams, func() error { closed <- struct{}{}; return nil })
+			e.fake.Advance(tc.after)
+			assert.Equal(t, tc.want, e.m.EndIfIdle(t.Context(), s, e.fake.Now().Add(-tc.idle)))
+			_, err := e.m.Load(t.Context(), e.request(id))
+			if !tc.want {
+				require.NoError(t, err)
+				testutil.NoRecv(t, closed)
+				return
+			}
+			require.ErrorIs(t, err, apperr.ErrUnauthenticated)
+			testutil.Recv(t, closed)
+		})
+	}
+}
+
+func TestStart_AfterACrash_TheTabsAreForgotten(t *testing.T) {
+	e := newEnv(t, false)
+	_, s, _ := e.m.Create(t.Context(), e.userID)
+	require.NoError(t, e.m.Connected(t.Context(), s.Hash))
+	require.NoError(t, e.store.Create(t.Context(), "old", e.userID, "c", t0.Add(-time.Hour), t0))
+	e.fake.Advance(time.Minute)
+	require.NoError(t, e.m.Start(t.Context()))
+	_, err := e.store.Get(t.Context(), "old")
+	require.ErrorIs(t, err, store.ErrNotFound)
+	row, err := e.store.Get(t.Context(), s.Hash)
+	require.NoError(t, err)
+	if e.db.Dialect() == store.SQLite {
+		assert.Zero(t, row.Connections)
+	}
+	require.NoError(t, e.db.Close())
+	require.Error(t, e.m.Start(t.Context()))
+}
+
+func TestLoad_AfterTheEnd_IsRefused(t *testing.T) {
 	e := newEnv(t, false)
 	require.NoError(t, e.store.Create(t.Context(), session.Hash("old"), e.userID, "c", t0.Add(-time.Hour), t0))
 	_, err := e.m.Load(t.Context(), e.request("old"))
@@ -193,10 +257,13 @@ func TestLoad_AfterTheEnd_WithoutATimer_IsRefused(t *testing.T) {
 func TestCreate_RemovesTheSessionsThatAreOver(t *testing.T) {
 	e := newEnv(t, false)
 	require.NoError(t, e.store.Create(t.Context(), "old", e.userID, "c", t0.Add(-time.Hour), t0))
+	closed := make(chan struct{}, 1)
+	e.m.Registry().Register("old", "v:prod", func() error { closed <- struct{}{}; return nil })
 	_, _, err := e.m.Create(t.Context(), e.userID)
 	require.NoError(t, err)
 	_, err = e.store.Get(t.Context(), "old")
-	assert.ErrorIs(t, err, store.ErrNotFound)
+	require.ErrorIs(t, err, store.ErrNotFound)
+	testutil.Recv(t, closed)
 }
 
 func TestExpire_ARunningJobKeepsTheCredentialsButNoStream(t *testing.T) {
@@ -215,6 +282,7 @@ func TestExpire_ARunningJobKeepsTheCredentialsButNoStream(t *testing.T) {
 	testutil.NoRecv(t, closed)
 
 	e.fake.Advance(12 * time.Hour)
+	e.m.Expire(t.Context(), s.Hash)
 	assert.Equal(t, session.Streams, testutil.Recv(t, closed))
 	testutil.NoRecv(t, closed)
 	_, err := e.store.Get(t.Context(), s.Hash)
@@ -293,7 +361,7 @@ func TestRunSignOuts_ClosesWhatIsOpenForASessionThatEndedElsewhere(t *testing.T)
 // listening is a manager that hears of ended sessions through listen.
 func (e env) listening(listen func(ctx context.Context, ready func(), ended func(string)) error) *session.Manager {
 	return session.NewManager(session.Deps{
-		Store: e.store, Clock: e.fake, Rand: testutil.Rand("l"), Log: nopLogger(), MaxLifetime: 12 * time.Hour, Listen: listen,
+		Store: e.store, Clock: e.fake, Rand: testutil.Rand("l"), Log: nopLogger(), IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour, Listen: listen,
 	})
 }
 
@@ -313,7 +381,7 @@ func TestRunSignOuts_AfterALostConnection_ListensAgainAndLooksUpWhatItMissed(t *
 	m.Registry().Register(s.Hash, "stream", func() error { closed <- "stream"; return nil })
 	ctx, cancel := contextWithCancel(t)
 	done := runAsync(func() { m.RunSignOuts(ctx) })
-	e.fake.BlockUntil(2)                                    // the end of the session, and the wait
+	e.fake.BlockUntil(1)
 	require.NoError(t, e.store.Delete(t.Context(), s.Hash)) // nobody listens now
 	testutil.NoRecv(t, closed)
 	e.fake.Advance(5 * time.Second)
@@ -333,7 +401,7 @@ func TestRunSignOuts_WithoutNotifications_LooksEveryFiveSeconds(t *testing.T) {
 	}
 	ctx, cancel := contextWithCancel(t)
 	done := runAsync(func() { m.RunSignOuts(ctx) })
-	e.fake.BlockUntil(3) // the ends of the two sessions, and the ticker
+	e.fake.BlockUntil(1)
 	require.NoError(t, e.store.Delete(t.Context(), gone.Hash))
 	e.fake.Advance(5 * time.Second)
 	assert.Equal(t, "gone", testutil.Recv(t, closed))
@@ -358,7 +426,8 @@ func TestExpire_TheDatabaseFails_TheStreamsCloseAllTheSame(t *testing.T) {
 	closed := make(chan string, 2)
 	e.m.Registry().Register(s.Hash, session.Streams, func() error { closed <- "stream"; return errors.New("already gone") })
 	require.NoError(t, e.db.Close())
-	e.fake.Advance(12 * time.Hour)
+	e.fake.Advance(time.Hour)
+	assert.True(t, e.m.EndIfIdle(t.Context(), s, t0))
 	assert.Equal(t, "stream", testutil.Recv(t, closed))
 }
 
@@ -371,7 +440,7 @@ func TestRunSignOuts_TheDatabaseFails_NothingIsClosedOnASuspicion(t *testing.T) 
 	})
 	ctx, cancel := contextWithCancel(t)
 	done := runAsync(func() { m.RunSignOuts(ctx) })
-	e.fake.BlockUntil(2)
+	e.fake.BlockUntil(1)
 	closed := make(chan string, 1)
 	m.Registry().Register(s.Hash, "stream", func() error { closed <- "stream"; return nil })
 	require.NoError(t, e.db.Close())
