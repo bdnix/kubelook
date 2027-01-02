@@ -21,6 +21,7 @@ import { PageHeader } from '../../components/Page';
 import { conditionStatus } from '../../kinds/columns';
 import { getKind } from '../../kinds/registry';
 import { useNow } from '../../lib/clock';
+import { useOnScreen } from '../../lib/useOnScreen';
 import { getString } from '../../lib/path';
 import { clusterPath } from '../../lib/paths';
 import { parseQuantity } from '../../lib/quantity';
@@ -31,6 +32,7 @@ import { useReleases } from '../helm/api';
 import { memoryText } from '../metrics/columns';
 import { cores, UsageChart } from '../metrics/MetricsPanel';
 import { useNodeMetrics, usePodMetrics, useSeries, type SeriesAnswer } from '../metrics/useMetrics';
+import { UsageRefresh } from '../metrics/UsageRefresh';
 import { useModules } from '../modules/useModules';
 import { useVaultSecretHealth } from '../vaultsecrets/useVaultSecretHealth';
 import { LatestEvents, NeedsAttention, NodeTable, NowByNamespace, Platform, type Part } from './panels';
@@ -143,9 +145,11 @@ export function OverviewPage({ cluster }: { cluster: string }) {
   const platform = usePlatform(cluster);
   const nodeUse = useNodeMetrics(cluster);
   const podUse = usePodMetrics(cluster, '');
-  const cpu = useSeries(cluster, { metric: 'cpu', by: 'node', minutes });
-  const memory = useSeries(cluster, { metric: 'memory', by: 'node', minutes });
-  const byNamespace = useSeries(cluster, { metric: 'cpu', by: 'namespace', minutes });
+  const [tiles, tilesOnScreen] = useOnScreen();
+  const cpu = useSeries(cluster, { metric: 'cpu', by: 'node', minutes }, tilesOnScreen);
+  const memory = useSeries(cluster, { metric: 'memory', by: 'node', minutes }, tilesOnScreen);
+  // The chart below refreshes it; here it only says whether there is one.
+  const byNamespace = useSeries(cluster, { metric: 'cpu', by: 'namespace', minutes }, false);
 
   const [pods, nodes, events] = [shown(podList), shown(nodeList), shown(eventList)];
   if (!pods && !nodes && !events) {
@@ -199,6 +203,7 @@ export function OverviewPage({ cluster }: { cluster: string }) {
   return (
     <>
       <PageHeader title="Overview" note={facts.join(' · ')}>
+        <UsageRefresh cluster={cluster} />
         {history && (
           <SegmentedControl
             size="xs"
@@ -210,7 +215,7 @@ export function OverviewPage({ cluster }: { cluster: string }) {
         )}
       </PageHeader>
       <div className="dash-page">
-        <Tiles>
+        <Tiles ref={tiles}>
           {nodes && (
             <Tile
               icon={IconServer}

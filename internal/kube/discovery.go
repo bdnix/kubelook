@@ -30,6 +30,8 @@ type Resource struct {
 type Discovery struct {
 	ServerVersion string     `json:"serverVersion"`
 	Resources     []Resource `json:"resources"`
+	// Partial says that a group did not answer and is missing.
+	Partial bool `json:"-"`
 }
 
 // Resolve returns the preferred served version of the resource of the group.
@@ -86,7 +88,7 @@ func BuildDiscovery(c discovery.DiscoveryInterface) (*Discovery, error) {
 	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
 		return nil, fmt.Errorf("discovering the cluster's API: %w", err)
 	}
-	d := &Discovery{}
+	d := &Discovery{Partial: err != nil}
 	if v, verr := c.ServerVersion(); verr == nil && v != nil {
 		d.ServerVersion = v.GitVersion
 	}

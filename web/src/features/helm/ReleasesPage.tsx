@@ -51,7 +51,7 @@ function HelmJobs({ cluster }: { cluster: string }) {
   );
 }
 
-/** The Helm releases of a cluster. Releases cannot be watched, so the list is read every 15 s. */
+/** The Helm releases of a cluster, kept up to date when the user may watch them. */
 export function ReleasesPage({ cluster }: { cluster: string }) {
   const releases = useReleases(cluster);
   const features = useFeatures();
@@ -73,6 +73,11 @@ export function ReleasesPage({ cluster }: { cluster: string }) {
       <div className="kl-stack">
         {installing && <InstallDialog cluster={cluster} onClose={() => setInstalling(false)} />}
         <HelmJobs cluster={cluster} />
+        {!releases.live && releases.data && (
+          <Banner kind="info" action={{ label: 'Read again', onClick: () => void releases.refetch() }}>
+            You may not watch Helm's Secrets in this cluster, so this list does not change by itself.
+          </Banner>
+        )}
         {releases.isError && <Banner kind="error">{releases.error.message}</Banner>}
         {releases.isPending && <Loading lines={6} />}
         {releases.data && releases.data.length === 0 && (

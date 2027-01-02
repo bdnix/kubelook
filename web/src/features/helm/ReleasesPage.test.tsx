@@ -1,7 +1,10 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { FakeWebSocket } from '../../test/FakeWebSocket';
+import { makeSocket } from '../../test/socket';
+import { SocketContext } from '../../ws/context';
 import { renderApp } from '../../test/render';
 import { helmApi, release } from '../../test/helm';
 import { ReleasesPage } from './ReleasesPage';
@@ -13,10 +16,13 @@ vi.mock('../../adapters/monaco/YamlEditor', () => ({
 }));
 
 function mount(api = helmApi()) {
+  const socket = makeSocket();
   renderApp(
-    <Routes>
-      <Route path="/c/:cluster/helm" element={<ReleasesPage cluster="c" />} />
-    </Routes>,
+    <SocketContext.Provider value={socket}>
+      <Routes>
+        <Route path="/c/:cluster/helm" element={<ReleasesPage cluster="c" />} />
+      </Routes>
+    </SocketContext.Provider>,
     { client: api.client, route: '/c/c/helm' },
   );
   return api;
@@ -47,21 +53,33 @@ describe('ReleasesPage', () => {
     expect(await screen.findByText('There are no Helm releases in this cluster.')).toBeInTheDocument();
   });
 
-  describe('polling', () => {
-    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
-    afterEach(() => vi.useRealTimers());
+  it('reads the releases again when one of them changes, and when changes may have been missed', async () => {
+    const api = mount();
+    await screen.findByRole('table', { name: 'Releases' });
+    const reads = () =>
+      api.calls.filter((c) => c.method === 'GET' && c.path.endsWith('/helm/releases')).length;
+    const server = FakeWebSocket.last;
+    act(() => server.serverOpen());
+    const open = server.frames.find((f) => f.op === 'changes.open');
+    expect(open?.d).toEqual({ cluster: 'c', what: 'helm' });
+    const ch = open?.ch ?? 0;
+    act(() => server.serverSend({ ch, t: 'opened' }));
+    expect(reads()).toBe(1);
+    act(() => server.serverSend({ ch, t: 'changed', d: {} }));
+    await waitFor(() => expect(reads()).toBe(2));
+    act(() => server.serverSend({ ch, t: 'opened' })); // the connection was lost, and is back
+    await waitFor(() => expect(reads()).toBe(3));
+  });
 
-    it('reads the releases again every 15 seconds', async () => {
-      const api = mount();
-      await screen.findByRole('table', { name: 'Releases' });
-      const reads = () =>
-        api.calls.filter((c) => c.method === 'GET' && c.path.endsWith('/helm/releases')).length;
-      expect(reads()).toBe(1);
-      await act(() => vi.advanceTimersByTimeAsync(14_000));
-      expect(reads()).toBe(1);
-      await act(() => vi.advanceTimersByTimeAsync(2_000));
-      expect(reads()).toBe(2);
-    });
+  it('says so when the user may not watch the releases, and reads them on request', async () => {
+    const api = mount();
+    await screen.findByRole('table', { name: 'Releases' });
+    act(() => FakeWebSocket.last.serverOpen());
+    act(() => FakeWebSocket.last.serverSend({ ch: 1, t: 'error', d: { code: 'forbidden', message: 'no' } }));
+    expect(await screen.findByText(/this list does not change by itself/)).toBeInTheDocument();
+    const before = api.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Read again' }));
+    await waitFor(() => expect(api.calls.length).toBe(before + 1));
   });
 
   it('opens the details of a release', async () => {

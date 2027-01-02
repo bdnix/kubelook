@@ -19,6 +19,7 @@ import (
 	"github.com/bdnix/kubelook/internal/actions"
 	"github.com/bdnix/kubelook/internal/audit"
 	"github.com/bdnix/kubelook/internal/auth"
+	"github.com/bdnix/kubelook/internal/changes"
 	"github.com/bdnix/kubelook/internal/clock"
 	"github.com/bdnix/kubelook/internal/cluster"
 	"github.com/bdnix/kubelook/internal/config"
@@ -279,6 +280,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		MaxLinesPerSecond: cfg.Logs.MaxLinesPerSecond, HistoryMaxLines: cfg.Logs.HistoryMaxLines,
 		Metrics: c.metrics,
 	}))
+	c.ws.Register("changes.open", changes.NewFactory(changes.Deps{Clients: kubeClients, Clock: o.Clock, Guard: guard, Refusals: c.metrics}))
 	c.ws.Register("exec.open", execs.NewFactory(execs.Deps{
 		Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit,
 		IdleTimeout: time.Duration(cfg.Shell.IdleTimeout), NodeShell: cfg.NodeShell.IsEnabled(), Log: log, Metrics: c.metrics, Guard: guard, Refusals: c.metrics,

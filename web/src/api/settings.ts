@@ -36,7 +36,12 @@ export interface SettingsApi {
 export function useSettings(): SettingsApi {
   const api = useApi();
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: KEY, queryFn: () => api.get<Settings>('/settings'), retry: false });
+  const query = useQuery({
+    queryKey: KEY,
+    queryFn: () => api.get<Settings>('/settings'),
+    staleTime: 60_000,
+    retry: false,
+  });
   const [saving, setSaving] = useState(false);
   // A query that failed starts "pending" again when another component reads it: once settled, always loaded.
   const [settled, setSettled] = useState(false);

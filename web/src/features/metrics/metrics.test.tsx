@@ -1,17 +1,28 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
 import { ApiContext } from '../../api/context';
-import { jsonResponse } from '../../test/render';
+import { jsonResponse, render } from '../../test/render';
+import { UsageRefresh } from './UsageRefresh';
 import { cpuText, memoryText, metricsColumns } from './columns';
-import { MAX_SERIES_NAMES, METRICS_POLL_MS, useNodeMetrics, usePodMetrics, useSeries } from './useMetrics';
+import { MAX_SERIES_NAMES, useNodeMetrics, usePodMetrics, useSeries } from './useMetrics';
 
 afterEach(() => {
   vi.useRealTimers();
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
+
+function wrapperOf(fetch: (url: string) => Promise<Response>) {
+  const queries = new QueryClient();
+  const client = createClient({ fetch });
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queries}>
+      <ApiContext.Provider value={client}>{children}</ApiContext.Provider>
+    </QueryClientProvider>
+  );
+}
 
 function setup(answer: () => unknown) {
   const urls: string[] = [];
@@ -19,12 +30,7 @@ function setup(answer: () => unknown) {
     urls.push(url);
     return Promise.resolve(jsonResponse(answer()));
   });
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={new QueryClient()}>
-      <ApiContext.Provider value={createClient({ fetch })}>{children}</ApiContext.Provider>
-    </QueryClientProvider>
-  );
-  return { wrapper, urls, fetch };
+  return { wrapper: wrapperOf(fetch), urls, fetch };
 }
 
 describe('usePodMetrics and useNodeMetrics', () => {
@@ -34,7 +40,7 @@ describe('usePodMetrics and useNodeMetrics', () => {
       items: [{ namespace: 'ns', name: 'web', cpuMillicores: 250, memoryBytes: 1024 }],
     }));
     const { result } = renderHook(() => usePodMetrics('v:prod', 'ns'), { wrapper });
-    await waitFor(() => expect(result.current.data?.available).toBe(true));
+    await waitFor(() => expect(result.current.available).toBe(true));
     expect(urls[0]).toBe('/api/v1/clusters/v%3Aprod/metrics/pods?namespace=ns');
     expect(result.current.byKey.get('ns/web')).toMatchObject({ cpuMillicores: 250 });
 
@@ -43,7 +49,7 @@ describe('usePodMetrics and useNodeMetrics', () => {
       items: [{ name: 'n1', cpuMillicores: 1, memoryBytes: 2 }],
     }));
     const n = renderHook(() => useNodeMetrics('v:prod'), { wrapper: nodes.wrapper });
-    await waitFor(() => expect(n.result.current.data?.available).toBe(true));
+    await waitFor(() => expect(n.result.current.available).toBe(true));
     expect(nodes.urls[0]).toBe('/api/v1/clusters/v%3Aprod/metrics/nodes');
     expect(n.result.current.byKey.get('n1')).toMatchObject({ memoryBytes: 2 });
   });
@@ -54,31 +60,45 @@ describe('usePodMetrics and useNodeMetrics', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('polls every 30 seconds while the page is visible, and not while it is hidden', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { wrapper, fetch } = setup(() => ({ available: true, items: [] }));
-    renderHook(() => usePodMetrics('v:prod', ''), { wrapper });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(METRICS_POLL_MS).toBe(30_000);
-    await vi.advanceTimersByTimeAsync(METRICS_POLL_MS + 100);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-    act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    await vi.advanceTimersByTimeAsync(METRICS_POLL_MS * 4);
-    expect(fetch).toHaveBeenCalledTimes(2);
-
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
-    act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    await vi.advanceTimersByTimeAsync(METRICS_POLL_MS + 100);
-    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(2));
+  it('reads each of the chosen namespaces, and nothing else', async () => {
+    const urls: string[] = [];
+    const fetch = vi.fn((url: string) => {
+      urls.push(url);
+      const namespace = new URL(url, 'http://x').searchParams.get('namespace') ?? '';
+      const items = [{ namespace, name: 'web', cpuMillicores: 1, memoryBytes: 2 }];
+      return Promise.resolve(jsonResponse({ available: true, items }));
+    });
+    const wrapper = wrapperOf(fetch);
+    const { result } = renderHook(() => usePodMetrics('c', ['a', 'b']), { wrapper });
+    await waitFor(() => expect([...result.current.byKey.keys()]).toEqual(['a/web', 'b/web']));
+    expect(urls).toEqual([
+      '/api/v1/clusters/c/metrics/pods?namespace=a',
+      '/api/v1/clusters/c/metrics/pods?namespace=b',
+    ]);
   });
 
-  it('an unavailable answer is data, not an error', async () => {
-    const { wrapper } = setup(() => ({ available: false, items: [] }));
-    const { result } = renderHook(() => usePodMetrics('v:prod', ''), { wrapper });
-    await waitFor(() => expect(result.current.data?.available).toBe(false));
-    expect(result.current.byKey.size).toBe(0);
+  it('are read once, and again only when somebody asks', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { wrapper, fetch } = setup(() => ({ available: true, items: [] }));
+    const Page = () => {
+      usePodMetrics('v:prod', '');
+      return <UsageRefresh cluster="v:prod" />;
+    };
+    render(wrapper({ children: <Page /> }));
+    const button = await screen.findByRole('button', { name: 'Read CPU and memory again' });
+    expect(screen.getByText(/^CPU and memory of \d\d:\d\d:\d\d$/)).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+
+  it('a cluster without such numbers has no button for them', async () => {
+    const { wrapper, fetch } = setup(() => ({ available: false, items: [] }));
+    const Page = () => <UsageRefresh cluster={usePodMetrics('v:prod', '').available ? 'x' : 'v:prod'} />;
+    render(wrapper({ children: <Page /> }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
 
@@ -125,5 +145,60 @@ describe('useSeries', () => {
     expect(url.searchParams.get('names')?.split(',')).toHaveLength(MAX_SERIES_NAMES);
     expect(url.searchParams.get('namespace')).toBe('ns');
     expect(url.searchParams.get('minutes')).toBe('360');
+  });
+
+  describe('refreshes', () => {
+    beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+    const STEP = 30;
+    const answer = () => ({
+      available: true,
+      times: [1000, 1000 + STEP],
+      series: [{ name: 'a', values: [1, 2] }],
+    });
+    const mount = (given = answer as () => unknown) => {
+      const { wrapper, fetch } = setup(given);
+      const hook = renderHook(({ on }) => useSeries('c', { metric: 'cpu', by: 'node' }, on), {
+        wrapper,
+        initialProps: { on: true },
+      });
+      return { ...hook, fetch };
+    };
+    const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+
+    it('when there is a new point, and not before', async () => {
+      const { fetch } = mount();
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      await pass(STEP - 2);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await pass(4);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('not while the chart cannot be seen, and at once when it can again', async () => {
+      const { fetch, rerender } = mount();
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      rerender({ on: false });
+      await pass(600);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      rerender({ on: true });
+      await pass(2);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('not in a hidden tab', async () => {
+      const { fetch } = mount();
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      await pass(600);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('never without a Prometheus', async () => {
+      const { fetch } = mount(() => ({ available: false, times: [], series: [] }));
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      await pass(3600);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

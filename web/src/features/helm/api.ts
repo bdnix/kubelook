@@ -62,20 +62,9 @@ export interface HelmAction {
   revision?: number;
 }
 
-export const RELEASES_POLL_MS = 15_000;
-
 const base = (cluster: string) => `/clusters/${encodeURIComponent(cluster)}/helm`;
 
-/** Helm releases cannot be watched: the list is read again every 15 s while the tab is visible. */
-export function useReleases(cluster: string) {
-  const api = useApi();
-  return useQuery({
-    queryKey: ['helm', cluster, 'releases'],
-    queryFn: async () => (await api.get<{ releases: HelmRelease[] }>(`${base(cluster)}/releases`)).releases,
-    refetchInterval: RELEASES_POLL_MS,
-    retry: false,
-  });
-}
+export { useReleases } from './useReleases';
 
 export function useReleaseDetail(cluster: string, namespace: string, name: string) {
   const api = useApi();

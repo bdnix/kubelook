@@ -20,6 +20,20 @@
 .kl-count {
   color: var(--mantine-color-dimmed);
 }
+.kl-read-at {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--mantine-color-dimmed);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The line it is on keeps its height. */
+.kl-read-at > button {
+  margin-block: -6px;
+}
 .kl-note {
   flex-basis: 100%;
   margin: -8px 0 0;

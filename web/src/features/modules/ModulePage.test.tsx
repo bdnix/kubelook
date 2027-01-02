@@ -29,7 +29,9 @@ function mount(name: string, served: unknown[] = modules) {
     </Routes>,
     {
       route: `/c/c/modules/${name}`,
-      client: createClient({ fetch: vi.fn(() => Promise.resolve(jsonResponse({ modules: served }))) }),
+      client: createClient({
+        fetch: vi.fn(() => Promise.resolve(jsonResponse({ resources: [], modules: served }))),
+      }),
     },
   );
 }

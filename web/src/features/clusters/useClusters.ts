@@ -29,6 +29,7 @@ export function useClusters() {
   return useQuery({
     queryKey: ['clusters'],
     queryFn: async () => (await api.get<{ sources: Source[] }>('/clusters')).sources,
+    staleTime: 60_000, // what changes it in this tab says so
   });
 }
 

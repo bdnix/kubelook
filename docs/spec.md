@@ -209,7 +209,11 @@ Memory grows with what users have open, so each part has a bound, and the replic
 
 ## Functional requirements
 
-Every list and detail view of cluster objects is backed by a live watch, so status changes appear without a refresh. Two things can't be watched and are polled instead: metrics (metrics-server serves get and list only) and Helm releases (a release is not a cluster object). Every action is checked against the user's own RBAC before it's shown.
+Every list and detail view of cluster objects is backed by a live watch, so status changes appear without a refresh. Two things are not lists of objects. **Helm releases** live in Secrets that never leave the server: it watches their metadata, tells the browser that a release changed, and the browser reads the releases again. Who may not watch Secrets is told that the list doesn't change by itself, and can read it again. **Metrics** can't be watched, and are read as little as possible: the CPU and memory numbers once when a view opens, for the namespaces it shows, with the time they were read and a button to read them again; a chart each time it has a new point, and only while it can be seen in the visible tab.
+
+What a cluster's API serves is asked for when a page is loaded and kept after that. The server watches the metadata of CustomResourceDefinitions and APIServices and tells the browser when they change, so a custom kind shows up when it is installed. Who may not watch those sees it after a reload.
+
+What the user may do is asked of the cluster: first with one question, whether they may do everything; else once per namespace for the rules there, and then one question for each thing that is still open, several at a time. Answers are kept for a minute. Every action is checked against the user's own RBAC before it's shown.
 
 ### Resource coverage
 
