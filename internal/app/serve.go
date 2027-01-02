@@ -327,7 +327,7 @@ func (c *components) metricSources() telemetry.Sources {
 			return telemetry.WatchStats{Watches: st.Watches, Subscribers: st.Subscribers, CachedObjects: st.CachedObjects, PerUser: c.hub.WatchesPerUser()}
 		},
 		WSConnections: func() int { return c.ws.Connections() },
-		Runs:          c.runs.Count,
+		Runs:          func() map[string]int { return c.runs.Count() },
 	}
 }
 
