@@ -213,3 +213,13 @@ func TestSessions_Count_CountsEveryStoredSession(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, got)
 }
+
+func TestSessions_TheDatabaseFails_SoDoesRemoving(t *testing.T) {
+	e := newSessions(t)
+	require.NoError(t, e.db.Close())
+	require.Error(t, e.sessions.DeleteExpired(t.Context(), t0))
+	require.Error(t, e.sessions.DeleteAll(t.Context()))
+	require.Error(t, e.sessions.Delete(t.Context(), "h"))
+	_, err := e.sessions.DeleteIfOver(t.Context(), "h", t0)
+	require.Error(t, err)
+}

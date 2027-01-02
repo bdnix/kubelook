@@ -20,6 +20,8 @@ import (
 	"github.com/bdnix/kubelook/internal/audit"
 	"github.com/bdnix/kubelook/internal/cluster"
 	"github.com/bdnix/kubelook/internal/config"
+	"github.com/bdnix/kubelook/internal/crypto"
+	"github.com/bdnix/kubelook/internal/egress"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/testutil/fakevault"
@@ -480,8 +482,24 @@ func TestRESTConfig_ARefusedToken_IsReplacedOnce(t *testing.T) {
 	assert.Equal(t, 1, e.vault.Calls("creds"))
 	e.clock.Advance(2 * time.Minute)
 	e.vault.SetCreds("kubernetes/prod", "devops-role", fakevault.Creds{Token: "sa-token-B", LeaseID: "lease-B", LeaseDurationSeconds: 1800})
+	e.vault.HangUp(true)
+	assert.Equal(t, http.StatusUnauthorized, get(), "without Vault, the cluster's own answer says what is wrong")
+	e.vault.HangUp(false)
 	assert.Equal(t, http.StatusOK, get())
 	assert.Equal(t, 2, e.vault.Calls("creds"))
+}
+
+func TestOpen_AStoredCredentialOfAUsersVault_IsUnderTheEgressGuard(t *testing.T) {
+	e := newOpenerEnv(t)
+	_, in, prefix := e.secondVault(t)
+	_, _, err := e.c.AddVaultToken(t.Context(), e.sess, in, otherTok)
+	require.NoError(t, err)
+	sealed, err := e.sealer.Seal([]byte(`{"host":"https://127.0.0.1:6443","token":"t","role":"sre","mintedAt":"2026-11-14T12:00:00Z","expiresAt":"2099-01-01T00:00:00Z"}`),
+		crypto.AAD(crypto.PurposeSessionCredential, e.sess.Hash))
+	require.NoError(t, err)
+	require.NoError(t, store.NewSessions(e.db).PutCredential(t.Context(), e.sess.Hash, store.CredentialRow{Kind: "cluster_cred", Ref: prefix + "prod", Sealed: sealed}, e.clock.Now()))
+	_, err = e.guardedOpener(t).Open(t.Context(), e.sess, prefix+"prod", "sre")
+	require.ErrorIs(t, err, egress.ErrBlocked)
 }
 
 func TestRESTConfig_VaultCluster_AttachesCurrentTokenPerRequest(t *testing.T) {
@@ -577,3 +595,26 @@ func TestSessionEnd_DropsClusterCredentialsAndMemory(t *testing.T) {
 }
 
 func (e *env) logger() *slog.Logger { return slog.New(slog.NewJSONHandler(e.logs, nil)) }
+
+func TestOpen_AStoredCredentialThatCannotBeRead_IsReplaced(t *testing.T) {
+	e := newOpenerEnv(t)
+	notJSON, err := e.sealer.Seal([]byte("not json"), crypto.AAD(crypto.PurposeSessionCredential, e.sess.Hash))
+	require.NoError(t, err)
+	for i, sealed := range []string{"garbage", notJSON} {
+		require.NoError(t, store.NewSessions(e.db).PutCredential(t.Context(), e.sess.Hash, store.CredentialRow{Kind: "cluster_cred", Ref: "v:prod", Sealed: sealed}, e.clock.Now()))
+		_, err := e.replica().Open(t.Context(), e.sess, "v:prod", "")
+		require.NoError(t, err)
+		assert.Equal(t, i+1, e.vault.Calls("creds"))
+	}
+}
+
+func TestOpen_AStoredCredential_NeedsNoVault(t *testing.T) {
+	e := newOpenerEnv(t)
+	sealed, err := e.sealer.Seal([]byte(`{"host":"https://127.0.0.1:6443","token":"t","role":"devops-role","mintedAt":"2026-11-14T12:00:00Z","expiresAt":"2099-01-01T00:00:00Z"}`),
+		crypto.AAD(crypto.PurposeSessionCredential, e.sess.Hash))
+	require.NoError(t, err)
+	require.NoError(t, store.NewSessions(e.db).PutCredential(t.Context(), e.sess.Hash, store.CredentialRow{Kind: "cluster_cred", Ref: "v:prod", Sealed: sealed}, e.clock.Now()))
+	_, err = e.replica().Open(t.Context(), e.sess, "v:prod", "")
+	require.NoError(t, err, "the operator's own Vault is trusted")
+	assert.Zero(t, e.vault.Calls("creds"))
+}

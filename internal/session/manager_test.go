@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -287,4 +288,96 @@ func TestRunSignOuts_ClosesWhatIsOpenForASessionThatEndedElsewhere(t *testing.T)
 	testutil.Recv(t, done)
 	testutil.NoRecv(t, closed)
 	assert.Equal(t, 1, e.m.Registry().Count(alive.Hash))
+}
+
+// listening is a manager that hears of ended sessions through listen.
+func (e env) listening(listen func(ctx context.Context, ready func(), ended func(string)) error) *session.Manager {
+	return session.NewManager(session.Deps{
+		Store: e.store, Clock: e.fake, Rand: testutil.Rand("l"), Log: nopLogger(), MaxLifetime: 12 * time.Hour, Listen: listen,
+	})
+}
+
+func TestRunSignOuts_AfterALostConnection_ListensAgainAndLooksUpWhatItMissed(t *testing.T) {
+	e := newEnv(t, false)
+	_, s, _ := e.m.Create(t.Context(), e.userID)
+	tries := 0
+	m := e.listening(func(ctx context.Context, ready func(), _ func(string)) error {
+		if tries++; tries == 1 {
+			return errors.New("connection lost")
+		}
+		ready()
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	closed := make(chan string, 1)
+	m.Registry().Register(s.Hash, "stream", func() error { closed <- "stream"; return nil })
+	ctx, cancel := contextWithCancel(t)
+	done := runAsync(func() { m.RunSignOuts(ctx) })
+	e.fake.BlockUntil(2)                                    // the end of the session, and the wait
+	require.NoError(t, e.store.Delete(t.Context(), s.Hash)) // nobody listens now
+	testutil.NoRecv(t, closed)
+	e.fake.Advance(5 * time.Second)
+	assert.Equal(t, "stream", testutil.Recv(t, closed))
+	cancel()
+	testutil.Recv(t, done)
+}
+
+func TestRunSignOuts_WithoutNotifications_LooksEveryFiveSeconds(t *testing.T) {
+	e := newEnv(t, false)
+	_, alive, _ := e.m.Create(t.Context(), e.userID)
+	_, gone, _ := e.m.Create(t.Context(), e.userID)
+	m := e.listening(func(context.Context, func(), func(string)) error { return store.ErrNoNotifications })
+	closed := make(chan string, 2)
+	for name, s := range map[string]session.Session{"alive": alive, "gone": gone} {
+		m.Registry().Register(s.Hash, name, func() error { closed <- name; return nil })
+	}
+	ctx, cancel := contextWithCancel(t)
+	done := runAsync(func() { m.RunSignOuts(ctx) })
+	e.fake.BlockUntil(3) // the ends of the two sessions, and the ticker
+	require.NoError(t, e.store.Delete(t.Context(), gone.Hash))
+	e.fake.Advance(5 * time.Second)
+	assert.Equal(t, "gone", testutil.Recv(t, closed))
+	testutil.NoRecv(t, closed)
+	cancel()
+	testutil.Recv(t, done)
+}
+
+func TestRunSignOuts_StopsWhileItWaitsToListenAgain(t *testing.T) {
+	e := newEnv(t, false)
+	m := e.listening(func(context.Context, func(), func(string)) error { return errors.New("connection lost") })
+	ctx, cancel := contextWithCancel(t)
+	done := runAsync(func() { m.RunSignOuts(ctx) })
+	e.fake.BlockUntil(1)
+	cancel()
+	testutil.Recv(t, done)
+}
+
+func TestExpire_TheDatabaseFails_TheStreamsCloseAllTheSame(t *testing.T) {
+	e := newEnv(t, false)
+	_, s, _ := e.m.Create(t.Context(), e.userID)
+	closed := make(chan string, 2)
+	e.m.Registry().Register(s.Hash, session.Streams, func() error { closed <- "stream"; return errors.New("already gone") })
+	require.NoError(t, e.db.Close())
+	e.fake.Advance(12 * time.Hour)
+	assert.Equal(t, "stream", testutil.Recv(t, closed))
+}
+
+func TestRunSignOuts_TheDatabaseFails_NothingIsClosedOnASuspicion(t *testing.T) {
+	e := newEnv(t, false)
+	_, s, _ := e.m.Create(t.Context(), e.userID)
+	m := e.listening(func(_ context.Context, ready func(), _ func(string)) error {
+		ready() // nothing is open yet: nothing to look up
+		return store.ErrNoNotifications
+	})
+	ctx, cancel := contextWithCancel(t)
+	done := runAsync(func() { m.RunSignOuts(ctx) })
+	e.fake.BlockUntil(2)
+	closed := make(chan string, 1)
+	m.Registry().Register(s.Hash, "stream", func() error { closed <- "stream"; return nil })
+	require.NoError(t, e.db.Close())
+	e.fake.Advance(5 * time.Second)
+	e.fake.Advance(5 * time.Second)
+	cancel()
+	testutil.Recv(t, done)
+	testutil.NoRecv(t, closed)
 }

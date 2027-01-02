@@ -66,6 +66,10 @@ describe('Banners', () => {
       vi.advanceTimersByTime(3 * 60_000);
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Your session ends in 9 minutes.');
+    act(() => {
+      vi.advanceTimersByTime(8 * 60_000);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Your session ends in 1 minute.');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in again now' }));
     await waitFor(() => expect(signedOut).toHaveBeenCalledOnce());
   });

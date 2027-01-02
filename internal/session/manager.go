@@ -43,6 +43,8 @@ type Deps struct {
 	Log          *slog.Logger
 	MaxLifetime  time.Duration // from the sign-in to the end of the session, whatever the user does
 	CookieSecure bool
+	// Listen tells of sessions that end on other replicas; nil → Store.ListenEnded.
+	Listen func(ctx context.Context, ready func(), ended func(hash string)) error
 }
 
 // Manager owns the session lifecycle.
@@ -56,6 +58,9 @@ type Manager struct {
 
 // NewManager returns a Manager with an empty registry.
 func NewManager(d Deps) *Manager {
+	if d.Listen == nil {
+		d.Listen = d.Store.ListenEnded
+	}
 	return &Manager{d: d, registry: NewRegistry(), timers: map[string]clock.Timer{}}
 }
 
@@ -189,7 +194,7 @@ func (m *Manager) ClearCookie(w http.ResponseWriter) {
 // The database server tells. It blocks until ctx is done, or returns at once when there is no other replica.
 func (m *Manager) RunSignOuts(ctx context.Context) {
 	for {
-		err := m.d.Store.ListenEnded(ctx, func() { m.closeEnded(ctx) }, m.closeQuietly)
+		err := m.d.Listen(ctx, func() { m.closeEnded(ctx) }, m.closeQuietly)
 		switch {
 		case ctx.Err() != nil || errors.Is(err, store.ErrOneReplica):
 			return
