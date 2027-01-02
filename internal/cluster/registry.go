@@ -38,6 +38,8 @@ type Entry struct {
 	SelectedRole string `json:"selectedRole,omitempty"`
 	State        string `json:"state"`
 	Server       string `json:"server,omitempty"`
+	// Revision changes when the server or the credentials of the cluster do, in a kubeconfig of this machine.
+	Revision int `json:"revision,omitempty"`
 }
 
 // Source is a group of clusters that come from one credential.
@@ -76,6 +78,8 @@ type RegistryDeps struct {
 type Registry struct {
 	d      RegistryDeps
 	flight flights
+	// follow brings the open clusters in line with the kubeconfigs of this machine
+	follow func(ctx context.Context)
 }
 
 // NewRegistry returns the cluster registry.
@@ -85,6 +89,9 @@ func NewRegistry(d RegistryDeps) *Registry { return &Registry{d: d} }
 func (r *Registry) SetStates(f func(ctx context.Context, sess session.Session, clusterID string) string) {
 	r.d.States = f
 }
+
+// BeforeList installs what must be up to date before the clusters are listed. It is called before the server starts.
+func (r *Registry) BeforeList(f func(ctx context.Context)) { r.follow = f }
 
 // List returns the session's sources: the Vaults first, then kubeconfig sources by label.
 // A Vault is asked only when it was not before. It never fetches cluster configs or credentials; those are fetched when a
@@ -99,6 +106,9 @@ func (r *Registry) Refresh(ctx context.Context, sess session.Session) ([]Source,
 }
 
 func (r *Registry) list(ctx context.Context, sess session.Session, ask bool) ([]Source, error) {
+	if r.follow != nil {
+		r.follow(ctx)
+	}
 	vaults, err := r.vaultSources(ctx, sess, ask)
 	if err != nil {
 		return nil, err
@@ -111,7 +121,7 @@ func (r *Registry) list(ctx context.Context, sess session.Session, ask bool) ([]
 	for _, f := range files {
 		src := Source{Type: SourceKubeconfig, Label: f.Label, Status: SourceOK, Clusters: make([]Entry, len(f.Contexts))}
 		for i, cx := range f.Contexts {
-			src.Clusters[i] = Entry{ID: cx.ID, Name: cx.Context, State: r.stateOf(ctx, sess, cx.ID, StateClosed), Server: cx.Server}
+			src.Clusters[i] = Entry{ID: cx.ID, Name: cx.Context, State: r.stateOf(ctx, sess, cx.ID, StateClosed), Server: cx.Server, Revision: cx.Revision}
 		}
 		sources = append(sources, src)
 	}

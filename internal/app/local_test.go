@@ -363,3 +363,53 @@ func TestServe_LocalConfigurationOnAnotherAddress_IsRefused(t *testing.T) {
 	require.Error(t, app.CheckLoopback(&net.TCPAddr{IP: net.IPv4zero, Port: 1}))
 	require.NoError(t, app.CheckLoopback(&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 1}))
 }
+
+func TestLocal_AChangedKubeconfig_IsUsedWithoutARestart(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "kube", "config")
+	require.NoError(t, os.Mkdir(filepath.Dir(path), 0o700))
+	server := func(version string) string {
+		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"kind":"APIVersions","apiVersion":"v1","versions":["v1"],"major":"1","minor":"37","gitVersion":"`+version+`"}`)
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	tick := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	write := func(server string) {
+		content := strings.NewReplacer("SERVER", server, `exec: {apiVersion: client.authentication.k8s.io/v1, command: "PLUGIN", interactiveMode: IfAvailable}`, "token: t").Replace(kube)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		tick = tick.Add(time.Second)
+		require.NoError(t, os.Chtimes(path, tick, tick))
+	}
+	write(server("v1.37.1"))
+	r := startLocal(t, dir, nil)
+	b := browser(t)
+	fetch(t, b, r.link, nil)
+	version := func() string {
+		var d struct{ ServerVersion string }
+		fetch(t, b, r.base+"/api/v1/clusters/k%3Aconfig%2Fkind/discovery", &d)
+		return d.ServerVersion
+	}
+	revision := func() int {
+		var list struct {
+			Sources []struct{ Clusters []struct{ Revision int } }
+		}
+		fetch(t, b, r.base+"/api/v1/clusters", &list)
+		return list.Sources[0].Clusters[0].Revision
+	}
+	assert.Equal(t, "v1.37.1", version())
+	before := revision()
+
+	write(server("v1.37.2"))
+	assert.Equal(t, "v1.37.2", version(), "the next request goes to the new server")
+	assert.NotEqual(t, before, revision())
+
+	require.NoError(t, os.Remove(path))
+	var list clustersAnswer
+	fetch(t, b, r.base+"/api/v1/clusters", &list)
+	assert.Empty(t, list.Sources)
+	status, _ := fetch(t, b, r.base+"/api/v1/clusters/k%3Aconfig%2Fkind/discovery", nil)
+	assert.Equal(t, http.StatusNotFound, status)
+}

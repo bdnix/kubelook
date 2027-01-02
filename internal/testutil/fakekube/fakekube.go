@@ -147,6 +147,9 @@ func (c *Clients) Invalidate(session.Session, string) {
 	c.mu.Unlock()
 }
 
+// Reset implements kube.Invalidator: the fakes are the same whatever the connection settings are.
+func (c *Clients) Reset(session.Session, string) {}
+
 // DiscoveryCalls returns how often Discovery was called.
 func (c *Clients) DiscoveryCalls() int {
 	c.mu.Lock()

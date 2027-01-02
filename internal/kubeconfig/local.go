@@ -27,6 +27,14 @@ type Local struct {
 	mu    sync.Mutex
 	stamp []fileStamp
 	last  []*File
+	// reads counts how often the files were read, and known has what each context was and the read that found it so.
+	reads int
+	known map[string]knownContext
+}
+
+type knownContext struct {
+	parts    contextParts
+	revision int
 }
 
 type fileStamp struct {
@@ -41,20 +49,38 @@ const mergedLabel = "KUBECONFIG"
 // NewLocal reads the kubeconfigs in dir (or the one file dir names). files, when there are any, take its place: together
 // they are one configuration, by the rules kubectl has for KUBECONFIG.
 func NewLocal(dir string, files []string, log *slog.Logger) *Local {
-	return &Local{dir: dir, files: files, log: log}
+	return &Local{dir: dir, files: files, log: log, known: map[string]knownContext{}}
 }
 
 // Files returns the kubeconfigs as they are on disk now, "config" first, then by name. What is not a kubeconfig is
-// skipped, and so is a context that an earlier file has in the same form: people keep copies of their kubeconfig.
+// skipped, and so is a context that an earlier file has in the same form: people keep copies of their kubeconfig. The
+// files are read only when one of them changed since the last time.
 func (l *Local) Files() []*File {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	stamp := l.look()
-	if l.last != nil && slices.Equal(stamp, l.stamp) {
-		return l.last
+	if l.last == nil || !slices.Equal(stamp, l.stamp) {
+		l.stamp, l.last = stamp, l.read(stamp)
+		l.number()
 	}
-	l.stamp, l.last = stamp, l.read(stamp)
 	return l.last
+}
+
+// number gives the contexts just read their revisions: the one they had, unless the connection is another.
+func (l *Local) number() {
+	l.reads++
+	for _, f := range l.last {
+		for i := range f.Contexts {
+			c := &f.Contexts[i]
+			parts := partsOf(f.raw, *c)
+			k, ok := l.known[c.ID]
+			if !ok || !reflect.DeepEqual(k.parts, parts) {
+				k = knownContext{parts, l.reads}
+				l.known[c.ID] = k
+			}
+			c.Revision = k.revision
+		}
+	}
 }
 
 // look lists the files to read, with what tells whether they changed.
@@ -148,8 +174,10 @@ type contextParts struct {
 }
 
 func partsOf(raw *clientcmdapi.Config, c ContextInfo) contextParts {
-	p := contextParts{cluster: *raw.Clusters[c.Name], user: *raw.AuthInfos[c.User]}
+	// Copies: making a REST configuration writes to the plugin settings of the original.
+	p := contextParts{cluster: *raw.Clusters[c.Name].DeepCopy(), user: *raw.AuthInfos[c.User].DeepCopy()}
 	p.cluster.LocationOfOrigin, p.user.LocationOfOrigin = "", ""
+	p.cluster.Extensions, p.user.Extensions = nil, nil // notes of other programs, such as when minikube wrote them
 	return p
 }
 

@@ -15,8 +15,9 @@ import (
 
 // kubeState is the in-memory state of an opened kubeconfig cluster.
 type kubeState struct {
-	file    *kubeconfig.File
-	context string
+	file     *kubeconfig.File
+	context  string
+	revision int // of the context, in a kubeconfig of this machine
 }
 
 // kubeSource connects with the static credentials in an uploaded kubeconfig: a client certificate or a token.
@@ -38,7 +39,7 @@ func (s *kubeSource) open(ctx context.Context, sess session.Session, ref Ref, _ 
 		if err := egress.CheckURL(cfg.Host, s.o.d.BlockLocal); err != nil {
 			return nil, err
 		}
-		return &entry{kube: &kubeState{file: f, context: ref.Context}, server: cfg.Host}, nil
+		return &entry{kube: &kubeState{file: f, context: ref.Context, revision: f.Revision(ref.Context)}, server: cfg.Host}, nil
 	}
 	return nil, apperr.ErrClusterUnavailable
 }

@@ -62,7 +62,7 @@ func (h *Hub) Factory() ws.Factory {
 			return nil, err
 		}
 		wc.unsub = unsub
-		wc.cancelVis = c.OnVisibility(func(bool) { h.ActivityChanged(sess, key) })
+		wc.cancelVis = c.OnVisibility(func(bool) { h.ActivityChanged(key) })
 		return wc, nil
 	}
 }

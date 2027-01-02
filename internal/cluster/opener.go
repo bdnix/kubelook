@@ -97,6 +97,9 @@ type Opener struct {
 	flight flights
 	// roleChanged hears that an open cluster was opened with another role
 	roleChanged func(sess session.Session, clusterID string)
+	// reconnected hears that an open cluster has another server or other credentials, or is gone
+	reconnected func(sess session.Session, clusterID string)
+	following   sync.Mutex // one FollowKubeconfigs at a time
 }
 
 // NewOpener returns the opener.
@@ -110,6 +113,10 @@ func NewOpener(d OpenerDeps) *Opener {
 // OnRoleChange sets what to do when a session opens an open cluster with another role: what was read with the old one
 // must go. It is called before the server starts.
 func (o *Opener) OnRoleChange(f func(sess session.Session, clusterID string)) { o.roleChanged = f }
+
+// OnReconnect sets what to do when the kubeconfig of an open cluster changed on this machine: clients of the old
+// connection, and what was read with them, must go. It is called before the server starts.
+func (o *Opener) OnReconnect(f func(sess session.Session, clusterID string)) { o.reconnected = f }
 
 func entryKey(hash, id string) string { return hash + "\x00" + id }
 
@@ -170,10 +177,56 @@ func (o *Opener) openOnce(ctx context.Context, sess session.Session, clusterID, 
 		// The closer drops the in-memory state when the session ends or the credential is removed.
 		o.d.Closers.Register(sess.Hash, clusterID, func() error { o.drop(key); return nil })
 	}
+	if existed && prev.kube != nil && e.kube != nil && prev.kube.revision != e.kube.revision && o.reconnected != nil {
+		o.reconnected(sess, clusterID)
+	}
 	if existed && prev.role != e.role && o.roleChanged != nil {
 		o.roleChanged(sess, clusterID)
 	}
 	return nil
+}
+
+// FollowKubeconfigs brings the open clusters in line with the kubeconfigs on this machine: one whose server or
+// credentials changed is opened again, and one that is gone is closed. It is called before a cluster is used or the
+// clusters are listed, and looks at the files then; nothing watches them in between. A server has no such files.
+func (o *Opener) FollowKubeconfigs(ctx context.Context) {
+	local := o.d.Credentials.d.Local
+	if local == nil {
+		return
+	}
+	o.following.Lock()
+	defer o.following.Unlock()
+	now := map[string]int{}
+	for _, f := range local.Files() {
+		for _, c := range f.Contexts {
+			now[c.ID] = c.Revision
+		}
+	}
+	o.mu.Lock()
+	var stale []*entry
+	for _, e := range o.open {
+		if e.kube != nil && e.kube.revision != now[e.ref.ID] {
+			stale = append(stale, e)
+		}
+	}
+	o.mu.Unlock()
+	for _, e := range stale {
+		id := e.ref.ID
+		if now[id] != 0 {
+			_, err := o.Open(ctx, e.sess, id, "")
+			if err == nil {
+				continue
+			}
+			o.d.Log.WarnContext(ctx, "opening a cluster whose kubeconfig changed", "cluster", id, "error", err.Error())
+		}
+		// The next request opens it again, if it can be, or hears why not.
+		if err := o.d.Closers.CloseMatching(e.sess.Hash, func(name string) bool { return name == id }); err != nil {
+			o.d.Log.WarnContext(ctx, "closing a cluster whose kubeconfig changed", "cluster", id, "error", err.Error())
+		}
+		if o.reconnected != nil {
+			o.reconnected(e.sess, id)
+		}
+	}
 }
 
 func (o *Opener) drop(key string) {

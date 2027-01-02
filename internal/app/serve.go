@@ -209,8 +209,13 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		BlockLocal: block,
 	})
 	clusters.SetStates(opener.StateOf)
+	var beforeUse func(context.Context)
+	if cfg.Local != nil {
+		beforeUse = opener.FollowKubeconfigs
+		clusters.BeforeList(beforeUse)
+	}
 	c.opener = opener
-	kubeClients := kube.NewClients(kube.Deps{Config: opener, Clock: o.Clock, Closers: mgr.Registry(), Observe: c.metrics.ObserveKube, WrapTransport: tracing.Transport, Explain: cfg.Local != nil})
+	kubeClients := kube.NewClients(kube.Deps{Config: opener, Clock: o.Clock, Closers: mgr.Registry(), Observe: c.metrics.ObserveKube, WrapTransport: tracing.Transport, BeforeUse: beforeUse, Explain: cfg.Local != nil})
 	publicURL, err := url.Parse(cfg.Server.PublicURL)
 	if err != nil {
 		return fail(fmt.Errorf("parsing server.publicURL: %w", err))
@@ -228,6 +233,11 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	})
 	access := kube.NewAccess(kubeClients, o.Clock, mgr.Registry())
 	opener.OnRoleChange(func(sess session.Session, clusterID string) {
+		access.Forget(sess, clusterID)
+		c.hub.Relist(sess, clusterID)
+	})
+	opener.OnReconnect(func(sess session.Session, clusterID string) {
+		kubeClients.(kube.Invalidator).Reset(sess, clusterID)
 		access.Forget(sess, clusterID)
 		c.hub.Relist(sess, clusterID)
 	})
