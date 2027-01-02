@@ -12,6 +12,9 @@ import (
 // registered for one of them (a stream opening just after sign-out) is closed at once.
 const endedCapacity = 4096
 
+// Streams is the name of the closers of the user's WebSockets, which carry every stream.
+const Streams = "ws"
+
 type entry struct {
 	id      uint64
 	name    string

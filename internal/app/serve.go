@@ -78,22 +78,21 @@ type Ready struct {
 
 // components are the constructed parts of the server; later steps wire more of them here.
 type components struct {
-	log          *slog.Logger
-	db           *store.DB
-	sealer       *crypto.Sealer
-	users        *store.Users
-	sessions     *session.Manager
-	audit        *audit.Recorder
-	opener       *cluster.Opener
-	ws           *ws.Mux
-	vaultMonitor *vault.Monitor
-	metrics      *telemetry.Metrics
-	tracing      *telemetry.Tracing
-	egressProxy  *egress.Proxy // the guarded tunnel of exec; nil when the guard is off
-	hub          *watch.Hub
-	jobs         *jobs.Runner
-	handler      http.Handler
-	link         *auth.Link // kubelook local only
+	log         *slog.Logger
+	db          *store.DB
+	sealer      *crypto.Sealer
+	users       *store.Users
+	sessions    *session.Manager
+	audit       *audit.Recorder
+	opener      *cluster.Opener
+	ws          *ws.Mux
+	metrics     *telemetry.Metrics
+	tracing     *telemetry.Tracing
+	egressProxy *egress.Proxy // the guarded tunnel of exec; nil when the guard is off
+	hub         *watch.Hub
+	jobs        *jobs.Runner
+	handler     http.Handler
+	link        *auth.Link // kubelook local only
 }
 
 func (o *ServeOptions) defaults() {
@@ -156,6 +155,8 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		if err := tidyLocal(ctx, cfg, db, o.Clock); err != nil {
 			return fail(err)
 		}
+	} else if err := store.NewSessions(db).DeleteExpired(ctx, o.Clock.Now()); err != nil {
+		return fail(err)
 	}
 
 	sealer, err := crypto.NewSealer(cfg.EncryptionKey, o.Rand)
@@ -164,7 +165,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	}
 	mgr := session.NewManager(session.Deps{
 		Store: store.NewSessions(db), Clock: o.Clock, Rand: o.Rand, Log: log,
-		IdleTimeout: cfg.Session.IdleTimeout.D(), MaxLifetime: cfg.Session.MaxLifetime.D(), CookieSecure: cfg.CookieSecure(),
+		MaxLifetime: cfg.Session.MaxLifetime.D(), CookieSecure: cfg.CookieSecure(),
 	})
 	c := &components{
 		log: log, db: db, sealer: sealer, sessions: mgr, egressProxy: tunnel,
@@ -184,10 +185,9 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	}
 	operatorVaults := &http.Client{Timeout: vaultHTTPTimeout, Transport: tracing.Transport(http.DefaultTransport)}
 	rawVault := vault.NewClient(cfg.Vault.Address, operatorVaults)
-	c.vaultMonitor = vault.NewMonitor(rawVault, o.Clock, cfg.Vault.Address != "")
 	timed := func(api vault.API) vault.API { return vault.Instrument(api, o.Clock, c.metrics.ObserveVault) }
 	vaults, err := vault.NewDirectory(vault.DirectoryConfig{
-		Default: cfg.Vault.Address, Allowed: cfg.Vault.AllowedAddresses, DefaultAPI: timed(c.vaultMonitor.Wrap(rawVault)), Wrap: timed,
+		Default: cfg.Vault.Address, Allowed: cfg.Vault.AllowedAddresses, DefaultAPI: timed(rawVault), Wrap: timed,
 		Operator: operatorVaults,
 		User:     &http.Client{Timeout: vaultHTTPTimeout, Transport: tracing.Transport(egress.Transport(http.DefaultTransport.(*http.Transport), block))},
 	})
@@ -233,7 +233,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	c.jobs = jobs.NewRunner(jobs.Deps{
 		Store: store.NewJobs(db), Clock: o.Clock, Sealer: sealer, Log: log, ReplicaID: store.NewID(), NewID: store.NewID,
 		Limits:   jobs.Limits{Helm: cfg.Helm.MaxConcurrentJobs},
-		Sessions: store.NewSessions(db),
+		Sessions: store.NewSessions(db), SessionDone: mgr.Expire,
 		// Jobs run without a request: give them the identity the audit records of a request would carry.
 		Context: func(ctx context.Context, j *jobs.Job) context.Context {
 			u, err := c.users.Get(ctx, j.UserID)
@@ -266,15 +266,15 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 	c.ws.Register("logs.open", logs.NewFactory(logs.Deps{
 		Source: logs.NewKubeSource(kubeClients), Resolver: logs.NewKubeResolver(kubeClients), Clock: o.Clock, Audit: c.audit,
 		MaxLinesPerSecond: cfg.Logs.MaxLinesPerSecond, HistoryMaxLines: cfg.Logs.HistoryMaxLines,
-		KeepAlive: mgr.KeepAlive, Metrics: c.metrics,
+		Metrics: c.metrics,
 	}))
 	c.ws.Register("exec.open", execs.NewFactory(execs.Deps{
 		Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit,
-		IdleTimeout: time.Duration(cfg.Shell.IdleTimeout), KeepAlive: mgr.KeepAlive, NodeShell: cfg.NodeShell.IsEnabled(), Log: log, Metrics: c.metrics, Guard: guard, Refusals: c.metrics,
+		IdleTimeout: time.Duration(cfg.Shell.IdleTimeout), NodeShell: cfg.NodeShell.IsEnabled(), Log: log, Metrics: c.metrics, Guard: guard, Refusals: c.metrics,
 	}))
 	c.ws.Register("file.open", files.NewFactory(files.Deps{
 		Executor: newExecutor(kubeClients, tunnel), Clock: o.Clock, Audit: c.audit, Enabled: cfg.FileBrowser.IsEnabled(),
-		MaxTransferBytes: cfg.FileBrowser.MaxTransferBytes, KeepAlive: mgr.KeepAlive,
+		MaxTransferBytes: cfg.FileBrowser.MaxTransferBytes,
 	}))
 	var signIn interface{ Register(*http.ServeMux) } = authHandlers
 	if cfg.Local != nil {
@@ -285,7 +285,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		Config: cfg, Clock: o.Clock, Log: log, WebFS: webui.FS(), Sessions: mgr, Users: c.users,
 		Auth: signIn, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
 		Metrics:  metrics.New(metrics.Deps{Clients: kubeClients, Access: access, Clock: o.Clock, Prometheus: cfg.Prometheus}),
-		Debugger: execs.NewDebugger(execs.DebuggerDeps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit, Rand: o.Rand, Debug: cfg.Debug, NodeShell: cfg.NodeShell}), VaultMonitor: c.vaultMonitor, KeyID: sealer.KeyID(),
+		Debugger: execs.NewDebugger(execs.DebuggerDeps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit, Rand: o.Rand, Debug: cfg.Debug, NodeShell: cfg.NodeShell}), KeyID: sealer.KeyID(),
 		Ready:     func(ctx context.Context) error { return db.PingContext(ctx) },
 		Telemetry: c.metrics, Tracer: tracing.Tracer(),
 	})
@@ -407,7 +407,7 @@ func Serve(ctx context.Context, cfg *config.Config, o ServeOptions) error {
 	c.log.Info("listening", "addr", ln.Addr().String(), "config", cfg)
 
 	var wg sync.WaitGroup
-	for _, loop := range []func(context.Context){c.sessions.RunWatchdog, c.sessions.RunSweep, c.opener.RunRefresher, c.vaultMonitor.Run, c.jobs.Run} {
+	for _, loop := range []func(context.Context){c.sessions.RunSignOuts, c.jobs.Run} {
 		wg.Add(1)
 		go func() { defer wg.Done(); loop(ctx) }()
 	}

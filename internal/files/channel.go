@@ -32,7 +32,6 @@ type Deps struct {
 	Audit            *audit.Recorder
 	Enabled          bool
 	MaxTransferBytes int64
-	KeepAlive        func(ctx context.Context, sessionHash string)
 }
 
 type openRequest struct {
@@ -176,9 +175,6 @@ func (c *channel) Handle(_ context.Context, op string, raw json.RawMessage) erro
 		defer c.wg.Done()
 		c.opMu.Lock()
 		defer c.opMu.Unlock()
-		if c.d.KeepAlive != nil {
-			c.d.KeepAlive(c.ctx, c.sess.Hash)
-		}
 		var err error
 		switch op {
 		case "file.list":

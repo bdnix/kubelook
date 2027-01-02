@@ -40,7 +40,7 @@ func newEnv(t *testing.T, secure bool) env {
 	st := store.NewSessions(db)
 	m := session.NewManager(session.Deps{
 		Store: st, Clock: fake, Rand: testutil.Rand("seed"), Log: nopLogger(),
-		IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour, CookieSecure: secure,
+		MaxLifetime: 12 * time.Hour, CookieSecure: secure,
 	})
 	return env{m: m, fake: fake, db: db, store: st, userID: u.ID}
 }
@@ -87,7 +87,7 @@ func TestCreate_TwoSessionsDiffer(t *testing.T) {
 
 func TestCreate_RandomSourceFails_ReturnsError(t *testing.T) {
 	e := newEnv(t, false)
-	m := session.NewManager(session.Deps{Store: e.store, Clock: e.fake, Rand: failingReader{}, Log: nopLogger(), IdleTimeout: time.Minute, MaxLifetime: time.Hour})
+	m := session.NewManager(session.Deps{Store: e.store, Clock: e.fake, Rand: failingReader{}, Log: nopLogger(), MaxLifetime: time.Hour})
 	_, _, err := m.Create(t.Context(), e.userID)
 	assert.Error(t, err)
 }
@@ -143,62 +143,88 @@ func TestLoad_NoCookieOrUnknownCookie_ErrUnauthenticated(t *testing.T) {
 	}
 }
 
-func TestLoad_TouchesLastSeenAtMostOncePerMinute(t *testing.T) {
+func TestLoad_WritesNothing_AndTheSessionLastsItsTimeWhateverTheUserDoes(t *testing.T) {
 	e := newEnv(t, false)
 	id, s, _ := e.m.Create(t.Context(), e.userID)
-	lastSeen := func() time.Time {
-		row, err := e.store.Get(t.Context(), s.Hash)
-		require.NoError(t, err)
-		return row.LastSeenAt
+	closed := make(chan struct{}, 1)
+	e.m.Registry().Register(s.Hash, session.Streams, func() error { closed <- struct{}{}; return nil })
+	changes := func() (n int) {
+		require.NoError(t, e.db.QueryRow(t.Context(), "SELECT last_seen_at FROM sessions").Scan(&n))
+		return n
 	}
+	before := changes()
 
-	e.fake.Advance(10 * time.Second)
+	e.fake.Advance(11 * time.Hour) // nobody touched it
 	_, err := e.m.Load(t.Context(), e.request(id))
 	require.NoError(t, err)
-	assert.Equal(t, t0, lastSeen(), "10 s after the last touch: no write")
+	assert.Equal(t, before, changes())
+	testutil.NoRecv(t, closed)
 
-	e.fake.Advance(10 * time.Second)
-	_, _ = e.m.Load(t.Context(), e.request(id))
-	assert.Equal(t, t0, lastSeen())
-
-	e.fake.Advance(41 * time.Second) // 61 s since the creation
-	_, _ = e.m.Load(t.Context(), e.request(id))
-	assert.Equal(t, t0.Add(61*time.Second), lastSeen())
-}
-
-func TestLoad_IdleTimeout_EndsSession(t *testing.T) {
-	e := newEnv(t, false)
-	id, s, _ := e.m.Create(t.Context(), e.userID)
-	e.fake.Advance(31 * time.Minute)
-	_, err := e.m.Load(t.Context(), e.request(id))
-	assert.ErrorIs(t, err, apperr.ErrUnauthenticated)
+	e.fake.Advance(time.Hour)
+	testutil.Recv(t, closed)
 	_, err = e.store.Get(t.Context(), s.Hash)
-	assert.ErrorIs(t, err, store.ErrNotFound, "the row is deleted")
-}
-
-func TestLoad_ActiveSessionSurvivesIdleButNotAbsoluteLifetime(t *testing.T) {
-	e := newEnv(t, false)
-	id, _, _ := e.m.Create(t.Context(), e.userID)
-	for i := 0; i < 71; i++ { // up to 11 h 50 min, a load every 10 minutes
-		e.fake.Advance(10 * time.Minute)
-		_, err := e.m.Load(t.Context(), e.request(id))
-		require.NoError(t, err, i)
-	}
-	e.fake.Advance(11 * time.Minute) // 12 h 1 min
-	_, err := e.m.Load(t.Context(), e.request(id))
+	require.ErrorIs(t, err, store.ErrNotFound, "gone with nobody asking for it")
+	_, err = e.m.Load(t.Context(), e.request(id))
 	assert.ErrorIs(t, err, apperr.ErrUnauthenticated)
 }
 
-func TestKeepAlive_TouchesLikeARequest(t *testing.T) {
+func TestLoad_ASessionOfAnotherReplica_EndsInTimeHereToo(t *testing.T) {
 	e := newEnv(t, false)
 	id, s, _ := e.m.Create(t.Context(), e.userID)
-	e.fake.Advance(20 * time.Minute)
-	e.m.KeepAlive(t.Context(), s.Hash)
-	e.fake.Advance(20 * time.Minute) // 40 min since creation, 20 since the keep-alive
-	_, err := e.m.Load(t.Context(), e.request(id))
-	assert.NoError(t, err)
+	other := session.NewManager(session.Deps{Store: e.store, Clock: e.fake, Rand: testutil.Rand("other"), Log: nopLogger(), MaxLifetime: 12 * time.Hour})
+	_, err := other.Load(t.Context(), e.request(id))
+	require.NoError(t, err)
+	closed := make(chan struct{}, 1)
+	other.Registry().Register(s.Hash, session.Streams, func() error { closed <- struct{}{}; return nil })
+	e.fake.Advance(12 * time.Hour)
+	testutil.Recv(t, closed)
+}
 
-	e.m.KeepAlive(t.Context(), "unknown-hash") // must not panic or fail
+func TestLoad_AfterTheEnd_WithoutATimer_IsRefused(t *testing.T) {
+	e := newEnv(t, false)
+	require.NoError(t, e.store.Create(t.Context(), session.Hash("old"), e.userID, "c", t0.Add(-time.Hour), t0))
+	_, err := e.m.Load(t.Context(), e.request("old"))
+	require.ErrorIs(t, err, apperr.ErrUnauthenticated)
+	_, err = e.store.Get(t.Context(), session.Hash("old"))
+	assert.ErrorIs(t, err, store.ErrNotFound)
+}
+
+func TestCreate_RemovesTheSessionsThatAreOver(t *testing.T) {
+	e := newEnv(t, false)
+	require.NoError(t, e.store.Create(t.Context(), "old", e.userID, "c", t0.Add(-time.Hour), t0))
+	_, _, err := e.m.Create(t.Context(), e.userID)
+	require.NoError(t, err)
+	_, err = e.store.Get(t.Context(), "old")
+	assert.ErrorIs(t, err, store.ErrNotFound)
+}
+
+func TestExpire_ARunningJobKeepsTheCredentialsButNoStream(t *testing.T) {
+	e := newEnv(t, false)
+	_, s, _ := e.m.Create(t.Context(), e.userID)
+	jobs := store.NewJobs(e.db)
+	require.NoError(t, jobs.Insert(t.Context(), store.JobRow{
+		ID: "j", UserID: e.userID, SessionHash: s.Hash, Type: "drain", Target: "{}", Status: store.JobRunning, Progress: "{}", Offers: "[]",
+		LeaseOwner: "r", LeaseExpiresAt: t0, CreatedAt: t0, UpdatedAt: t0,
+	}))
+	closed := make(chan string, 4)
+	for _, name := range []string{session.Streams, "v:prod"} {
+		e.m.Registry().Register(s.Hash, name, func() error { closed <- name; return nil })
+	}
+	e.m.Expire(t.Context(), s.Hash) // too early: nothing happens
+	testutil.NoRecv(t, closed)
+
+	e.fake.Advance(12 * time.Hour)
+	assert.Equal(t, session.Streams, testutil.Recv(t, closed))
+	testutil.NoRecv(t, closed)
+	_, err := e.store.Get(t.Context(), s.Hash)
+	require.NoError(t, err, "the job signs in to the cluster with it")
+
+	_, err = jobs.Finish(t.Context(), "j", "r", store.JobSucceeded, "", "[]", e.fake.Now())
+	require.NoError(t, err)
+	e.m.Expire(t.Context(), s.Hash)
+	assert.Equal(t, "v:prod", testutil.Recv(t, closed))
+	_, err = e.store.Get(t.Context(), s.Hash)
+	assert.ErrorIs(t, err, store.ErrNotFound)
 }
 
 func TestEnd_DeletesSessionAndCredentials_RunsClosersOnceInOrder(t *testing.T) {
@@ -237,65 +263,28 @@ func TestEnd_StoreFailure_StillRunsClosersAndReportsError(t *testing.T) {
 	assert.True(t, ran)
 }
 
-func TestRunWatchdog_ClosesRegistryEntriesOfSessionsEndedElsewhere(t *testing.T) {
+func TestRunSignOuts_ClosesWhatIsOpenForASessionThatEndedElsewhere(t *testing.T) {
 	e := newEnv(t, false)
+	if e.db.Dialect() == store.SQLite {
+		e.m.RunSignOuts(t.Context()) // returns: a database file has one replica
+		return
+	}
 	_, alive, _ := e.m.Create(t.Context(), e.userID)
-	_, gone, _ := e.m.Create(t.Context(), e.userID)
-	closed := make(chan string, 2)
-	e.m.Registry().Register(alive.Hash, "alive", func() error { closed <- "alive"; return nil })
-	e.m.Registry().Register(gone.Hash, "gone", func() error { closed <- "gone"; return nil })
-
-	// simulate logout on another replica: the row disappears without End on this one
-	require.NoError(t, e.store.Delete(t.Context(), gone.Hash))
+	_, before, _ := e.m.Create(t.Context(), e.userID)
+	_, after, _ := e.m.Create(t.Context(), e.userID)
+	closed := make(chan string, 4)
+	for name, s := range map[string]session.Session{"alive": alive, "before": before, "after": after} {
+		e.m.Registry().Register(s.Hash, name, func() error { closed <- name; return nil })
+	}
+	require.NoError(t, e.store.Delete(t.Context(), before.Hash)) // another replica, before this one listens
 
 	ctx, cancel := contextWithCancel(t)
-	done := runAsync(func() { e.m.RunWatchdog(ctx) })
-	e.fake.BlockUntil(1)
-	e.fake.Advance(5 * time.Second)
-
-	assert.Equal(t, "gone", testutil.Recv(t, closed))
+	done := runAsync(func() { e.m.RunSignOuts(ctx) })
+	assert.Equal(t, "before", testutil.Recv(t, closed))
+	require.NoError(t, e.store.Delete(t.Context(), after.Hash))
+	assert.Equal(t, "after", testutil.Recv(t, closed))
 	cancel()
 	testutil.Recv(t, done)
 	testutil.NoRecv(t, closed)
 	assert.Equal(t, 1, e.m.Registry().Count(alive.Hash))
-}
-
-func TestRunWatchdog_NothingRegistered_DoesNotQueryOrFail(t *testing.T) {
-	e := newEnv(t, false)
-	ctx, cancel := contextWithCancel(t)
-	done := runAsync(func() { e.m.RunWatchdog(ctx) })
-	e.fake.BlockUntil(1)
-	e.fake.Advance(5 * time.Second)
-	cancel()
-	testutil.Recv(t, done)
-}
-
-func TestRunSweep_DeletesExpiredSessionsAndClosesTheirEntries(t *testing.T) {
-	e := newEnv(t, false)
-	_, s, _ := e.m.Create(t.Context(), e.userID)
-	closed := make(chan struct{}, 1)
-	e.m.Registry().Register(s.Hash, "stream", func() error { closed <- struct{}{}; return nil })
-
-	ctx, cancel := contextWithCancel(t)
-	done := runAsync(func() { e.m.RunSweep(ctx) })
-	e.fake.BlockUntil(1)
-	e.fake.Advance(31 * time.Minute) // fires the 1-minute ticker; the session is idle by then
-	testutil.Recv(t, closed)
-
-	cancel()
-	testutil.Recv(t, done)
-	_, err := e.store.Get(t.Context(), s.Hash)
-	assert.ErrorIs(t, err, store.ErrNotFound)
-}
-
-func TestRunSweep_StoreFailure_IsLoggedAndLoopContinues(t *testing.T) {
-	e := newEnv(t, false)
-	require.NoError(t, e.db.Close())
-	ctx, cancel := contextWithCancel(t)
-	done := runAsync(func() { e.m.RunSweep(ctx) })
-	e.fake.BlockUntil(1)
-	e.fake.Advance(time.Minute)
-	e.fake.Advance(time.Minute)
-	cancel()
-	testutil.Recv(t, done)
 }

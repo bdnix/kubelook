@@ -54,6 +54,8 @@ export interface Me {
   keyId: string;
   /** Kubelook runs on the user's own computer (`kubelook local`) and reads their kubeconfigs there. */
   local?: { kubeconfigs: string };
+  /** When the user has to sign in again; absent on their own computer. */
+  sessionExpiresAt?: string;
 }
 
 export type MeState =

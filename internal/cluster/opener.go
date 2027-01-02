@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -22,8 +20,6 @@ import (
 	"github.com/bdnix/kubelook/internal/vault"
 	"github.com/bdnix/kubelook/internal/version"
 )
-
-const refresherPeriod = 30 * time.Second
 
 // StateOpen is the state of a cluster whose credentials are in use.
 const StateOpen = "open"
@@ -71,22 +67,21 @@ type source interface {
 	token(ctx context.Context, e *entry) (string, error)
 	// restConfig returns the connection settings, without the token.
 	restConfig(e *entry) (*rest.Config, error)
-	// due reports whether the credential should be renewed by the background refresher.
-	due(e *entry) bool
+	// refused hears that the cluster did not accept the token, and reports whether the next one is another.
+	refused(ctx context.Context, e *entry, token string) bool
 }
 
 // entry is one open cluster of one session on this replica. Fields are guarded by Opener.mu.
 type entry struct {
-	sess     session.Session
-	ref      Ref
-	src      source
-	state    string
-	role     string
-	server   string
-	expires  time.Time
-	lastUsed time.Time
-	vcred    vaultClusterCred // vault
-	guarded  bool             // vault: the server address goes through the egress guard
+	sess    session.Session
+	ref     Ref
+	src     source
+	state   string
+	role    string
+	server  string
+	expires time.Time
+	vcred   vaultClusterCred // vault
+	guarded bool             // vault: the server address goes through the egress guard
 	// remintPausedUntil: while Vault is unreachable, no re-mint is tried before this time (vault)
 	remintPausedUntil time.Time
 	kube              *kubeState // kubeconfig
@@ -138,23 +133,38 @@ func (o *Opener) snapshot(e *entry) OpenState {
 // Open opens the cluster for the session. role matters for Vault clusters only: it is the
 // user's choice from now on, in every session; empty means the chosen role or the cluster's default.
 func (o *Opener) Open(ctx context.Context, sess session.Session, clusterID, role string) (OpenState, error) {
-	ref, err := o.d.Registry.Resolve(ctx, sess, clusterID)
+	key := entryKey(sess.Hash, clusterID)
+	// A page opens a cluster with several requests at once, and they share one credential. Whoever came first may leave
+	// before the others.
+	err := o.flight.do("open\x00"+key+"\x00"+role, func() error { return o.openOnce(context.WithoutCancel(ctx), sess, clusterID, role) })
 	if err != nil {
 		return OpenState{}, err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	e, ok := o.open[key]
+	if !ok {
+		return OpenState{}, apperr.ErrClusterUnavailable // the session ended meanwhile
+	}
+	return o.snapshot(e), nil
+}
+
+func (o *Opener) openOnce(ctx context.Context, sess session.Session, clusterID, role string) error {
+	ref, err := o.d.Registry.Resolve(ctx, sess, clusterID)
+	if err != nil {
+		return err
 	}
 	src := o.sourceFor(ref)
 	e, err := src.open(ctx, sess, ref, role)
 	if err != nil {
-		return OpenState{}, err
+		return err
 	}
 	e.src, e.sess, e.ref, e.state = src, sess, ref, StateOpen
-	e.lastUsed = o.d.Clock.Now()
 
 	key := entryKey(sess.Hash, clusterID)
 	o.mu.Lock()
 	prev, existed := o.open[key]
 	o.open[key] = e
-	st := o.snapshot(e)
 	o.mu.Unlock()
 	if !existed {
 		// The closer drops the in-memory state when the session ends or the credential is removed.
@@ -163,7 +173,7 @@ func (o *Opener) Open(ctx context.Context, sess session.Session, clusterID, role
 	if existed && prev.role != e.role && o.roleChanged != nil {
 		o.roleChanged(sess, clusterID)
 	}
-	return st, nil
+	return nil
 }
 
 func (o *Opener) drop(key string) {
@@ -188,7 +198,10 @@ func (o *Opener) ensure(ctx context.Context, sess session.Session, id string) (*
 	if _, err := o.Open(ctx, sess, id, ""); err != nil {
 		return nil, err
 	}
-	e, _ := o.lookup(sess.Hash, id)
+	e, ok := o.lookup(sess.Hash, id)
+	if !ok {
+		return nil, apperr.ErrClusterUnavailable
+	}
 	return e, nil
 }
 
@@ -212,9 +225,6 @@ func (o *Opener) Token(ctx context.Context, sessHash, clusterID string) (string,
 			return "", err
 		}
 	}
-	o.mu.Lock()
-	e.lastUsed = o.d.Clock.Now()
-	o.mu.Unlock()
 	return e.src.token(ctx, e)
 }
 
@@ -240,12 +250,32 @@ func (o *Opener) RESTConfig(ctx context.Context, sess session.Session, clusterID
 			if tok == "" {
 				return rt.RoundTrip(req)
 			}
-			r := req.Clone(req.Context())
-			r.Header.Set("Authorization", "Bearer "+tok)
-			return rt.RoundTrip(r)
+			resp, err := rt.RoundTrip(withToken(req, tok))
+			if err != nil || resp.StatusCode != http.StatusUnauthorized || !o.refused(req.Context(), hash, clusterID, tok) ||
+				(req.Body != nil && req.Body != http.NoBody) { // a body can be sent once
+				return resp, err
+			}
+			if tok, err = o.Token(req.Context(), hash, clusterID); err != nil {
+				return resp, nil //nolint:nilerr // the cluster's own answer says what is wrong
+			}
+			_ = resp.Body.Close()
+			return rt.RoundTrip(withToken(req, tok))
 		})
 	})
 	return cfg, nil
+}
+
+func withToken(req *http.Request, token string) *http.Request {
+	r := req.Clone(req.Context())
+	r.Header.Set("Authorization", "Bearer "+token)
+	return r
+}
+
+// refused hears that the cluster did not accept a token: it may end before its time, with the service account or with
+// the Vault token it came from. It reports whether the next one is another.
+func (o *Opener) refused(ctx context.Context, hash, clusterID, token string) bool {
+	e, ok := o.lookup(hash, clusterID)
+	return ok && e.src.refused(ctx, e, token)
 }
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)
@@ -274,48 +304,6 @@ func (o *Opener) setDisconnected(e *entry) {
 	o.mu.Lock()
 	e.state = StateDisconnected
 	o.mu.Unlock()
-}
-
-// RunRefresher renews, every 30 s, the credentials of the clusters this replica used within the
-// session idle timeout and that are about to expire. It blocks until ctx is done.
-func (o *Opener) RunRefresher(ctx context.Context) {
-	t := o.d.Clock.NewTicker(refresherPeriod)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C():
-			o.refreshDue(ctx)
-		}
-	}
-}
-
-func (o *Opener) refreshDue(ctx context.Context) {
-	idle := o.d.Config.Session.IdleTimeout.D()
-	now := o.d.Clock.Now()
-	o.mu.Lock()
-	all := make([]*entry, 0, len(o.open))
-	for _, e := range o.open {
-		if e.state == StateOpen && now.Sub(e.lastUsed) < idle {
-			all = append(all, e)
-		}
-	}
-	o.mu.Unlock()
-	var due []*entry
-	for _, e := range all {
-		if e.src.due(e) { // takes o.mu itself
-			due = append(due, e)
-		}
-	}
-	slices.SortFunc(due, func(a, b *entry) int {
-		return strings.Compare(entryKey(a.sess.Hash, a.ref.ID), entryKey(b.sess.Hash, b.ref.ID))
-	})
-	for _, e := range due {
-		if _, err := e.src.token(ctx, e); err != nil {
-			o.d.Log.Warn("renewing cluster credential", "cluster", e.ref.ID, "error", err.Error())
-		}
-	}
 }
 
 // flights is a minimal singleflight: callers with the same key share one call.

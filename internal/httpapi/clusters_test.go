@@ -52,3 +52,17 @@ func TestClusters_NotWired_404AndWithoutSession401(t *testing.T) {
 	e.deps.Clusters = cluster.NewRegistry(cluster.RegistryDeps{})
 	assert.Equal(t, http.StatusUnauthorized, e.doWithSession(http.MethodGet, "/api/v1/clusters", "", "").Code)
 }
+
+func TestClusters_Refresh_AsksTheVaultsAgain(t *testing.T) {
+	e := newCredEnv(t)
+	e.vault.AddMount("kubernetes/prod/", "kubernetes")
+	e.post(http.MethodPost, "/api/v1/credentials/vault", `{"token":"`+apiVaultTok+`"}`)
+	for range 3 {
+		require.Equal(t, http.StatusOK, e.doWithSession(http.MethodGet, "/api/v1/clusters", e.id, "").Code)
+	}
+	assert.Equal(t, 1, e.vault.Calls("mounts"))
+	rec := e.post(http.MethodPost, "/api/v1/clusters/refresh", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "v:prod")
+	assert.Equal(t, 2, e.vault.Calls("mounts"))
+}

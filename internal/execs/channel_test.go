@@ -105,23 +105,16 @@ type env struct {
 	clock *clock.Fake
 	out   *bytes.Buffer
 	deps  execs.Deps
-	keeps chan string
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, exec: &fakeExec{scripts: map[string]script{"/bin/bash": echoUntilEOF(nil)}}, clock: clock.NewFake(t0), out: &bytes.Buffer{}, keeps: make(chan string, 8),
+	e := &env{t: t, exec: &fakeExec{scripts: map[string]script{"/bin/bash": echoUntilEOF(nil)}}, clock: clock.NewFake(t0), out: &bytes.Buffer{},
 		sink: &fakeSink{frames: make(chan frame, 256), closed: make(chan string, 4)}}
 	db := storetest.New(t)
 	n := 0
 	rec := audit.NewRecorder(db, e.clock, e.out, func() string { n++; return fmt.Sprintf("a%d", n) })
-	e.deps = execs.Deps{Executor: e.exec, Clock: e.clock, Audit: rec, IdleTimeout: 10 * time.Minute,
-		KeepAlive: func(_ context.Context, h string) {
-			select {
-			case e.keeps <- h:
-			default:
-			}
-		}}
+	e.deps = execs.Deps{Executor: e.exec, Clock: e.clock, Audit: rec, IdleTimeout: 10 * time.Minute}
 	return e
 }
 
@@ -328,18 +321,6 @@ func TestShell_NeverPutsShellBytesIntoAuditOrLogs(t *testing.T) {
 	assert.Contains(t, decode(t, e.next()), "MARKER-SECRET-123")
 	ch.Close()
 	assert.NotContains(t, e.out.String(), "MARKER")
-}
-
-func TestShell_KeepAliveEveryMinute(t *testing.T) {
-	e := newEnv(t)
-	ch, err := e.open(80, 24)
-	require.NoError(t, err)
-	e.next()
-	e.clock.Advance(time.Minute)
-	assert.Equal(t, "sess-hash", testutil.Recv(t, e.keeps))
-	e.clock.Advance(time.Minute)
-	assert.Equal(t, "sess-hash", testutil.Recv(t, e.keeps))
-	ch.Close()
 }
 
 type busy struct{}

@@ -156,8 +156,6 @@ export async function mockSocket(
 export function baseRoutes(extra: Record<string, (r: import('@playwright/test').Route) => unknown> = {}) {
   return {
     'GET /me': (r: import('@playwright/test').Route) => r.fulfill(json(me)),
-    'GET /status': (r: import('@playwright/test').Route) =>
-      r.fulfill(json({ vault: { configured: true, reachable: true, since: null } })),
     'GET /clusters': (r: import('@playwright/test').Route) => r.fulfill(json(cluster.sources())),
     [`GET /clusters/${cluster.path}/discovery`]: (r: import('@playwright/test').Route) =>
       r.fulfill(json(discovery)),

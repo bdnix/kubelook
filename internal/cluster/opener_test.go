@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,9 +22,7 @@ import (
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
-	"github.com/bdnix/kubelook/internal/testutil"
 	"github.com/bdnix/kubelook/internal/testutil/fakevault"
-	"github.com/bdnix/kubelook/internal/vault"
 )
 
 const (
@@ -31,26 +30,9 @@ const (
 	credsMsg = "a ClusterRoleBinding cannot ref a Role"
 )
 
-// credsSignal tells a test that a Creds call finished.
-type credsSignal struct {
-	vault.API
-	done chan struct{}
-}
-
-func (c credsSignal) Creds(ctx context.Context, token, mount, role string, req vault.CredsRequest) (vault.Creds, error) {
-	defer func() {
-		select {
-		case c.done <- struct{}{}:
-		default:
-		}
-	}()
-	return c.API.Creds(ctx, token, mount, role, req)
-}
-
 type openerEnv struct {
 	*env
-	op     *cluster.Opener
-	signal chan struct{}
+	op *cluster.Opener
 }
 
 func newOpenerEnv(t *testing.T) *openerEnv {
@@ -60,7 +42,6 @@ func newOpenerEnv(t *testing.T) *openerEnv {
 	e.cfg.Vault.TokenTTL = config.Duration(30 * time.Minute)
 	e.cfg.Vault.RemintBefore = config.Duration(5 * time.Minute)
 	e.cfg.Vault.CandidateRoles = []string{"devops-role", "ops-role"}
-	e.cfg.Session.IdleTimeout = config.Duration(30 * time.Minute)
 	e.vault.AddToken(vaultTok, fakevault.Token{
 		TTLSeconds: 7200, Renewable: true, EntityID: "ent-1", DisplayName: "oidc-ada",
 		Caps: map[string][]string{
@@ -71,15 +52,14 @@ func newOpenerEnv(t *testing.T) *openerEnv {
 	e.vault.SetCreds("kubernetes/prod", "devops-role", fakevault.Creds{Token: "sa-token-A", ServiceAccount: "sa-1", Namespace: "itops", LeaseID: "lease-A", LeaseDurationSeconds: 1800})
 	e.vault.SetCreds("kubernetes/prod", "ops-role", fakevault.Creds{Token: "sa-token-ops", ServiceAccount: "sa-2", Namespace: "itops", LeaseID: "lease-ops", LeaseDurationSeconds: 1800})
 	e.add(t)
-	sig := make(chan struct{}, 64)
-	vc := credsSignal{API: e.vaultClient(), done: sig}
+	vc := e.vaultClient()
 	e.reg = cluster.NewRegistry(cluster.RegistryDeps{Credentials: e.c, Vaults: e.directory(vc), Sessions: store.NewSessions(e.db), Cache: e.cache, Config: e.cfg, Log: e.logger()})
 	op := cluster.NewOpener(cluster.OpenerDeps{
 		Registry: e.reg, Credentials: e.c, Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vaults: e.directory(vc), Clock: e.clock,
 		Config: e.cfg, Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }),
 		Closers: e.sessions.Registry(), Log: e.logger(),
 	})
-	return &openerEnv{env: e, op: op, signal: sig}
+	return &openerEnv{env: e, op: op}
 }
 
 func TestOpen_VaultCluster_MintsAndStoresSealedCredential(t *testing.T) {
@@ -372,43 +352,136 @@ func TestState_ClosedOpenAndFromStoredCredential(t *testing.T) {
 	assert.Equal(t, "open", other.State(t.Context(), e.sess, "v:prod").State)
 }
 
-func TestRunRefresher_RemintsActiveClustersAndStopsAfterSessionEnds(t *testing.T) {
+func TestOpen_SeveralRequestsAtOnce_ShareOneCredential(t *testing.T) {
 	e := newOpenerEnv(t)
-	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
-	require.NoError(t, err)
-	<-e.signal
-
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { e.op.RunRefresher(ctx); close(done) }()
-	e.clock.BlockUntil(1)
-
-	e.clock.Advance(26 * time.Minute)
-	testutil.Recv(t, e.signal)
-	assert.Equal(t, 2, e.vault.Calls("creds"))
-
-	require.NoError(t, e.sessions.End(t.Context(), e.sess.Hash))
-	before := e.vault.Calls("creds")
-	e.clock.Advance(26 * time.Minute)
-	cancel()
-	<-done
-	assert.Equal(t, before, e.vault.Calls("creds"), "no re-mint after the session ended")
-	assert.Equal(t, "closed", e.op.State(t.Context(), e.sess, "v:prod").State)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
+			assert.NoError(t, err)
+		})
+		wg.Go(func() {
+			_, err := e.op.RESTConfig(t.Context(), e.sess, "v:prod")
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, 1, e.vault.Calls("creds"))
+	assert.Equal(t, 1, e.vault.Calls("config"))
 }
 
-func TestRunRefresher_IdleClusterIsNotRenewed(t *testing.T) {
+func TestOpen_WhoeverAskedFirstMayLeave(t *testing.T) {
+	e := newOpenerEnv(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := e.op.Open(ctx, e.sess, "v:prod", "")
+	if err != nil { // reading the session may notice; what matters is that nobody else is harmed
+		_, err = e.op.Open(t.Context(), e.sess, "v:prod", "")
+	}
+	require.NoError(t, err)
+}
+
+// replica is an opener with no memory of the others, on the same database.
+func (e *openerEnv) replica() *cluster.Opener {
+	return cluster.NewOpener(cluster.OpenerDeps{
+		Registry: e.reg, Credentials: e.c, Sessions: store.NewSessions(e.db), Sealer: e.sealer, Vaults: e.directory(e.vaultClient()), Clock: e.clock,
+		Config: e.cfg, Audit: audit.NewRecorder(e.db, e.clock, e.auditOut, func() string { return "a" }),
+		Closers: e.sessions.Registry(), Log: e.logger(),
+	})
+}
+
+func TestOpen_AnotherReplicaOrARestart_UsesTheSameCredential(t *testing.T) {
 	e := newOpenerEnv(t)
 	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
 	require.NoError(t, err)
-	<-e.signal
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { e.op.RunRefresher(ctx); close(done) }()
-	e.clock.BlockUntil(1)
-	e.clock.Advance(40 * time.Minute) // idle longer than the session idle timeout
-	cancel()
-	<-done
+	other := e.replica()
+	tok, err := other.Token(t.Context(), e.sess.Hash, "v:prod")
+	require.NoError(t, err)
+	assert.Equal(t, "sa-token-A", tok)
 	assert.Equal(t, 1, e.vault.Calls("creds"))
+	assert.Equal(t, 1, e.vault.Calls("config"))
+
+	// The one that needs a new one first gets it for both.
+	e.vault.SetCreds("kubernetes/prod", "devops-role", fakevault.Creds{Token: "sa-token-B", LeaseID: "lease-B", LeaseDurationSeconds: 1800})
+	e.clock.Advance(26 * time.Minute)
+	for _, op := range []*cluster.Opener{other, e.op} {
+		tok, err = op.Token(t.Context(), e.sess.Hash, "v:prod")
+		require.NoError(t, err)
+		assert.Equal(t, "sa-token-B", tok)
+	}
+	assert.Equal(t, 2, e.vault.Calls("creds"))
+
+	// Another role is another credential.
+	_, err = other.Open(t.Context(), e.sess, "v:prod", "ops-role")
+	require.NoError(t, err)
+	assert.Equal(t, 3, e.vault.Calls("creds"))
+}
+
+func TestToken_NobodyAsks_NobodyRenews(t *testing.T) {
+	e := newOpenerEnv(t)
+	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
+	require.NoError(t, err)
+	e.clock.Advance(3 * time.Hour)
+	assert.Equal(t, 1, e.vault.Calls("creds"))
+}
+
+func TestToken_ACredentialShorterThanRemintBefore_IsNotReplacedAtEveryCall(t *testing.T) {
+	e := newOpenerEnv(t)
+	e.vault.SetCreds("kubernetes/prod", "devops-role", fakevault.Creds{Token: "short", LeaseID: "l", LeaseDurationSeconds: 120})
+	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
+	require.NoError(t, err)
+	for range 5 {
+		_, err = e.op.Token(t.Context(), e.sess.Hash, "v:prod")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, e.vault.Calls("creds"))
+	e.clock.Advance(time.Minute)
+	_, err = e.op.Token(t.Context(), e.sess.Hash, "v:prod")
+	require.NoError(t, err)
+	assert.Equal(t, 2, e.vault.Calls("creds"))
+}
+
+func TestAddVaultToken_TheCredentialsOfTheOneBeforeAreNotUsedAgain(t *testing.T) {
+	e := newOpenerEnv(t)
+	_, err := e.op.Open(t.Context(), e.sess, "v:prod", "")
+	require.NoError(t, err)
+	e.add(t)
+	_, err = e.replica().Open(t.Context(), e.sess, "v:prod", "")
+	require.NoError(t, err)
+	assert.Equal(t, 2, e.vault.Calls("creds"))
+}
+
+func TestRESTConfig_ARefusedToken_IsReplacedOnce(t *testing.T) {
+	e := newOpenerEnv(t)
+	var accepted atomic.Value
+	accepted.Store("sa-token-A")
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+accepted.Load().(string) {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	t.Cleanup(api.Close)
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw}))
+	e.vault.SetConfig("kubernetes/prod", fakevault.ClusterConfig{Host: api.URL, CACert: ca})
+	cfg, err := e.op.RESTConfig(t.Context(), e.sess, "v:prod")
+	require.NoError(t, err)
+	hc, err := rest.HTTPClientFor(cfg)
+	require.NoError(t, err)
+	get := func() int {
+		resp, err := hc.Get(api.URL)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		return resp.StatusCode
+	}
+	require.Equal(t, http.StatusOK, get())
+
+	accepted.Store("sa-token-B") // the service account is gone before its time
+	assert.Equal(t, http.StatusUnauthorized, get(), "a new one that is refused is not replaced at every request")
+	assert.Equal(t, 1, e.vault.Calls("creds"))
+	e.clock.Advance(2 * time.Minute)
+	e.vault.SetCreds("kubernetes/prod", "devops-role", fakevault.Creds{Token: "sa-token-B", LeaseID: "lease-B", LeaseDurationSeconds: 1800})
+	assert.Equal(t, http.StatusOK, get())
+	assert.Equal(t, 2, e.vault.Calls("creds"))
 }
 
 func TestRESTConfig_VaultCluster_AttachesCurrentTokenPerRequest(t *testing.T) {

@@ -42,6 +42,8 @@ type Deps struct {
 	}
 	// Context adds what handlers need to the job's context, such as the identity for audit records. Optional.
 	Context func(ctx context.Context, j *Job) context.Context
+	// SessionDone is told the session of a job that is over: when the session's time is over too, it can go now. Optional.
+	SessionDone func(ctx context.Context, sessionHash string)
 	// OnPass is told after each renewal ("renew") and recovery ("scan") pass. Optional; tests use it to wait.
 	OnPass func(pass string)
 }
@@ -221,6 +223,7 @@ func (r *Runner) lose(h *held) {
 func (r *Runner) execute(h *held) {
 	defer r.wg.Done()
 	defer r.release(h)
+	defer r.sessionDone(h.row.SessionHash)
 	ctx, cancel := context.WithCancelCause(r.base)
 	defer cancel(nil)
 	r.mu.Lock()
@@ -270,6 +273,12 @@ func (r *Runner) execute(h *held) {
 		message = "The job crashed unexpectedly."
 	}
 	r.finish(ctx, h, Failed, message, offersOf(runErr))
+}
+
+func (r *Runner) sessionDone(hash string) {
+	if r.d.SessionDone != nil {
+		r.d.SessionDone(context.WithoutCancel(r.base), hash)
+	}
 }
 
 // call runs the handler and turns a panic into a failure whose details are logged, not shown.

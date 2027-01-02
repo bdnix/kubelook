@@ -9,26 +9,22 @@ import (
 	"github.com/bdnix/kubelook/internal/vault"
 )
 
-// discoveryTTL is how long a discovery result is reused (the spec's 60 s).
-const discoveryTTL = 60 * time.Second
-
-// downTTL is how long a Vault that could not be reached is not asked again. A Vault behind a closed VPN costs the
-// whole request timeout per attempt, and the cluster list waits for every Vault.
+// downTTL is how long a Vault that could not be reached is not asked again, unless the user says so. A Vault behind a
+// closed VPN costs the whole request timeout per attempt, and the cluster list waits for every Vault.
 const downTTL = 15 * time.Second
 
 type cacheKey struct{ hash, vaultID string }
 
 type cacheEntry struct {
-	clusters   []vault.Cluster
-	at         time.Time
-	found      bool // clusters and at are of a successful discovery
+	clusters   []vault.Cluster // of the last answer
+	status     string          // "" → not asked yet
 	downUntil  time.Time
 	unregister func()
 }
 
-// DiscoveryCache keeps, per session and Vault, the clusters Vault discovery last found. A result is fresh
-// for 60 s and is kept after that as the "last known" answer for when Vault cannot be reached.
-// An entry is dropped when the session ends.
+// DiscoveryCache keeps, per session and Vault, what the Vault last said. It is asked once; after that only when the user
+// wants it, or uses the cluster list again a while after the Vault could not be reached. An entry is dropped when the
+// session ends.
 type DiscoveryCache struct {
 	clock    clock.Clock
 	sessions *session.Registry
@@ -42,42 +38,33 @@ func NewDiscoveryCache(c clock.Clock, sessions *session.Registry) *DiscoveryCach
 	return &DiscoveryCache{clock: c, sessions: sessions, m: map[cacheKey]cacheEntry{}}
 }
 
-// Fresh returns the cached clusters when they are younger than 60 s.
-func (c *DiscoveryCache) Fresh(hash, vaultID string) ([]vault.Cluster, bool) {
+// Get returns the clusters of the Vault's last answer, and its status: SourceOK, SourceUnreachable, SourceExpired when it
+// refused the token, or "" when it has to be asked.
+func (c *DiscoveryCache) Get(hash, vaultID string) (clusters []vault.Cluster, status string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.m[cacheKey{hash, vaultID}]
-	if !e.found || c.clock.Now().Sub(e.at) >= discoveryTTL {
-		return nil, false
+	if e.status == SourceUnreachable && !c.clock.Now().Before(e.downUntil) {
+		return e.clusters, ""
 	}
-	return e.clusters, true
+	return e.clusters, e.status
 }
 
-// Last returns the clusters of the last successful discovery, however old.
-func (c *DiscoveryCache) Last(hash, vaultID string) ([]vault.Cluster, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e := c.m[cacheKey{hash, vaultID}]
-	return e.clusters, e.found
-}
-
-// Down reports whether the Vault could not be reached a moment ago.
-func (c *DiscoveryCache) Down(hash, vaultID string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.clock.Now().Before(c.m[cacheKey{hash, vaultID}].downUntil)
-}
-
-// Put stores a discovery result.
+// Put stores the Vault's answer.
 func (c *DiscoveryCache) Put(hash, vaultID string, clusters []vault.Cluster) {
-	c.update(cacheKey{hash, vaultID}, func(e *cacheEntry) {
-		e.clusters, e.at, e.found, e.downUntil = clusters, c.clock.Now(), true, time.Time{}
-	})
+	c.update(cacheKey{hash, vaultID}, func(e *cacheEntry) { e.clusters, e.status = clusters, SourceOK })
 }
 
 // PutDown remembers that the Vault could not be reached. The last known clusters stay.
 func (c *DiscoveryCache) PutDown(hash, vaultID string) {
-	c.update(cacheKey{hash, vaultID}, func(e *cacheEntry) { e.downUntil = c.clock.Now().Add(downTTL) })
+	c.update(cacheKey{hash, vaultID}, func(e *cacheEntry) {
+		e.status, e.downUntil = SourceUnreachable, c.clock.Now().Add(downTTL)
+	})
+}
+
+// PutRefused remembers that the Vault does not accept the token any more. The last known clusters stay.
+func (c *DiscoveryCache) PutRefused(hash, vaultID string) {
+	c.update(cacheKey{hash, vaultID}, func(e *cacheEntry) { e.status = SourceExpired })
 }
 
 func (c *DiscoveryCache) update(k cacheKey, change func(*cacheEntry)) {

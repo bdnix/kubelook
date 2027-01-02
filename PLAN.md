@@ -161,6 +161,8 @@ are not used again.
 | D30 | Which Vaults users may use | U12.1 | the server's one / any, several at once | **decided 2026-12-29: any, several at once**, in every deployment. `vault.address` becomes the suggested one. A signed-in user may enter any address unless `vault.allowedAddresses` lists the permitted ones (off by default); addresses that are not the operator's, and the clusters found through them, are under the egress guard like kubeconfigs |
 | D31 | Whether Kubelook runs on a laptop | U13 | a server only / also a local command | **decided 2026-12-29: also a local command**, `kubelook local`: no sign-in, no configuration file, reads the user's kubeconfig directory (configurable), and Vaults can be added in the browser |
 | D32 | How Kubelook treats Istio | U10.1b | nothing / on the resource map / pages of its own | **decided 2026-12-30: on the resource map.** The owner routes with VirtualService, so the map shows Gateway, VirtualService and Service. No pages of its own, as for Kyverno (D27) |
+| D33 | How long a session lasts | – | an idle timeout and 12 hours / a fixed time / until the last tab closes | **decided 2027-01-02: a fixed 6 hours** (`session.maxLifetime`), whatever the user does. No idle timeout: recording activity cost up to ten database writes a second per open log |
+| D34 | Whether Kubelook watches over Vault | – | a health check and retries / neither | **decided 2027-01-02: neither.** Kubelook asks a Vault only for what a user does, as seldom as possible, and is no monitor of other people's systems |
 
 ## §6 The user walkthrough
 

@@ -141,7 +141,7 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.wg.Done()
 	}()
 
-	unregister := m.d.Sessions.Registry().Register(sess.Hash, "ws", func() error {
+	unregister := m.d.Sessions.Registry().Register(sess.Hash, session.Streams, func() error {
 		if m.shuttingDown() {
 			c.close(websocket.StatusGoingAway, "server shutting down")
 		} else {
@@ -201,7 +201,6 @@ func (c *Conn) reader() {
 			c.lastPong.Store(c.mux.d.Clock.Now().UnixNano())
 			continue
 		}
-		c.mux.d.Sessions.KeepAlive(c.ctx, c.sess.Hash)
 		c.dispatch(in)
 	}
 }

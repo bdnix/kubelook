@@ -2,7 +2,8 @@ import { Banner } from '../../components/Banner';
 import { useNow } from '../../lib/clock';
 import { useVaultStatus, type VaultStatus } from '../../state/vaultStatus';
 import { useRenew } from '../credentials/useRenew';
-import type { Source } from '../clusters/useClusters';
+import { useRefreshClusters, type Source } from '../clusters/useClusters';
+import { useSignOut } from './useSignOut';
 
 const MINUTE = 60_000;
 /** Shown while a Vault cannot be reached (also the reason its clusters cannot be opened). */
@@ -17,8 +18,8 @@ export interface BannersProps {
   vaultWarningSeconds: number;
   /** One-off messages, such as what restoring the saved credentials found. */
   notices: string[];
-  /** The address of the server's Vault while the server cannot reach it (`GET /api/v1/status`). */
-  vaultDown?: string | undefined;
+  /** When the user has to sign in again (`me.sessionExpiresAt`). */
+  sessionExpiresAt?: string | undefined;
 }
 
 /** Everything the app wants the user to know at the top of the page. */
@@ -27,23 +28,28 @@ export function Banners({
   sources,
   vaultWarningSeconds,
   notices,
-  vaultDown,
+  sessionExpiresAt,
 }: BannersProps) {
   const { vaults } = useVaultStatus();
   const down = new Set(
     (sources ?? []).filter((s) => s.type === 'vault' && s.status === 'unreachable').map((s) => s.label),
   );
-  if (vaultDown !== undefined) down.add(vaultDown.replace(/^\w+:\/\//, ''));
+  const refresh = useRefreshClusters();
   return (
     <>
       {maintenanceBanner !== '' && <Banner kind="info">{maintenanceBanner}</Banner>}
+      {sessionExpiresAt !== undefined && <SessionEnd at={Date.parse(sessionExpiresAt)} />}
       {notices.map((n) => (
         <Banner key={n} kind="warning">
           {n}
         </Banner>
       ))}
       {[...down].map((v) => (
-        <Banner key={v} kind="error">
+        <Banner
+          key={v}
+          kind="error"
+          action={{ label: refresh.isPending ? 'Trying…' : 'Try again', onClick: () => refresh.mutate() }}
+        >
           {vaultDownText(v)}
         </Banner>
       ))}
@@ -51,6 +57,22 @@ export function Banners({
         <VaultExpiry key={v.id} status={v} warningSeconds={vaultWarningSeconds} />
       ))}
     </>
+  );
+}
+
+/** How long before its end the user hears of it: time to finish and save. */
+const SESSION_WARNING = 10 * MINUTE;
+
+/** Says that the session is about to end: it lasts a fixed time, whatever the user does. */
+function SessionEnd({ at }: { at: number }) {
+  const remaining = at - useNow(MINUTE);
+  const signOut = useSignOut();
+  if (remaining > SESSION_WARNING || remaining <= 0) return null;
+  const minutes = Math.ceil(remaining / MINUTE);
+  return (
+    <Banner kind="warning" action={{ label: 'Sign in again now', onClick: () => void signOut() }}>
+      {`Your session ends in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. Open shells and logs close then, so save your changes. Jobs that are running finish.`}
+    </Banner>
   );
 }
 

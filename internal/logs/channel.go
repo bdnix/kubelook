@@ -44,8 +44,7 @@ type Deps struct {
 	Source            Source
 	Clock             clock.Clock
 	Audit             *audit.Recorder
-	KeepAlive         func(ctx context.Context, sessionHash string) // counts an open stream as activity; nil → none
-	MaxLinesPerSecond int                                           // ≤ 0 → 1000
+	MaxLinesPerSecond int // ≤ 0 → 1000
 	// Resolver finds the containers of a label selector, a workload or "all containers of a pod"; nil → only
 	// one named container can be followed.
 	Resolver Resolver
@@ -152,9 +151,6 @@ func open(ctx context.Context, d Deps, sink Sink, sess session.Session, ch int, 
 	}
 	if sd.maxPerSec <= 0 {
 		sd.maxPerSec = DefaultMaxLinesPerSecond
-	}
-	if d.KeepAlive != nil {
-		sd.keepAlive = func(ctx context.Context) { d.KeepAlive(ctx, sess.Hash) }
 	}
 	d.Metrics.LogStreamOpened()
 	return start(ctx, sd, sink, ch, req.Follow, ups, failed), nil

@@ -64,7 +64,7 @@ func TestReplicas_LogoutOnOneReplica_ClosesTheWebSocketOfTheOther(t *testing.T) 
 	ch.Next("snapshot", 30*time.Second)
 
 	require.Equal(t, http.StatusNoContent, c1.JSON(http.MethodPost, "/api/v1/auth/logout", nil, nil))
-	assert.Equal(t, 4401, w.Closed(15*time.Second), "replica 2 notices within the 5-second watchdog period (A13)")
+	assert.Equal(t, 4401, w.Closed(15*time.Second), "the database tells replica 2")
 }
 
 func TestReplicas_StoppingAReplica_TheSessionContinuesOnTheOtherAndAWatchDeliversASnapshot(t *testing.T) {

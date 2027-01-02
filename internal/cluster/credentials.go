@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -127,6 +128,10 @@ type vaultCred struct {
 	EntityID    string `json:"entityId"`
 	DisplayName string `json:"displayName"`
 	MaxReached  bool   `json:"maxReached"` // renewing no longer extends the TTL
+	// What Vault said about the token, kept so that it is asked once. Known is false when it could not be.
+	Known     bool   `json:"known"`
+	Renewable bool   `json:"renewable"`
+	Type      string `json:"type"`
 }
 
 // browserCopy is the plaintext of a sealed copy kept in the browser.
@@ -311,12 +316,40 @@ func (c *Credentials) status(info vault.TokenInfo, vc vaultCred) VaultStatus {
 }
 
 func (c *Credentials) storeVaultToken(ctx context.Context, sess session.Session, in VaultSettings, token string, info vault.TokenInfo) (VaultStatus, error) {
-	vc := vaultCred{VaultSettings: in, Token: token, EntityID: info.EntityID, DisplayName: info.DisplayName}
+	vc := vaultCred{
+		VaultSettings: in, Token: token, EntityID: info.EntityID, DisplayName: info.DisplayName,
+		Known: true, Renewable: info.Renewable, Type: info.Type,
+	}
 	if err := c.putVaultCred(ctx, sess, vc, c.expiry(info)); err != nil {
 		return VaultStatus{}, err
 	}
-	c.invalidateDiscovery(sess, vault.AddressID(in.Address))
+	id := vault.AddressID(in.Address)
+	c.invalidateDiscovery(sess, id)
+	// The credentials that came from the token before this one end with it.
+	if err := c.deleteClusterCredentials(ctx, sess, c.vaultPrefix(in.Address), kindClusterCred); err != nil {
+		return VaultStatus{}, err
+	}
 	return c.status(info, vc), nil
+}
+
+// known describes the token of a Vault that the session has already, without asking the Vault: a page that is loaded
+// again sends the same copy.
+func (c *Credentials) known(ctx context.Context, sess session.Session, in VaultSettings, token string) (st VaultStatus, ok bool) {
+	saved, err := c.getVault(ctx, sess, vault.AddressID(in.Address))
+	if err != nil || !saved.Cred.Known || saved.Cred.Token != token || !reflect.DeepEqual(saved.Cred.VaultSettings, in) {
+		return VaultStatus{}, false
+	}
+	vc := saved.Cred
+	if c.d.Cache != nil {
+		if _, status := c.d.Cache.Get(sess.Hash, saved.ID); status == SourceExpired {
+			return c.expiredStatus(vc), true
+		}
+	}
+	info := vault.TokenInfo{EntityID: vc.EntityID, DisplayName: vc.DisplayName, Renewable: vc.Renewable, Type: vc.Type, ExpireTime: saved.Expires}
+	if !saved.Expires.IsZero() {
+		info.TTL = max(saved.Expires.Sub(c.d.Clock.Now()), 1)
+	}
+	return c.status(info, vc), true
 }
 
 func (c *Credentials) expiry(info vault.TokenInfo) time.Time {
@@ -399,14 +432,23 @@ func (c *Credentials) restoreVaultToken(ctx context.Context, sess session.Sessio
 		return res
 	}
 	res.Label = vault.AddressLabel(in.Address)
+	expired := func(st VaultStatus) RestoreResult {
+		res.Status, res.Vault, res.Message = StatusExpired, &st, "Your saved token of "+res.Label+" has expired. Please paste a new token."
+		return res
+	}
+	if st, ok := c.known(ctx, sess, in, token); ok {
+		if st.Expired {
+			return expired(st)
+		}
+		res.Status, res.Vault = StatusOK, &st
+		return res
+	}
 	info, err := c.lookup(ctx, in.Address, token)
 	switch {
 	case errors.Is(err, errTokenInvalid):
-		st := c.expiredStatus(vaultCred{VaultSettings: in})
-		res.Status, res.Vault, res.Message = StatusExpired, &st, "Your saved token of "+res.Label+" has expired. Please paste a new token."
-		return res
+		return expired(c.expiredStatus(vaultCred{VaultSettings: in}))
 	case errors.Is(err, errUnreachable):
-		// Keep the token so discovery can be retried once Vault is back.
+		// Keep the token: the clusters are asked for when the user tries again.
 		if perr := c.putVaultCred(ctx, sess, vaultCred{VaultSettings: in, Token: token}, time.Time{}); perr != nil {
 			c.d.Log.Warn("keeping vault token", "error", perr.Error())
 		}
@@ -423,21 +465,7 @@ func (c *Credentials) restoreVaultToken(ctx context.Context, sess session.Sessio
 		res.Status = StatusInvalid
 		return res
 	}
-	res.Vault = &st
-	clusters, err := vault.Discover(ctx, c.d.Vaults.API(in.Address), token, c.discoverOptions(in))
-	if errors.Is(err, vault.ErrUnreachable) {
-		res.Status = StatusVaultUnreachable
-		return res
-	}
-	if err != nil {
-		c.d.Log.Warn("discovering clusters", "error", err.Error())
-		res.Status = StatusInvalid
-		return res
-	}
-	res.Status = StatusOK
-	for _, cl := range clusters {
-		res.Clusters = append(res.Clusters, Info{ID: c.vaultPrefix(in.Address) + cl.Name, Name: cl.Name, Roles: cl.Roles})
-	}
+	res.Status, res.Vault = StatusOK, &st
 	return res
 }
 
@@ -480,7 +508,6 @@ func (c *Credentials) RenewVaultToken(ctx context.Context, sess session.Session,
 	if err := c.putVaultCred(ctx, sess, vc, c.expiry(info)); err != nil {
 		return VaultStatus{}, err
 	}
-	c.invalidateDiscovery(sess, vaultID)
 	return c.status(info, vc), nil
 }
 
@@ -495,7 +522,14 @@ func (c *Credentials) RemoveVaultToken(ctx context.Context, sess session.Session
 	if err := c.d.Sessions.DeleteCredential(ctx, sess.Hash, kindVaultToken, vaultID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	for _, kind := range []string{kindClusterCred, kindClusterRole} {
+	if err := c.deleteClusterCredentials(ctx, sess, prefix, kindClusterCred, kindClusterRole); err != nil {
+		return err
+	}
+	return c.d.Registry.CloseMatching(sess.Hash, func(name string) bool { return strings.HasPrefix(name, prefix) })
+}
+
+func (c *Credentials) deleteClusterCredentials(ctx context.Context, sess session.Session, prefix string, kinds ...string) error {
+	for _, kind := range kinds {
 		rows, err := c.d.Sessions.ListCredentials(ctx, sess.Hash, kind)
 		if err != nil {
 			return err
@@ -509,7 +543,7 @@ func (c *Credentials) RemoveVaultToken(ctx context.Context, sess session.Session
 			}
 		}
 	}
-	return c.d.Registry.CloseMatching(sess.Hash, func(name string) bool { return strings.HasPrefix(name, prefix) })
+	return nil
 }
 
 // VaultStatus describes the session's token of one Vault, or returns nil when there is none.

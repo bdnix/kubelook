@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/bdnix/kubelook/internal/config"
 	"github.com/bdnix/kubelook/internal/session"
@@ -58,6 +59,8 @@ type meResponse struct {
 	Vault             meVault        `json:"vault"`
 	KeyID             string         `json:"keyId"`
 	Local             *meLocal       `json:"local,omitempty"`
+	// SessionExpiresAt is when the user has to sign in again; absent on their own computer, where nobody does.
+	SessionExpiresAt *time.Time `json:"sessionExpiresAt,omitempty"`
 }
 
 // me describes the session: who is signed in, the CSRF token, the user's settings and what the server offers.
@@ -83,11 +86,13 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 		modules[name] = m.Enabled
 	}
 	var local *meLocal
+	expires := &s.ExpiresAt
 	if c.Local != nil {
-		local = &meLocal{Kubeconfigs: c.Local.Source()}
+		local, expires = &meLocal{Kubeconfigs: c.Local.Source()}, nil
 	}
 	writeJSON(w, http.StatusOK, meResponse{
 		Local:             local,
+		SessionExpiresAt:  expires,
 		User:              meUser{ID: u.ID, Provider: u.Provider, Email: u.Email, Name: u.Name},
 		CSRFToken:         s.CSRFToken,
 		Settings:          settings,

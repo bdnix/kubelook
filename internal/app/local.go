@@ -279,7 +279,7 @@ func checkLoopback(a net.Addr) error {
 // tidyLocal ends the sessions of earlier runs, with the credentials in them, and drops old audit records: nothing else
 // looks after the database on a person's own machine.
 func tidyLocal(ctx context.Context, cfg *config.Config, db *store.DB, c clock.Clock) error {
-	if _, err := store.NewSessions(db).DeleteExpired(ctx, c.Now().Add(2*cfg.Session.MaxLifetime.D()), 0); err != nil {
+	if err := store.NewSessions(db).DeleteAll(ctx); err != nil {
 		return fmt.Errorf("ending old sessions: %w", err)
 	}
 	_, err := audit.Cleanup(ctx, db, c, cfg.Audit.RetentionDays)

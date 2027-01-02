@@ -96,7 +96,9 @@ var DefaultDatabaseURL = "sqlite:///data/kubelook.db"
 
 // Session holds session lifetimes.
 type Session struct {
+	// IdleTimeout has no effect any more. It is read so that a configuration that has it still loads.
 	IdleTimeout Duration `json:"idleTimeout"`
+	// MaxLifetime is how long a session lasts, whatever the user does.
 	MaxLifetime Duration `json:"maxLifetime"`
 }
 
@@ -315,8 +317,7 @@ func orDefault[T comparable](v *T, d T) {
 
 func (c *Config) applyDefaults() {
 	orDefault(&c.Server.ListenAddress, ":8080")
-	orDefault(&c.Session.IdleTimeout, Duration(30*time.Minute))
-	orDefault(&c.Session.MaxLifetime, Duration(12*time.Hour))
+	orDefault(&c.Session.MaxLifetime, Duration(6*time.Hour))
 	orDefault(&c.Auth.Google.IssuerURL, "https://accounts.google.com")
 	orDefault(&c.Auth.GitHub.BaseURL, "https://github.com")
 	orDefault(&c.Auth.GitHub.APIBaseURL, "https://api.github.com")
@@ -422,6 +423,9 @@ func (c *Config) validate() error {
 	}
 
 	c.warnings = nil
+	if c.Session.IdleTimeout != 0 {
+		c.warnings = append(c.warnings, "session.idleTimeout has no effect any more: a session ends session.maxLifetime after the sign-in. Remove the setting; a later version will not know it")
+	}
 	if c.Auth.Restrict() {
 		if c.Auth.Google.ClientID != "" && len(c.Auth.Google.AllowedDomains) == 0 {
 			c.warnings = append(c.warnings, "auth.restrictSignIn is true but auth.google.allowedDomains is empty: Google sign-in is refused until a domain is listed")

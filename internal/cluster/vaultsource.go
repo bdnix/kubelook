@@ -96,29 +96,13 @@ func (s *vaultSource) open(ctx context.Context, sess session.Session, ref Ref, r
 		return nil, err
 	}
 	vc := saved.Cred
-	cc, err := o.d.Vaults.API(vc.Address).ClusterConfig(ctx, vc.Token, ref.Mount)
-	if err != nil {
-		return nil, mapVaultError(err)
-	}
-	if cc.Host == "" || cc.CACert == "" {
-		return nil, errNoAPIConfig
-	}
 	guarded := o.d.BlockLocal && !o.d.Vaults.Trusted(vc.Address)
-	if err := egress.CheckURL(cc.Host, guarded); err != nil {
-		return nil, err
-	}
-	cred, err := s.mint(ctx, ref, role, vc, cc.Host, cc.CACert)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.persist(ctx, sess, ref.ID, cred); err != nil {
-		return nil, err
-	}
-	sealedRole, err := o.sealSession(sess, []byte(role))
-	if err != nil {
-		return nil, err
-	}
-	if err := o.d.Sessions.PutCredential(ctx, sess.Hash, store.CredentialRow{Kind: kindClusterRole, Ref: ref.ID, Sealed: sealedRole}, o.d.Clock.Now()); err != nil {
+	cred, ok := s.stored(ctx, sess, ref.ID, role)
+	if ok {
+		if err := egress.CheckURL(cred.Host, guarded); err != nil {
+			return nil, err
+		}
+	} else if cred, err = s.issue(ctx, sess, ref, role, vc, guarded); err != nil {
 		return nil, err
 	}
 	// Only a role somebody asked for is their choice; the default is not. It is saved once the cluster opened with it.
@@ -127,7 +111,62 @@ func (s *vaultSource) open(ctx context.Context, sess session.Session, ref Ref, r
 			return nil, err
 		}
 	}
-	return &entry{guarded: guarded, vcred: cred, role: role, server: cc.Host, expires: cred.ExpiresAt}, nil
+	return &entry{guarded: guarded, vcred: cred, role: role, server: cred.Host, expires: cred.ExpiresAt}, nil
+}
+
+// stored returns the credential the session has for the cluster and role, if it is good for a while. This replica may
+// have got it before it restarted, or another one.
+func (s *vaultSource) stored(ctx context.Context, sess session.Session, id, role string) (vaultClusterCred, bool) {
+	row, err := s.o.d.Sessions.GetCredential(ctx, sess.Hash, kindClusterCred, id)
+	if err != nil {
+		return vaultClusterCred{}, false
+	}
+	pt, err := s.o.d.Credentials.openSessionCredential(ctx, sess, row.Sealed)
+	if err != nil {
+		return vaultClusterCred{}, false
+	}
+	var c vaultClusterCred
+	if json.Unmarshal(pt, &c) != nil || c.Role != role || s.ending(c) {
+		return vaultClusterCred{}, false
+	}
+	return c, true
+}
+
+// ending reports whether the credential is to be replaced before it is used again: vault.remintBefore its end. One that
+// lasts no longer than that is replaced half way, not at every request.
+func (s *vaultSource) ending(c vaultClusterCred) bool {
+	margin := s.o.d.Config.Vault.RemintBefore.D()
+	if whole := c.ExpiresAt.Sub(c.MintedAt); margin >= whole {
+		margin = whole / 2
+	}
+	return c.ExpiresAt.Sub(s.o.d.Clock.Now()) <= margin
+}
+
+// issue gets the cluster's address and a credential from Vault and keeps them in the session.
+func (s *vaultSource) issue(ctx context.Context, sess session.Session, ref Ref, role string, vc vaultCred, guarded bool) (vaultClusterCred, error) {
+	o := s.o
+	cc, err := o.d.Vaults.API(vc.Address).ClusterConfig(ctx, vc.Token, ref.Mount)
+	if err != nil {
+		return vaultClusterCred{}, mapVaultError(err)
+	}
+	if cc.Host == "" || cc.CACert == "" {
+		return vaultClusterCred{}, errNoAPIConfig
+	}
+	if err := egress.CheckURL(cc.Host, guarded); err != nil {
+		return vaultClusterCred{}, err
+	}
+	cred, err := s.mint(ctx, ref, role, vc, cc.Host, cc.CACert)
+	if err != nil {
+		return vaultClusterCred{}, err
+	}
+	if err := s.persist(ctx, sess, ref.ID, cred); err != nil {
+		return vaultClusterCred{}, err
+	}
+	sealedRole, err := o.sealSession(sess, []byte(role))
+	if err != nil {
+		return vaultClusterCred{}, err
+	}
+	return cred, o.d.Sessions.PutCredential(ctx, sess.Hash, store.CredentialRow{Kind: kindClusterRole, Ref: ref.ID, Sealed: sealedRole}, o.d.Clock.Now())
 }
 
 // mint asks Vault for a new service account token and audits it.
@@ -170,22 +209,40 @@ func (s *vaultSource) current(e *entry) vaultClusterCred {
 	return e.vcred
 }
 
-func (s *vaultSource) due(e *entry) bool {
-	return s.current(e).ExpiresAt.Sub(s.o.d.Clock.Now()) <= s.o.d.Config.Vault.RemintBefore.D()
+// refusedAfter is how old a credential must be before a refusal replaces it. A cluster that refuses a new one would
+// refuse the next one too, and Vault would be asked at every request.
+const refusedAfter = time.Minute
+
+func (s *vaultSource) refused(ctx context.Context, e *entry, token string) bool {
+	now := s.o.d.Clock.Now()
+	s.o.mu.Lock()
+	if e.vcred.Token != token {
+		s.o.mu.Unlock()
+		return true // replaced meanwhile
+	}
+	if now.Sub(e.vcred.MintedAt) < refusedAfter {
+		s.o.mu.Unlock()
+		return false
+	}
+	e.vcred.ExpiresAt = now
+	s.o.mu.Unlock()
+	if err := s.o.d.Sessions.DeleteCredential(ctx, e.sess.Hash, kindClusterCred, e.ref.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.o.d.Log.WarnContext(ctx, "forgetting a refused credential", "cluster", e.ref.ID, "error", err.Error())
+	}
+	return true
 }
 
 func (s *vaultSource) token(ctx context.Context, e *entry) (string, error) {
 	o := s.o
-	remint := o.d.Config.Vault.RemintBefore.D()
 	cred := s.current(e)
 	now := o.d.Clock.Now()
-	if cred.ExpiresAt.Sub(now) > remint {
+	if !s.ending(cred) {
 		return cred.Token, nil
 	}
 	if now.Before(cred.ExpiresAt) && now.Before(s.pausedUntil(e)) {
 		return cred.Token, nil // Vault was down a moment ago: keep using the valid credential, do not wait for it again
 	}
-	err := o.flight.do(entryKey(e.sess.Hash, e.ref.ID), func() error { return s.remint(ctx, e) })
+	err := o.flight.do(entryKey(e.sess.Hash, e.ref.ID), func() error { return s.remint(context.WithoutCancel(ctx), e) })
 	if err != nil {
 		if errors.Is(err, errVaultDown) && o.d.Clock.Now().Before(cred.ExpiresAt) {
 			s.pause(e)
@@ -215,8 +272,12 @@ func (s *vaultSource) pause(e *entry) {
 func (s *vaultSource) remint(ctx context.Context, e *entry) error {
 	o := s.o
 	cur := s.current(e)
-	if cur.ExpiresAt.Sub(o.d.Clock.Now()) > o.d.Config.Vault.RemintBefore.D() {
+	if !s.ending(cur) {
 		return nil // another caller got there first
+	}
+	if c, ok := s.stored(ctx, e.sess, e.ref.ID, cur.Role); ok {
+		s.use(e, c) // another replica did
+		return nil
 	}
 	saved, err := o.d.Credentials.getVault(ctx, e.sess, e.ref.VaultID)
 	if err != nil {
@@ -232,10 +293,14 @@ func (s *vaultSource) remint(ctx context.Context, e *entry) error {
 	if err := s.persist(ctx, e.sess, e.ref.ID, cred); err != nil {
 		return err
 	}
-	o.mu.Lock()
-	e.vcred, e.expires = cred, cred.ExpiresAt
-	o.mu.Unlock()
+	s.use(e, cred)
 	return nil
+}
+
+func (s *vaultSource) use(e *entry, c vaultClusterCred) {
+	s.o.mu.Lock()
+	defer s.o.mu.Unlock()
+	e.vcred, e.expires = c, c.ExpiresAt
 }
 
 func (s *vaultSource) restConfig(e *entry) (*rest.Config, error) {

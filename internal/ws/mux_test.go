@@ -78,7 +78,7 @@ func newEnv(t *testing.T) *env {
 	e.sessions = store.NewSessions(db)
 	log := slog.New(slog.DiscardHandler)
 	e.mgr = session.NewManager(session.Deps{
-		Store: e.sessions, Clock: e.clock, Rand: testutil.Rand("ws"), Log: log, IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour,
+		Store: e.sessions, Clock: e.clock, Rand: testutil.Rand("ws"), Log: log, MaxLifetime: 12 * time.Hour,
 	})
 	e.id, e.sess, err = e.mgr.Create(t.Context(), user.ID)
 	require.NoError(t, err)
@@ -425,21 +425,6 @@ func TestShutdown_Closes1001AndRefusesNewConnections(t *testing.T) {
 	_, resp, err := e.dial(t, nil)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, resp)
-}
-
-func TestKeepAlive_AnyFrameExceptPongCountsAsActivity(t *testing.T) {
-	e := newEnv(t)
-	c := e.connect(t)
-	e.clock.BlockUntil(1)
-	e.clock.Advance(50 * time.Second)
-	send(t, c, "pong", 0, nil)
-	send(t, c, "nope", 0, nil) // not a pong → keep-alive
-	for f := recv(t, c); f.T != "error"; f = recv(t, c) {
-		require.Equal(t, "ping", f.T)
-	}
-	row, err := e.sessions.Get(t.Context(), e.sess.Hash)
-	require.NoError(t, err)
-	assert.Equal(t, e.clock.Now().UnixMilli(), row.LastSeenAt.UnixMilli())
 }
 
 func TestErrorBody_MapsSentinelsAndAPIErrors(t *testing.T) {

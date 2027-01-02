@@ -170,3 +170,24 @@ func TestRecovery_TwoReplicasScanningAtOnce_ClassifyOnce(t *testing.T) {
 	assert.EqualValues(t, 1, h1.recovs.Load()+h2.recovs.Load())
 	assert.Equal(t, "classified", w.row(t, "orphan").Message)
 }
+
+func TestSessionDone_IsToldOnceTheJobHasItsOutcome(t *testing.T) {
+	w := newWorld(t)
+	d := w.deps("r1")
+	told := make(chan string, 4)
+	d.SessionDone = func(ctx context.Context, hash string) {
+		active := true
+		list, err := w.jobs.List(ctx, "u1", &active, 10)
+		assert.NoError(t, err)
+		assert.Empty(t, list, "the session may go: no job needs it")
+		told <- hash
+	}
+	r := w.runnerWith(t, d, &fakeHandler{typ: "bulk"})
+	w.submit(t, r, "bulk", map[string]int{"p": 1})
+	assert.Equal(t, "h1", testutil.Recv(t, told))
+
+	w.orphan(t, "orphan", store.JobRunning, "h1")
+	w.start(t, r, 0)
+	w.pass(t, "scan", 15*time.Second, 1)
+	assert.Equal(t, "h1", testutil.Recv(t, told))
+}

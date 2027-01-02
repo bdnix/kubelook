@@ -47,8 +47,7 @@ func TestLoad_Minimal_AppliesEveryDefault(t *testing.T) {
 	assert.Equal(t, ":8080", c.Server.ListenAddress)
 	assert.Equal(t, "https://kubelook.example.com", c.Server.PublicURL)
 	assert.Equal(t, "sqlite:///data/kubelook.db", c.DatabaseURL, "a SQLite file on the data volume")
-	assert.Equal(t, 30*time.Minute, c.Session.IdleTimeout.D())
-	assert.Equal(t, 12*time.Hour, c.Session.MaxLifetime.D())
+	assert.Equal(t, 6*time.Hour, c.Session.MaxLifetime.D())
 	assert.True(t, c.Auth.Restrict())
 	assert.Equal(t, "https://accounts.google.com", c.Auth.Google.IssuerURL)
 	assert.Equal(t, "https://github.com", c.Auth.GitHub.BaseURL)
@@ -98,7 +97,7 @@ func TestLoad_Full_EveryFieldEqualsFileValue(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, ":9090", c.Server.ListenAddress)
-	assert.Equal(t, 10*time.Minute, c.Session.IdleTimeout.D())
+	assert.Contains(t, c.Warnings()[0], "session.idleTimeout has no effect any more")
 	assert.Equal(t, 2*time.Hour, c.Session.MaxLifetime.D())
 	assert.False(t, c.Auth.Restrict())
 	assert.Equal(t, "google-id", c.Auth.Google.ClientID)

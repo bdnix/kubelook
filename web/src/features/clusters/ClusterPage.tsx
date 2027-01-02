@@ -1,6 +1,7 @@
 import { EmptyState } from '../../components/EmptyState';
 import { Loading } from '../../components/Loading';
 import { clusterPath } from '../../lib/paths';
+import { useQueryClient } from '@tanstack/react-query';
 import { Route, Routes, useParams } from 'react-router';
 import { IconPlugConnectedX } from '@tabler/icons-react';
 import { errorText } from '../credentials/errors';
@@ -29,6 +30,7 @@ function ListRoute({ cluster }: { cluster: string }) {
 export function ClusterPage() {
   const { cluster = '' } = useParams();
   const clusters = useClusters();
+  const queries = useQueryClient();
   const known = !clusters.data || clusters.data.some((s) => s.clusters.some((c) => c.id === cluster));
   // Every page of the cluster needs it open: this is the one place that opens it.
   const undecided = useUndecided(cluster);
@@ -54,7 +56,17 @@ export function ClusterPage() {
       );
     if (opened.error instanceof ApiError && opened.error.code === 'forbidden')
       return <NoAccessPage reason="forbidden" />;
-    return <Banner kind="error">{opened.error.message}</Banner>;
+    return (
+      <Banner
+        kind="error"
+        action={{
+          label: 'Try again',
+          onClick: () => void queries.resetQueries({ queryKey: ['open', cluster] }),
+        }}
+      >
+        {opened.error.message}
+      </Banner>
+    );
   }
   if (opened.status === 'opening') return <Loading label="Opening the cluster…" lines={8} />;
   if (discovery.isError && !discovery.data)

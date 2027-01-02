@@ -15,7 +15,6 @@ database:
 persistence:
   enabled: false
 session:
-  idleTimeout: 10m
   maxLifetime: 2h
 auth:
   restrictSignIn: false

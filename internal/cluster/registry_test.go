@@ -2,6 +2,7 @@ package cluster_test
 
 import (
 	"bytes"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,28 +88,37 @@ func TestList_Both_VaultFirstThenKubeconfigsByLabel(t *testing.T) {
 	assert.Equal(t, "zeta", got[2].Label)
 }
 
-func TestList_DiscoveryIsCachedForAMinute_AndNeverFetchesConfigOrCreds(t *testing.T) {
+func TestList_AVaultIsAskedOnce_AndAgainWhenTheUserWantsIt(t *testing.T) {
 	e := newEnv(t)
 	e.twoClusters()
 	e.add(t)
-	list := func() {
-		_, err := e.reg.List(t.Context(), e.sess)
-		require.NoError(t, err)
+	var wg sync.WaitGroup
+	for range 8 { // a page that loads asks several times at once
+		wg.Go(func() {
+			_, err := e.reg.List(t.Context(), e.sess)
+			assert.NoError(t, err)
+		})
 	}
-	list()
-	list()
+	wg.Wait()
 	assert.Equal(t, 1, e.vault.Calls("mounts"))
-	e.clock.Advance(59 * time.Second)
-	list()
-	assert.Equal(t, 1, e.vault.Calls("mounts"))
-	e.clock.Advance(2 * time.Second)
-	list()
+
+	e.clock.Advance(20 * time.Minute)
+	e.vault.AddMount("kubernetes/c/", "kubernetes")
+	e.vault.AddToken(vaultTok, fakevault.Token{TTLSeconds: 1800, Caps: map[string][]string{"kubernetes/c/config": {"root"}, "kubernetes/c/creds/devops-role": {"root"}}})
+	got, err := e.reg.List(t.Context(), e.sess)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v:a", "v:b"}, idsOf(got[0]))
+	assert.Equal(t, 1, e.vault.Calls("mounts"), "however long ago")
+
+	got, err = e.reg.Refresh(t.Context(), e.sess)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v:c"}, idsOf(got[0]))
 	assert.Equal(t, 2, e.vault.Calls("mounts"))
 	assert.Equal(t, 0, e.vault.Calls("config"), "credentials are fetched lazily")
 	assert.Equal(t, 0, e.vault.Calls("creds"))
 }
 
-func TestList_AddingOrRenewingTheTokenInvalidatesTheCache(t *testing.T) {
+func TestList_AnotherTokenIsAnotherList_ARenewedOneIsNot(t *testing.T) {
 	e := newEnv(t)
 	e.twoClusters()
 	e.add(t)
@@ -124,14 +134,14 @@ func TestList_AddingOrRenewingTheTokenInvalidatesTheCache(t *testing.T) {
 	_, err := e.c.RenewVaultToken(t.Context(), e.sess, e.vaultID())
 	require.NoError(t, err)
 	list()
-	assert.Equal(t, 3, e.vault.Calls("mounts"), "renewing the token")
+	assert.Equal(t, 2, e.vault.Calls("mounts"), "renewing the token")
 	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, e.vaultID()))
 	got, err := e.reg.List(t.Context(), e.sess)
 	require.NoError(t, err)
 	assert.Empty(t, got, "removing the token")
 }
 
-func TestList_VaultUnreachable_KeepsTheLastKnownClusters(t *testing.T) {
+func TestRefresh_VaultUnreachable_KeepsTheLastKnownClusters(t *testing.T) {
 	e := newEnv(t)
 	e.twoClusters()
 	e.add(t)
@@ -140,14 +150,18 @@ func TestList_VaultUnreachable_KeepsTheLastKnownClusters(t *testing.T) {
 	_, _, err = e.c.AddKubeconfig(t.Context(), e.sess, "prod", tokenKubeconfig)
 	require.NoError(t, err)
 
-	e.clock.Advance(2 * time.Minute) // cache stale; the token itself is still valid (30 min)
 	e.vault.HangUp(true)
-	got, err := e.reg.List(t.Context(), e.sess)
+	got, err := e.reg.Refresh(t.Context(), e.sess)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, "unreachable", got[0].Status)
 	assert.Equal(t, []string{"v:a", "v:b"}, idsOf(got[0]), "from the last successful discovery")
 	assert.Equal(t, "ok", got[1].Status, "kubeconfig sources are unaffected")
+
+	e.vault.HangUp(false)
+	got, err = e.reg.Refresh(t.Context(), e.sess)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", got[0].Status, "trying again does not wait")
 }
 
 func TestList_VaultUnreachableFromTheStart_NoClusters(t *testing.T) {
@@ -191,6 +205,14 @@ func TestList_VaultRevokesTheToken_StatusExpired(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "expired", got[0].Status)
+
+	e.vault.AddToken(vaultTok, fakevault.Token{TTLSeconds: 1800})
+	got, err = e.reg.List(t.Context(), e.sess)
+	require.NoError(t, err)
+	assert.Equal(t, "expired", got[0].Status, "a refused token is not tried again and again")
+	got, err = e.reg.Refresh(t.Context(), e.sess)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", got[0].Status)
 }
 
 func TestList_EndingTheSessionDropsItsCacheEntry(t *testing.T) {

@@ -55,6 +55,21 @@ describe('Banners', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Back at noon');
   });
 
+  it('says ten minutes before that the session ends, and signs out when asked', async () => {
+    const signedOut = vi.fn(() => jsonResponse({}));
+    renderBanners(
+      { sessionExpiresAt: '2026-11-14T12:12:00Z' },
+      { client: fakeClient({ 'POST /auth/logout': signedOut }) },
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(3 * 60_000);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Your session ends in 9 minutes.');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again now' }));
+    await waitFor(() => expect(signedOut).toHaveBeenCalledOnce());
+  });
+
   it('shows the notices it is given', () => {
     renderBanners({ notices: ['First notice', 'Second notice'] });
     expect(screen.getByText('First notice')).toBeInTheDocument();
@@ -155,20 +170,10 @@ describe('Banners', () => {
     );
   });
 
-  it('shows the Vault banner while the server reports Vault unreachable, and not otherwise', () => {
-    const { rerender } = renderBanners({ vaultDown: 'https://vault.example.com' });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'vault.example.com is unreachable. Its open clusters keep working until their credentials expire',
-    );
-    rerender(<Banners maintenanceBanner="" sources={none} vaultWarningSeconds={1800} notices={[]} />);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('names each Vault once, whoever noticed that it is down', () => {
+  it('names each Vault that could not be reached', () => {
     const down = (label: string): Source => ({ type: 'vault', label, status: 'unreachable', clusters: [] });
     renderBanners({
       sources: [down('vault.example.com'), down('eu.example.com')],
-      vaultDown: 'https://vault.example.com',
     });
     expect(screen.getAllByRole('alert').map((a) => a.textContent.split(' ')[0])).toEqual([
       'vault.example.com',

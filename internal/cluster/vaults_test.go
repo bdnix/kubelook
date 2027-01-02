@@ -103,7 +103,7 @@ func TestVaults_RenewAndRemove_TouchOnlyTheirOwn(t *testing.T) {
 
 func TestVaults_Restore_SendsEachTokenToItsOwnVault_AndBringsTheSettingsBack(t *testing.T) {
 	e := newEnv(t)
-	fv, in, prefix := e.secondVault(t)
+	fv, in, _ := e.secondVault(t)
 	first := e.add(t)
 	second, st, err := e.c.AddVaultToken(t.Context(), e.sess, in, otherTok)
 	require.NoError(t, err)
@@ -111,10 +111,10 @@ func TestVaults_Restore_SendsEachTokenToItsOwnVault_AndBringsTheSettingsBack(t *
 	require.Len(t, res, 2)
 	assert.Equal(t, "ok", res[0].Status)
 	assert.Equal(t, "ok", res[1].Status)
-	assert.Equal(t, prefix+"prod", res[1].Clusters[0].ID)
 	assert.Equal(t, st.VaultSettings, res[1].Vault.VaultSettings)
 
 	fv.Forget(otherTok)
+	require.NoError(t, e.c.RemoveVaultToken(t.Context(), e.sess, st.ID)) // as in a new session
 	res = e.c.Restore(t.Context(), e.sess, []string{second})
 	assert.Equal(t, "expired", res[0].Status)
 	assert.Contains(t, res[0].Message, st.Label)

@@ -40,7 +40,7 @@ func newChanEnv(t *testing.T, mutate ...func(*hubEnv)) *chanEnv {
 	require.NoError(t, err)
 	mgr := session.NewManager(session.Deps{
 		Store: store.NewSessions(db), Clock: wsClock, Rand: testutil.Rand("watch"), Log: slog.New(slog.DiscardHandler),
-		IdleTimeout: 30 * time.Minute, MaxLifetime: 12 * time.Hour,
+		MaxLifetime: 12 * time.Hour,
 	})
 	id, _, err := mgr.Create(t.Context(), user.ID)
 	require.NoError(t, err)
