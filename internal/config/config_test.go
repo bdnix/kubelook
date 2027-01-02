@@ -97,7 +97,6 @@ func TestLoad_Full_EveryFieldEqualsFileValue(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, ":9090", c.Server.ListenAddress)
-	assert.Contains(t, c.Warnings()[0], "session.idleTimeout has no effect any more")
 	assert.Equal(t, 2*time.Hour, c.Session.MaxLifetime.D())
 	assert.False(t, c.Auth.Restrict())
 	assert.Equal(t, "google-id", c.Auth.Google.ClientID)
@@ -316,4 +315,12 @@ func TestLocal_NoConfigurationFileCanSetIt(t *testing.T) {
 	c, err := config.Load(write(t, base), env(nil))
 	require.NoError(t, err)
 	assert.Nil(t, c.Local)
+}
+
+func TestLoad_TheIdleTimeoutOfEarlierVersions_LoadsWithAWarning(t *testing.T) {
+	c, err := config.Load(write(t, base+"session:\n  idleTimeout: 10m\nauth:\n  restrictSignIn: false\n"), env(nil))
+	require.NoError(t, err)
+	require.Len(t, c.Warnings(), 1)
+	assert.Contains(t, c.Warnings()[0], "session.idleTimeout has no effect any more")
+	assert.Equal(t, 6*time.Hour, c.Session.MaxLifetime.D())
 }
