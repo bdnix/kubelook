@@ -35,7 +35,7 @@ Each [release](https://github.com/bdnix/kubelook/releases) has one archive per s
 With the archive of your system:
 
 ```bash
-curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.5/kubelook-darwin-arm64.tar.gz | tar xz
+curl -fL https://github.com/bdnix/kubelook/releases/download/v0.1.0-rc.6/kubelook-darwin-arm64.tar.gz | tar xz
 ./kubelook local
 ```
 <!-- x-release-please-end -->

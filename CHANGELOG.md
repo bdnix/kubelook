@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.0-rc.6](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.5...v0.1.0-rc.6) (2027-01-02)
+
+
+### Features
+
+* closing a shell ends it in the container too ([#103](https://github.com/bdnix/kubelook/issues/103)) ([a3bfb8e](https://github.com/bdnix/kubelook/commit/a3bfb8e8e21a54fe39f3e7fd755495138bafc12f))
+* live lists send only what they show ([#105](https://github.com/bdnix/kubelook/issues/105)) ([8ea8e5d](https://github.com/bdnix/kubelook/commit/8ea8e5d07b69cc8ea9886beddbce9039345a72b2))
+* sessions end when nobody uses them, and Vault is asked only for what users do ([#102](https://github.com/bdnix/kubelook/issues/102)) ([59bd250](https://github.com/bdnix/kubelook/commit/59bd250002ed68d9522fc2e42c2f5fe83f3f25a6))
+
 ## [0.1.0-rc.5](https://github.com/bdnix/kubelook/compare/v0.1.0-rc.4...v0.1.0-rc.5) (2027-01-01)
 
 
