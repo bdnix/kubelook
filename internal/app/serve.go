@@ -232,12 +232,12 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		},
 	})
 	access := kube.NewAccess(kubeClients, o.Clock, mgr.Registry())
-	opener.OnRoleChange(func(sess session.Session, clusterID string) {
+	opener.OnReconnect(func(sess session.Session, clusterID string) {
+		kubeClients.(kube.Invalidator).Reset(sess, clusterID)
 		access.Forget(sess, clusterID)
 		c.hub.Relist(sess, clusterID)
 	})
-	opener.OnReconnect(func(sess session.Session, clusterID string) {
-		kubeClients.(kube.Invalidator).Reset(sess, clusterID)
+	opener.OnRoleChange(func(sess session.Session, clusterID string) {
 		access.Forget(sess, clusterID)
 		c.hub.Relist(sess, clusterID)
 	})
