@@ -30,6 +30,7 @@ export function useDiscovery(cluster: string, enabled = true) {
     queryKey: ['discovery', cluster],
     queryFn: () => api.get<Discovery>(`/clusters/${encodeURIComponent(cluster)}/discovery`),
     enabled,
-    staleTime: 60_000,
+    // kept while the cluster is open: useClusterApi hears of changes
+    staleTime: Infinity,
   });
 }

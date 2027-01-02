@@ -177,6 +177,9 @@ export class DemoSocket implements WebSocketLike {
         });
         return;
       }
+      case 'changes.open': // nothing changes in the demo
+        reply(ch, 'opened');
+        return;
       case 'map.open':
         reply(ch, 'opened');
         reply(ch, 'graph', mapFor(d.namespaces as string[], d.focus as Focus | undefined));

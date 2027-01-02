@@ -7,6 +7,7 @@ import { IconPlugConnectedX } from '@tabler/icons-react';
 import { errorText } from '../credentials/errors';
 import { ApiError } from '../../api/client';
 import { useDiscovery } from '../../api/discovery';
+import { useClusterApi } from '../../api/useClusterApi';
 import { useOpenCluster } from '../../api/open';
 import { Banner } from '../../components/Banner';
 import { ChooseRole, useUndecided } from './Roles';
@@ -37,6 +38,7 @@ export function ClusterPage() {
   const opened = useOpenCluster(cluster, known && !undecided);
   // Without what the cluster serves no page can show anything, and an empty page would look like an empty cluster.
   const discovery = useDiscovery(cluster, opened.status === 'open');
+  useClusterApi(cluster, opened.status === 'open');
   // A link to a cluster that is not in the session (a kubeconfig that was never uploaded, or one that is gone).
   if (clusters.data && !clusters.data.some((s) => s.clusters.some((c) => c.id === cluster))) {
     return <NoAccessPage reason="unknown" />;

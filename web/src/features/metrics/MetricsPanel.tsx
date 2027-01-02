@@ -12,6 +12,7 @@ import { podRestarts, podsKind } from '../../kinds/core/pods';
 import { getArray, getString } from '../../lib/path';
 import { limitOf, requestOf } from '../../lib/podResources';
 import { formatBytes, parseQuantity } from '../../lib/quantity';
+import { useOnScreen } from '../../lib/useOnScreen';
 import type { K8sObject } from '../../state/live';
 import { useKindItems } from '../details/useDetails';
 import { cpuText, memoryText } from './columns';
@@ -41,13 +42,14 @@ export function UsageChart({
   height?: number;
   title?: string;
 }) {
-  const answer = useSeries(cluster, query);
+  const [ref, onScreen] = useOnScreen();
+  const answer = useSeries(cluster, query, onScreen);
   const { title: name, icon, format } = LOOK[query.metric];
   if (!answer?.available || answer.series.length === 0) return null;
   const several = answer.series.length > 1;
   const heading = title ?? name;
   return (
-    <Panel title={heading} icon={icon} span={span} note={query.minutes ? undefined : 'last hour'}>
+    <Panel ref={ref} title={heading} icon={icon} span={span} note={query.minutes ? undefined : 'last hour'}>
       <TimeSeries
         label={heading}
         times={answer.times}

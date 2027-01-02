@@ -18,8 +18,9 @@ import (
 	"github.com/bdnix/kubelook/internal/session"
 )
 
-// discoveryTTL is how long a cluster's discovery result is reused.
-const discoveryTTL = 60 * time.Second
+// partialTTL is how long a discovery result with a hole in it is reused: an aggregated API that did not answer may come
+// back. A whole one is kept until Invalidate.
+const partialTTL = 60 * time.Second
 
 // Clients gives access to one cluster with one session's credentials.
 type Clients interface {
@@ -65,6 +66,9 @@ type cached struct {
 	built  Built
 	disco  *Discovery
 	discAt time.Time
+	// discovering lets one caller ask the cluster what it serves, and stale counts the times the answer became old
+	discovering sync.Mutex
+	stale       int
 }
 
 type factory struct {
@@ -181,19 +185,22 @@ func (f *factory) Discovery(ctx context.Context, sess session.Session, id string
 	if err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
-	if c.disco != nil && f.d.Clock.Now().Sub(c.discAt) < discoveryTTL {
-		d := c.disco
-		f.mu.Unlock()
+	if d, _ := f.known(c); d != nil {
 		return d, nil
 	}
-	f.mu.Unlock()
-	d, err := BuildDiscovery(c.built.Discovery)
-	if err != nil {
+	c.discovering.Lock()
+	defer c.discovering.Unlock()
+	d, stale := f.known(c)
+	if d != nil {
+		return d, nil // another caller has just asked
+	}
+	if d, err = BuildDiscovery(c.built.Discovery); err != nil {
 		return nil, unreachable(err, f.d.Explain)
 	}
 	f.mu.Lock()
-	c.disco, c.discAt = d, f.d.Clock.Now()
+	if c.stale == stale { // else it changed while the cluster answered: the next caller asks again
+		c.disco, c.discAt = d, f.d.Clock.Now()
+	}
 	f.mu.Unlock()
 	return d, nil
 }
@@ -203,6 +210,36 @@ func (f *factory) Invalidate(sess session.Session, id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if c, ok := f.m[key(sess, id)]; ok {
+		c.disco = nil
+		c.stale++
+	}
+}
+
+// known returns what the cluster is known to serve, nil when it has to be asked.
+func (f *factory) known(c *cached) (d *Discovery, stale int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c.disco != nil && c.disco.Partial && f.d.Clock.Now().Sub(c.discAt) >= partialTTL {
+		c.disco = nil
+	}
+	return c.disco, c.stale
+}
+
+// renewAfter is the age from which Renew drops what the cluster is known to serve: the requests of a page that is being
+// loaded share one answer.
+const renewAfter = 10 * time.Second
+
+// Renewer is implemented by Clients that keep what a cluster serves.
+type Renewer interface {
+	// Renew makes the next Discovery call ask the cluster again, unless it was asked just now.
+	Renew(sess session.Session, clusterID string)
+}
+
+// Renew implements Renewer.
+func (f *factory) Renew(sess session.Session, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c, ok := f.m[key(sess, id)]; ok && f.d.Clock.Now().Sub(c.discAt) >= renewAfter {
 		c.disco = nil
 	}
 }

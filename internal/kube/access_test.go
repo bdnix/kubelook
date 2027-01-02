@@ -2,6 +2,7 @@ package kube_test
 
 import (
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ type accessEnv struct {
 	incomplete bool
 	rulesErr   error
 	ssar       func(attrs *authv1.ResourceAttributes) (bool, error)
+	mu         sync.Mutex // several questions are asked at once
 	lastAttrs  *authv1.ResourceAttributes
 }
 
@@ -48,6 +50,8 @@ func newAccessEnv() *accessEnv {
 	e.fk.Kube.PrependReactor("create", "selfsubjectaccessreviews", func(a clienttesting.Action) (bool, runtime.Object, error) {
 		e.ssarCalls.Add(1)
 		review := a.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
+		e.mu.Lock()
+		defer e.mu.Unlock()
 		e.lastAttrs = review.Spec.ResourceAttributes
 		allowed, err := e.ssar(review.Spec.ResourceAttributes)
 		if err != nil {
@@ -237,4 +241,60 @@ func TestForget_AsksAgainOnThatClusterOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ok, "still the known answer")
 	assert.EqualValues(t, 3, e.ssarCalls.Load())
+}
+
+func manyChecks() []kube.Check {
+	var checks []kube.Check
+	for _, verb := range []string{"list", "create", "delete"} {
+		for _, resource := range []string{"pods", "services", "secrets"} {
+			checks = append(checks, kube.Check{Verb: verb, Resource: resource, Namespace: "ns1"}, kube.Check{Verb: verb, Resource: resource})
+		}
+	}
+	return checks
+}
+
+func TestCanAll_AnAdministratorIsOneQuestion(t *testing.T) {
+	e := newAccessEnv()
+	e.ssar = func(a *authv1.ResourceAttributes) (bool, error) {
+		return a.Verb == "*" && a.Group == "*" && a.Resource == "*", nil
+	}
+	for range 2 {
+		got, err := e.access.CanAll(t.Context(), sessA, "c", manyChecks())
+		require.NoError(t, err)
+		for _, r := range got {
+			assert.True(t, r.Allowed)
+		}
+	}
+	ok, _ := e.can(t, kube.Check{Verb: "drain", Resource: "nodes"})
+	assert.True(t, ok, "a single question profits from the answer too")
+	assert.EqualValues(t, 1, e.ssarCalls.Load())
+	assert.EqualValues(t, 0, e.rulesCalls.Load())
+}
+
+func TestCanAll_AsksForTheRulesOncePerNamespace_AndOnlyWhatIsLeft(t *testing.T) {
+	e := newAccessEnv()
+	e.rules = []authv1.ResourceRule{{Verbs: []string{"list"}, APIGroups: []string{""}, Resources: []string{"*"}}}
+	e.ssar = func(a *authv1.ResourceAttributes) (bool, error) { return a.Verb == "create", nil }
+	checks := manyChecks()
+	got, err := e.access.CanAll(t.Context(), sessA, "c", checks)
+	require.NoError(t, err)
+	for i, c := range checks {
+		want := c.Verb == "create" || (c.Verb == "list" && c.Namespace != "")
+		assert.Equal(t, want, got[i].Allowed, "%+v", c)
+		assert.Equal(t, want, got[i].Reason == "")
+	}
+	assert.EqualValues(t, 1, e.rulesCalls.Load())
+	assert.EqualValues(t, 1+len(checks)-3, e.ssarCalls.Load(), "the broad question, and what the rules did not allow")
+}
+
+func TestCanAll_AFailedQuestionFailsTheCall(t *testing.T) {
+	e := newAccessEnv()
+	e.ssar = func(a *authv1.ResourceAttributes) (bool, error) {
+		if a.Resource == "secrets" {
+			return false, errors.New("boom")
+		}
+		return false, nil
+	}
+	_, err := e.access.CanAll(t.Context(), sessA, "c", manyChecks())
+	require.Error(t, err)
 }

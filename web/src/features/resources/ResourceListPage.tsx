@@ -37,6 +37,7 @@ import { resourcePath } from '../../lib/paths';
 import { keepNamespaces, subscriptionPlan } from '../../lib/namespaces';
 import { useLiveMany } from '../../state/useLiveMany';
 import { metricsColumns } from '../metrics/columns';
+import { UsageRefresh } from '../metrics/UsageRefresh';
 import { useNodeMetrics, usePodMetrics } from '../metrics/useMetrics';
 import { NoAccessPage } from '../shell/NoAccessPage';
 import { ApiError } from '../../api/client';
@@ -93,12 +94,12 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
   const [selected, setSelected] = useState<string[]>([]);
   const isPods = descriptor.group === '' && descriptor.kind === 'Pod';
   const isNodes = descriptor.group === '' && descriptor.kind === 'Node';
-  const podUsage = usePodMetrics(cluster, '', isPods && opened.status === 'open');
+  const podUsage = usePodMetrics(cluster, plan.namespaces, isPods && loaded && opened.status === 'open');
   const nodeUsage = useNodeMetrics(cluster, isNodes && opened.status === 'open');
   const usage = isPods ? podUsage : nodeUsage;
   // CPU and memory columns appear when the cluster serves metrics
   const withUsage =
-    (isPods || isNodes) && usage.data?.available
+    (isPods || isNodes) && usage.available
       ? [...descriptor.columns, ...metricsColumns(usage.byKey, isPods ? 'pod' : 'node')]
       : descriptor.columns;
   const columns = applyPreset(
@@ -159,6 +160,7 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
         count={loading ? undefined : filtered.rows.length}
         note={descriptor.note}
       >
+        {(isPods || isNodes) && <UsageRefresh cluster={cluster} />}
         <ExportMenu
           cluster={cluster}
           kind={resource.resource}

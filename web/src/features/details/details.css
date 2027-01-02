@@ -31,7 +31,7 @@
   color: var(--mantine-color-dimmed);
   font-size: var(--mantine-font-size-sm);
 }
-.details-meta > * + *::before {
+.details-meta > * + :not(.kl-read-at)::before {
   content: '·' / '';
   margin: 0 7px;
   color: var(--mantine-color-dimmed);

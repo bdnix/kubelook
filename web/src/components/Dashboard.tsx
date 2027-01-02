@@ -1,5 +1,5 @@
 import type { Icon } from '@tabler/icons-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Link } from 'react-router';
 import { kindLook } from '../kinds/icons';
 import type { Severity, Status } from '../kinds/types';
@@ -87,7 +87,11 @@ function Trend({ values, colour }: { values: number[]; colour: string }) {
   );
 }
 
-export const Tiles = ({ children }: { children: ReactNode }) => <div className="dash-tiles">{children}</div>;
+export const Tiles = ({ ref, children }: { ref?: Ref<HTMLDivElement>; children: ReactNode }) => (
+  <div ref={ref} className="dash-tiles">
+    {children}
+  </div>
+);
 
 /** A card with a title, its icon and room for controls or a link on the right. */
 export function Panel({
@@ -97,6 +101,7 @@ export function Panel({
   actions,
   span,
   flush,
+  ref,
   children,
 }: {
   title: string;
@@ -107,10 +112,12 @@ export function Panel({
   span?: number;
   /** The content reaches the edges, for rows. */
   flush?: boolean;
+  ref?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   return (
     <section
+      ref={ref}
       aria-label={title}
       className="dash-panel"
       data-flush={flush || undefined}

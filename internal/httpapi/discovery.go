@@ -30,12 +30,16 @@ func (d Deps) registerKube(mux *http.ServeMux) {
 	d.registerSecrets(mux, kube.NewResources(d.Kube))
 }
 
-// discovery answers what the cluster serves.
+// discovery answers what the cluster serves now. Everything else on the server uses the last answer: a page asks when it
+// is loaded, and when it hears that the answer changed (internal/changes).
 func (d Deps) discovery(w http.ResponseWriter, r *http.Request) {
 	s, ok := session.FromContext(r.Context())
 	if !ok {
 		writeError(w, r, d.Log, ErrUnauthenticated)
 		return
+	}
+	if k, ok := d.Kube.(kube.Renewer); ok {
+		k.Renew(s, r.PathValue("cluster"))
 	}
 	disc, err := d.Kube.Discovery(r.Context(), s, r.PathValue("cluster"))
 	if err != nil {

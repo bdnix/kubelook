@@ -10,6 +10,7 @@ import (
 
 	authv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/clock"
@@ -22,6 +23,8 @@ const (
 	MaxChecks = 100
 	// maxCachedChecks bounds the memory of the check cache; a full cache is emptied.
 	maxCachedChecks = 20000
+	// parallelChecks is how many questions are put to the cluster at the same time.
+	parallelChecks = 10
 )
 
 // Check asks whether the user may do something.
@@ -122,58 +125,138 @@ func (a *Access) forget(hash string) {
 	}
 }
 
+// everything is the broad question: a cluster administrator needs no other.
+var everything = Check{Verb: "*", Group: "*", Resource: "*"}
+
 // Can reports whether the session's user may do what the check describes, and why not.
 func (a *Access) Can(ctx context.Context, sess session.Session, clusterID string, c Check) (bool, string, error) {
-	k := cacheKey{sess.Hash, clusterID, c}
-	if r, ok := a.cached(k); ok {
-		return r.Allowed, r.Reason, nil
-	}
-	typed, err := a.clients.Typed(ctx, sess, clusterID)
+	r, err := a.CanAll(ctx, sess, clusterID, []Check{c})
 	if err != nil {
 		return false, "", err
 	}
-	if c.Namespace != "" {
-		// A failed first pass is not an error: the access review decides.
-		if rev, err := typed.AuthorizationV1().SelfSubjectRulesReviews().Create(ctx,
-			&authv1.SelfSubjectRulesReview{Spec: authv1.SelfSubjectRulesReviewSpec{Namespace: c.Namespace}}, metav1.CreateOptions{}); err == nil {
-			for _, rule := range rev.Status.ResourceRules {
-				if ruleAllows(rule, c) {
-					a.store(k, Result{Allowed: true})
-					return true, "", nil
-				}
-			}
-		}
-	}
-	rev, err := typed.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, &authv1.SelfSubjectAccessReview{
-		Spec: authv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authv1.ResourceAttributes{
-			Namespace: c.Namespace, Verb: c.Verb, Group: c.Group, Resource: c.Resource, Subresource: c.Subresource, Name: c.Name,
-		}},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		return false, "", MapError(err)
-	}
-	res := Result{Allowed: rev.Status.Allowed}
-	if !res.Allowed {
-		res.Reason = fmt.Sprintf("missing permission: %s %s", c.Verb, c.resourceName())
-	}
-	a.store(k, res)
-	return res.Allowed, res.Reason, nil
+	return r[0].Allowed, r[0].Reason, nil
 }
 
-// CanAll answers the checks in order.
+// CanAll answers the checks in order. It asks the cluster as little as it can: first whether the user may do everything,
+// then once per namespace for the rules there, and only for what is still open one question each, several at a time.
 func (a *Access) CanAll(ctx context.Context, sess session.Session, clusterID string, checks []Check) ([]Result, error) {
 	if len(checks) > MaxChecks {
 		return nil, fmt.Errorf("at most %d checks per request: %w", MaxChecks, apperr.ErrInvalid)
 	}
 	out := make([]Result, len(checks))
+	var left []int
+	all, _ := a.cached(cacheKey{sess.Hash, clusterID, everything})
 	for i, c := range checks {
-		allowed, reason, err := a.Can(ctx, sess, clusterID, c)
+		if all.Allowed {
+			out[i] = Result{Allowed: true}
+			continue
+		}
+		r, ok := a.cached(cacheKey{sess.Hash, clusterID, c})
+		if out[i] = r; !ok {
+			left = append(left, i)
+		}
+	}
+	if len(left) == 0 {
+		return out, nil
+	}
+	typed, err := a.clients.Typed(ctx, sess, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	q := &questions{a: a, typed: typed, sess: sess, cluster: clusterID}
+	// One question is as cheap as the broad one.
+	if len(left) > 1 {
+		if all, err := q.ask(ctx, everything); err != nil {
+			return nil, err
+		} else if all.Allowed {
+			for _, i := range left {
+				out[i] = Result{Allowed: true}
+			}
+			return out, nil
+		}
+	}
+	errs := make([]error, len(checks))
+	turns := make(chan struct{}, parallelChecks)
+	var wg sync.WaitGroup
+	for _, i := range left {
+		turns <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-turns }()
+			out[i], errs[i] = q.answer(ctx, checks[i])
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
 		if err != nil {
 			return nil, err
 		}
-		out[i] = Result{Allowed: allowed, Reason: reason}
 	}
 	return out, nil
+}
+
+// questions asks the cluster for one call of CanAll.
+type questions struct {
+	a       *Access
+	typed   kubernetes.Interface
+	sess    session.Session
+	cluster string
+
+	mu    sync.Mutex
+	rules map[string]func() []authv1.ResourceRule // by namespace
+}
+
+// rulesIn returns the rules of a namespace, asked for once. None when the cluster does not say: that is not an error,
+// because the access review decides.
+func (q *questions) rulesIn(ctx context.Context, namespace string) []authv1.ResourceRule {
+	q.mu.Lock()
+	if q.rules == nil {
+		q.rules = map[string]func() []authv1.ResourceRule{}
+	}
+	rules, ok := q.rules[namespace]
+	if !ok {
+		rules = sync.OnceValue(func() []authv1.ResourceRule {
+			rev, err := q.typed.AuthorizationV1().SelfSubjectRulesReviews().Create(ctx,
+				&authv1.SelfSubjectRulesReview{Spec: authv1.SelfSubjectRulesReviewSpec{Namespace: namespace}}, metav1.CreateOptions{})
+			if err != nil {
+				return nil
+			}
+			return rev.Status.ResourceRules
+		})
+		q.rules[namespace] = rules
+	}
+	q.mu.Unlock()
+	return rules()
+}
+
+func (q *questions) answer(ctx context.Context, c Check) (Result, error) {
+	if c.Namespace != "" && slices.ContainsFunc(q.rulesIn(ctx, c.Namespace), func(r authv1.ResourceRule) bool { return ruleAllows(r, c) }) {
+		res := Result{Allowed: true}
+		q.a.store(cacheKey{q.sess.Hash, q.cluster, c}, res)
+		return res, nil
+	}
+	return q.ask(ctx, c)
+}
+
+// ask lets the cluster decide.
+func (q *questions) ask(ctx context.Context, c Check) (Result, error) {
+	k := cacheKey{q.sess.Hash, q.cluster, c}
+	if r, ok := q.a.cached(k); ok {
+		return r, nil
+	}
+	rev, err := q.typed.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, &authv1.SelfSubjectAccessReview{
+		Spec: authv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authv1.ResourceAttributes{
+			Namespace: c.Namespace, Verb: c.Verb, Group: c.Group, Resource: c.Resource, Subresource: c.Subresource, Name: c.Name,
+		}},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		return Result{}, MapError(err)
+	}
+	res := Result{Allowed: rev.Status.Allowed}
+	if !res.Allowed {
+		res.Reason = fmt.Sprintf("missing permission: %s %s", c.Verb, c.resourceName())
+	}
+	q.a.store(k, res)
+	return res, nil
 }
 
 // ruleAllows reports whether one RBAC rule grants the check.

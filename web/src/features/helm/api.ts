@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { useApi } from '../../api/context';
+import { useChanges } from '../../state/useChanges';
 import { useRefreshJobs } from '../jobs/useJobs';
 
 export interface HelmRelease {
@@ -62,19 +63,25 @@ export interface HelmAction {
   revision?: number;
 }
 
-export const RELEASES_POLL_MS = 15_000;
-
 const base = (cluster: string) => `/clusters/${encodeURIComponent(cluster)}/helm`;
 
-/** Helm releases cannot be watched: the list is read again every 15 s while the tab is visible. */
+/**
+ * The releases of a cluster, read when a view opens and each time one of them changes. `live` is false when the user may
+ * not watch them.
+ */
 export function useReleases(cluster: string) {
   const api = useApi();
-  return useQuery({
+  const queries = useQueryClient();
+  const live = useChanges(cluster, 'helm', () => {
+    for (const what of ['releases', 'release'])
+      void queries.invalidateQueries({ queryKey: ['helm', cluster, what] });
+  });
+  const query = useQuery({
     queryKey: ['helm', cluster, 'releases'],
     queryFn: async () => (await api.get<{ releases: HelmRelease[] }>(`${base(cluster)}/releases`)).releases,
-    refetchInterval: RELEASES_POLL_MS,
     retry: false,
   });
+  return { ...query, live };
 }
 
 export function useReleaseDetail(cluster: string, namespace: string, name: string) {

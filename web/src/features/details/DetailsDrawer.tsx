@@ -30,6 +30,7 @@ import { ContainerPicker, runningContainers } from '../shell/ContainerPicker';
 import { OpenShell } from '../shell/OpenShell';
 import { EventsTab } from './EventsTab';
 import { MetricsPanel } from '../metrics/MetricsPanel';
+import { UsageRefresh } from '../metrics/UsageRefresh';
 import { OverviewTab, PodProblem } from './OverviewTab';
 import { RelatedTab } from './RelatedTab';
 import { RelatedMap } from '../resourcemap/RelatedMap';
@@ -272,6 +273,7 @@ export function DetailsDrawer({
           <span>{kind}</span>
           {namespace !== '' && <span>{namespace}</span>}
           {object && descriptor.status && <StatusBadge status={descriptor.status(object)} />}
+          {tab === 'overview' && <UsageRefresh cluster={cluster} />}
         </div>
         {object && isCore && (kind === 'Pod' || kind === 'Node') && (
           <Toolbar>

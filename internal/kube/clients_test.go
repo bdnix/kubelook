@@ -1,7 +1,10 @@
 package kube_test
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -9,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/rest"
 
@@ -32,12 +36,16 @@ func (s *source) RESTConfig(_ context.Context, sess session.Session, id string) 
 // countingDisc counts calls that reach the "cluster".
 type countingDisc struct {
 	discovery.DiscoveryInterface
-	n *atomic.Int32
+	e *clientEnv
 }
 
 func (c countingDisc) ServerGroupsAndResources() ([]*metav1.APIGroup, []*metav1.APIResourceList, error) {
-	c.n.Add(1)
-	return c.DiscoveryInterface.ServerGroupsAndResources()
+	c.e.disc.Add(1)
+	if c.e.during != nil {
+		c.e.during()
+	}
+	groups, lists, err := c.DiscoveryInterface.ServerGroupsAndResources()
+	return groups, lists, cmp.Or(err, c.e.discErr)
 }
 
 type clientEnv struct {
@@ -47,6 +55,8 @@ type clientEnv struct {
 	clock   *clock.Fake
 	builds  atomic.Int32
 	disc    atomic.Int32
+	discErr error
+	during  func() // runs while the cluster answers
 	fakes   *fakekube.Clients
 }
 
@@ -56,7 +66,7 @@ func newClientEnv() *clientEnv {
 		Config: e.src, Clock: e.clock, Closers: e.closers,
 		Build: func(*rest.Config) (kube.Built, error) {
 			e.builds.Add(1)
-			return kube.Built{Dynamic: e.fakes.Dyn, Typed: e.fakes.Kube, Discovery: countingDisc{e.fakes.Disc, &e.disc}}, nil
+			return kube.Built{Dynamic: e.fakes.Dyn, Typed: e.fakes.Kube, Discovery: countingDisc{e.fakes.Disc, e}}, nil
 		},
 	})
 	return e
@@ -129,27 +139,68 @@ func TestClients_ErrorsFromTheOpenerAreReturned(t *testing.T) {
 	}
 }
 
-func TestClients_Discovery_CachedForSixtySecondsAndInvalidated(t *testing.T) {
+func TestClients_Discovery_IsKeptUntilItIsInvalidated(t *testing.T) {
 	e := newClientEnv()
 	ctx := t.Context()
-	d1, err := e.clients.Discovery(ctx, sessA, "v:prod")
-	require.NoError(t, err)
-	d2, err := e.clients.Discovery(ctx, sessA, "v:prod")
-	require.NoError(t, err)
-	assert.Same(t, d1, d2)
-	assert.EqualValues(t, 1, e.disc.Load())
-
-	e.clock.Advance(59 * time.Second)
+	var wg sync.WaitGroup
+	for range 20 { // a page asks for several things at once
+		wg.Go(func() {
+			_, err := e.clients.Discovery(ctx, sessA, "v:prod")
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+	e.clock.Advance(5 * time.Hour)
 	_, _ = e.clients.Discovery(ctx, sessA, "v:prod")
-	assert.EqualValues(t, 1, e.disc.Load())
-	e.clock.Advance(2 * time.Second)
-	_, _ = e.clients.Discovery(ctx, sessA, "v:prod")
-	assert.EqualValues(t, 2, e.disc.Load())
+	assert.EqualValues(t, 1, e.disc.Load(), "the cluster was asked once")
 
 	e.clients.(kube.Invalidator).Invalidate(sessA, "v:prod")
 	_, _ = e.clients.Discovery(ctx, sessA, "v:prod")
-	assert.EqualValues(t, 3, e.disc.Load())
+	assert.EqualValues(t, 2, e.disc.Load())
 	e.clients.(kube.Invalidator).Invalidate(sessB, "v:none") // unknown: no effect
+}
+
+func TestClients_Renew_AsksAgain_UnlessItWasJustNow(t *testing.T) {
+	e := newClientEnv()
+	look := func() {
+		e.clients.(kube.Renewer).Renew(sessA, "v:prod")
+		_, err := e.clients.Discovery(t.Context(), sessA, "v:prod")
+		require.NoError(t, err)
+	}
+	look()
+	e.clock.Advance(9 * time.Second)
+	look()
+	assert.EqualValues(t, 1, e.disc.Load())
+	e.clock.Advance(time.Second)
+	look()
+	assert.EqualValues(t, 2, e.disc.Load())
+}
+
+func TestClients_Discovery_WithAHole_IsAskedForAgain(t *testing.T) {
+	e := newClientEnv()
+	e.discErr = &discovery.ErrGroupDiscoveryFailed{Groups: map[schema.GroupVersion]error{{Group: "metrics.k8s.io", Version: "v1beta1"}: errors.New("down")}}
+	_, err := e.clients.Discovery(t.Context(), sessA, "v:prod")
+	require.NoError(t, err)
+	e.discErr = nil
+	e.clock.Advance(59 * time.Second)
+	_, _ = e.clients.Discovery(t.Context(), sessA, "v:prod")
+	assert.EqualValues(t, 1, e.disc.Load())
+	e.clock.Advance(time.Second)
+	_, _ = e.clients.Discovery(t.Context(), sessA, "v:prod")
+	assert.EqualValues(t, 2, e.disc.Load())
+	e.clock.Advance(time.Hour)
+	_, _ = e.clients.Discovery(t.Context(), sessA, "v:prod")
+	assert.EqualValues(t, 2, e.disc.Load(), "a whole one is kept")
+}
+
+func TestClients_Discovery_ThatBecomesOldWhileTheClusterAnswers_IsNotKept(t *testing.T) {
+	e := newClientEnv()
+	e.during = func() { e.clients.(kube.Invalidator).Invalidate(sessA, "v:prod") }
+	_, err := e.clients.Discovery(t.Context(), sessA, "v:prod")
+	require.NoError(t, err)
+	e.during = nil
+	_, _ = e.clients.Discovery(t.Context(), sessA, "v:prod")
+	assert.EqualValues(t, 2, e.disc.Load())
 }
 
 func TestClients_DefaultBuilder_BuildsRealClientsWithoutConnecting(t *testing.T) {

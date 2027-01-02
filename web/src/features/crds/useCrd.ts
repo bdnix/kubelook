@@ -24,7 +24,7 @@ export function useCrdQuery(cluster: string, group: string, resource: string, en
         `/clusters/${encodeURIComponent(cluster)}/resources/apiextensions.k8s.io/v1/customresourcedefinitions/${encodeURIComponent(crdName(group, resource))}`,
       ),
     enabled,
-    staleTime: 60_000,
+    staleTime: Infinity,
     retry: false,
   });
 }
