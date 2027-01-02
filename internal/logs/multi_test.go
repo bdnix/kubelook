@@ -156,7 +156,7 @@ func TestMulti_AllContainersOfAPod_OneStreamEach_LinesTaggedAndMergedInArrivalOr
 	e.src.reader("web-1", "app").feed(t, "2026-11-14T12:00:00Z from app\n")
 	e.src.reader("web-1", "sidecar").feed(t, "2026-11-14T12:00:01Z from sidecar\n")
 	e.src.reader("web-1", "app").feed(t, "2026-11-14T12:00:02Z app again\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	assert.Equal(t, []map[string]any{
 		{"pod": "web-1", "container": "app", "ts": "2026-11-14T12:00:00Z", "text": "from app"},
 		{"pod": "web-1", "container": "sidecar", "ts": "2026-11-14T12:00:01Z", "text": "from sidecar"},
@@ -185,7 +185,7 @@ func TestMulti_APodAndContainerNeedNoResolver(t *testing.T) {
 	assert.Equal(t, 1, e.src.openCount())
 	assert.Equal(t, "app", e.src.lastOpen().Container)
 	e.src.reader("web-1", "app").feed(t, "2026-11-14T12:00:00Z x\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	assert.Equal(t, "web-1", linesOf(e.sink.next(t))[0]["pod"], "lines carry their source once sources are given")
 }
 
@@ -249,7 +249,7 @@ func TestMulti_OneSourceEnding_OthersContinue_ChannelClosesWhenAllEnded(t *testi
 	default:
 	}
 	e.src.reader("api-1", "app").feed(t, "2026-11-14T12:00:00Z still here\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	assert.Equal(t, "still here", linesOf(e.sink.next(t))[0]["text"])
 	e.src.reader("api-1", "app").eof()
 	assert.Equal(t, "eof", e.sink.next(t).Typ)
@@ -266,7 +266,7 @@ func TestMulti_ASourceThatCannotBeOpened_IsReported_TheOthersRun(t *testing.T) {
 	assert.Equal(t, "sidecar", f.D["container"])
 	assert.Contains(t, f.D["message"], "waiting to start")
 	e.src.reader("web-1", "app").feed(t, "2026-11-14T12:00:00Z ok\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	assert.Equal(t, "ok", linesOf(e.sink.next(t))[0]["text"])
 }
 
@@ -319,7 +319,7 @@ func TestFilter_Text_OnlyMatchingLinesAreSent_FilteredLinesAreNotDropped(t *test
 	feed.WriteString("2026-11-14T12:00:01Z an ERROR happened\n")
 	feed.WriteString("2026-11-14T12:00:02Z another error here\n")
 	e.src.reader("web-1", "app").feed(t, feed.String())
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	f := e.sink.next(t)
 	require.Equal(t, "lines", f.Typ)
 	got := linesOf(f)
@@ -339,7 +339,7 @@ func TestFilter_Regex_UsesRE2(t *testing.T) {
 	_, err := e.open(t, multiReq(map[string]any{"pod": "web-1", "container": "app"}, map[string]any{"filter": map[string]any{"regex": `status=(5\d\d)`}}))
 	require.NoError(t, err)
 	e.src.reader("web-1", "app").feed(t, "2026-11-14T12:00:00Z status=200\n2026-11-14T12:00:01Z status=503 upstream\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	got := linesOf(e.sink.next(t))
 	require.Len(t, got, 1)
 	assert.Equal(t, "status=503 upstream", got[0]["text"])
@@ -370,7 +370,7 @@ func openHistory(t *testing.T, e *multiEnv) ws.Channel {
 	ch, err := e.open(t, multiReq(map[string]any{"pod": "web-1", "container": "app"}, map[string]any{"tailLines": 3}))
 	require.NoError(t, err)
 	e.src.reader("web-1", "app").feed(t, "2026-11-14T12:00:02Z l2\n2026-11-14T12:00:03Z l3\n2026-11-14T12:00:04Z l4\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	assert.Len(t, linesOf(e.sink.next(t)), 3)
 	return ch
 }

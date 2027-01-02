@@ -1,3 +1,4 @@
+import { checkFields } from '../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS } from './actions';
 import { certManagerDescriptors } from './certmanager';
@@ -16,7 +17,9 @@ const cond = (type: string, status: string, extra: Record<string, unknown> = {})
 });
 
 describe('KEDA', () => {
-  const so = kedaDescriptors().find((d) => d.kind === 'ScaledObject');
+  const so = kedaDescriptors()
+    .map(checkFields)
+    .find((d) => d.kind === 'ScaledObject');
   const o = {
     metadata: { name: 'q', namespace: 'ns' },
     spec: {
@@ -75,7 +78,7 @@ describe('KEDA', () => {
 });
 
 describe('External Secrets', () => {
-  const ds = externalSecretsDescriptors();
+  const ds = externalSecretsDescriptors().map(checkFields);
   const es = ds.find((d) => d.kind === 'ExternalSecret');
   it('lists ExternalSecrets with store, refresh interval, status and the target secret', () => {
     expect(titles(es)).toEqual([
@@ -116,7 +119,7 @@ describe('External Secrets', () => {
 });
 
 describe('cert-manager', () => {
-  const ds = certManagerDescriptors();
+  const ds = certManagerDescriptors().map(checkFields);
   it('lists certificates with their expiry and renewal', () => {
     const c = ds.find((d) => d.kind === 'Certificate');
     expect(titles(c)).toEqual([
@@ -174,7 +177,7 @@ describe('cert-manager', () => {
 });
 
 describe('Gateway API', () => {
-  const ds = gatewayDescriptors();
+  const ds = gatewayDescriptors().map(checkFields);
   it('adds hostnames, parents and class where the fields exist', () => {
     const route = ds.find((d) => d.kind === 'HTTPRoute');
     const o = {

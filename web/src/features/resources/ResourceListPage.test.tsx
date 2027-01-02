@@ -1,3 +1,5 @@
+import { listFields } from '../../kinds/columns';
+import { podsKind } from '../../kinds/core/pods';
 import { createClient } from '../../api/client';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -67,7 +69,14 @@ describe('ResourceListPage', () => {
     expect(FakeWebSocket.last.frames).toContainEqual({
       op: 'watch.open',
       ch: 1,
-      d: { cluster: 'v:prod', group: 'core', version: 'v1', resource: 'pods', namespace: '' },
+      d: {
+        cluster: 'v:prod',
+        group: 'core',
+        version: 'v1',
+        resource: 'pods',
+        namespace: '',
+        fields: listFields(podsKind),
+      },
     });
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
     act(() =>
@@ -159,6 +168,53 @@ describe('ResourceListPage', () => {
           .filter(Boolean),
       ).toEqual(['Status', 'Name']),
     );
+  });
+
+  it('a filter on a field that the list does not show asks for that field too', async () => {
+    mount();
+    await connected();
+    const opens = () =>
+      FakeWebSocket.last.frames
+        .filter((f) => f.op === 'watch.open')
+        .map((f) => ({ ch: f.ch, fields: (f.d as { fields: string[] }).fields }));
+    const withNode = (uid: string, name: string, host: string) => ({
+      ...pod(uid, name),
+      spec: { schedulerName: host },
+    });
+    const items = [withNode('1', 'web-1', 'default'), withNode('2', 'web-2', 'mine')];
+    act(() => FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items, more: false } }));
+    const input = screen.getByRole('combobox', { name: 'Field filter' });
+    await userEvent.type(input, 'status.phase = Running');
+    expect(opens()).toHaveLength(1);
+
+    await userEvent.type(input, ' AND spec.schedulerName = mine');
+    expect(screen.queryByText('Nothing matches the filter')).toBeNull();
+    await waitFor(() => expect(opens()).toHaveLength(2));
+    const asked = opens()[1];
+    expect(asked?.fields).toEqual([...listFields(podsKind), 'spec.schedulerName'].sort());
+    act(() =>
+      FakeWebSocket.last.serverSend({ ch: asked?.ch ?? 0, t: 'snapshot', d: { items, more: false } }),
+    );
+    expect(await screen.findByText('web-2')).toBeInTheDocument();
+    expect(screen.queryByText('web-1')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+    await waitFor(() => expect(opens()).toHaveLength(3));
+    expect(opens()[2]?.fields).toEqual(listFields(podsKind));
+  });
+
+  it('suggests fields from whole objects once the filter is used', async () => {
+    const list = vi.fn(() =>
+      jsonResponse({ items: [{ ...pod('1', 'web-1'), spec: { dnsPolicy: 'Default' } }], continue: '' }),
+    );
+    mount('open', { 'GET /clusters/v%3Aprod/resources/core/v1/pods?limit=20': list });
+    await connected();
+    act(() => FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [], more: false } }));
+    expect(list).not.toHaveBeenCalled();
+    // one is there from the start: the arrow of the box says that there are suggestions
+    expect(document.querySelectorAll('datalist option')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Field filter' }));
+    await waitFor(() => expect(document.querySelector('option[value="spec.dnsPolicy"]')).not.toBeNull());
   });
 
   it('saved filters are listed, load into the query bar and are saved in the user settings', async () => {

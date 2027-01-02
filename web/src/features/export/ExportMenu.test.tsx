@@ -6,9 +6,9 @@ import type { Column } from '../../kinds/types';
 import { ExportMenu, exportFileName } from './ExportMenu';
 
 const columns: Column[] = [
-  { id: 'name', title: 'Name', value: (o) => String((o.metadata as { name: string }).name) },
-  { id: 'phase', title: 'Phase', value: (o) => String((o.status as { phase: string }).phase) },
-  { id: 'cpu', title: 'CPU', value: () => 250 },
+  { id: 'name', title: 'Name', value: (o) => String((o.metadata as { name: string }).name), fields: [] },
+  { id: 'phase', title: 'Phase', value: (o) => String((o.status as { phase: string }).phase), fields: [] },
+  { id: 'cpu', title: 'CPU', value: () => 250, fields: [] },
 ];
 const rows = [
   { apiVersion: 'v1', kind: 'Pod', metadata: { name: 'web-2' }, status: { phase: 'Pending' } },
@@ -24,6 +24,7 @@ function mount(over: Partial<Parameters<typeof ExportMenu>[0]> = {}) {
       kind="pods"
       columns={columns}
       rows={rows}
+      whole={(r) => Promise.resolve(r)}
       now={1}
       clock={() => new Date('2026-11-14T12:00:05Z')}
       saveFile={saveFile}
@@ -67,8 +68,13 @@ describe('ExportMenu', () => {
       kind: 'secrets',
       rows: [secret],
       columns: [
-        { id: 'name', title: 'Name', value: (o) => String((o.metadata as { name: string }).name) },
-        { id: 'type', title: 'Type', value: (o) => String(o.type) },
+        {
+          id: 'name',
+          title: 'Name',
+          value: (o) => String((o.metadata as { name: string }).name),
+          fields: [],
+        },
+        { id: 'type', title: 'Type', value: (o) => String(o.type), fields: [] },
       ],
     });
     await choose('JSON');
@@ -92,7 +98,7 @@ describe('ExportMenu', () => {
   it('passes the current time to the columns, so age columns match what is shown', async () => {
     const saveFile = mount({
       now: 42,
-      columns: [{ id: 'age', title: 'Age', value: (_o, now) => now }],
+      columns: [{ id: 'age', title: 'Age', value: (_o, now) => now, fields: [] }],
     });
     await choose('CSV');
     expect(text((saveFile.mock.calls[0] as [string, Uint8Array])[1])).toContain('\r\n42\r\n');

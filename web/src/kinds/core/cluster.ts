@@ -1,8 +1,9 @@
+import { EVENT_FIELDS } from '../../lib/events';
 import { formatAge } from '../../lib/age';
 import { formatBytes, formatCores, parseQuantity } from '../../lib/quantity';
 import { get, getArray, getNumber, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
-import { conditionStatus, countColumn, defineKind, pathColumn } from '../columns';
+import { CONDITIONS, conditionStatus, countColumn, defineKind, pathColumn } from '../columns';
 import type { KindDescriptor, Status } from '../types';
 
 const PRESSURE = ['MemoryPressure', 'DiskPressure', 'PIDPressure', 'NetworkUnavailable'];
@@ -62,15 +63,32 @@ export const nodesKind: KindDescriptor = defineKind({
   title: 'Nodes',
   section: 'Cluster',
   status: nodeStatus,
+  // for the overview: why a node is not ready
+  fields: ['status.conditions.message'],
   actions: ['cordon', 'uncordon', 'taint', 'drain', 'delete'],
   columns: [
-    { id: 'status', title: 'Status', value: (o) => nodeStatus(o).text },
-    { id: 'roles', title: 'Roles', value: roles },
+    {
+      id: 'status',
+      title: 'Status',
+      value: (o) => nodeStatus(o).text,
+      fields: ['spec.unschedulable', ...CONDITIONS],
+    },
+    { id: 'roles', title: 'Roles', value: roles, fields: ['metadata.labels'] },
     pathColumn('version', 'Version', 'status.nodeInfo.kubeletVersion'),
-    { id: 'internalIP', title: 'Internal IP', value: internalIP },
-    { id: 'cpu', title: 'CPU', value: (o) => allocatable(o, 'cpu', formatCores) },
-    { id: 'memory', title: 'Memory', value: (o) => allocatable(o, 'memory', formatBytes) },
-    { id: 'pressure', title: 'Pressure', value: pressure },
+    { id: 'internalIP', title: 'Internal IP', value: internalIP, fields: ['status.addresses'] },
+    {
+      id: 'cpu',
+      title: 'CPU',
+      value: (o) => allocatable(o, 'cpu', formatCores),
+      fields: ['status.allocatable.cpu'],
+    },
+    {
+      id: 'memory',
+      title: 'Memory',
+      value: (o) => allocatable(o, 'memory', formatBytes),
+      fields: ['status.allocatable.memory'],
+    },
+    { id: 'pressure', title: 'Pressure', value: pressure, fields: CONDITIONS },
   ],
 });
 
@@ -85,6 +103,8 @@ export const namespacesKind: KindDescriptor = defineKind({
   columns: [pathColumn('status', 'Status', 'status.phase')],
 });
 
+const EVENT_TIME = ['series.lastObservedTime', 'eventTime', 'deprecatedLastTimestamp'];
+
 export const eventsKind: KindDescriptor = defineKind({
   group: 'events.k8s.io',
   kind: 'Event',
@@ -93,6 +113,8 @@ export const eventsKind: KindDescriptor = defineKind({
   title: 'Events',
   section: 'Events',
   status: eventStatus,
+  // for the overview, the details and the pages of the modules
+  fields: [...EVENT_FIELDS, 'reportingController'],
   columns: [
     pathColumn('type', 'Type', 'type'),
     pathColumn('reason', 'Reason', 'reason'),
@@ -103,15 +125,23 @@ export const eventsKind: KindDescriptor = defineKind({
         const kind = getString(o, 'regarding.kind');
         return kind ? `${kind}/${getString(o, 'regarding.name')}` : '';
       },
+      fields: ['regarding.kind', 'regarding.name'],
     },
     pathColumn('message', 'Message', 'note'),
     {
       id: 'count',
       title: 'Count',
       value: (o) => getNumber(o, 'series.count') || getNumber(o, 'deprecatedCount', 1),
+      fields: ['series.count', 'deprecatedCount'],
       sort: 'number',
     },
-    { id: 'lastSeen', title: 'Last seen', value: (o, now) => formatAge(eventTime(o), now), sort: 'age' },
+    {
+      id: 'lastSeen',
+      title: 'Last seen',
+      value: (o, now) => formatAge(eventTime(o), now),
+      fields: EVENT_TIME,
+      sort: 'age',
+    },
   ],
 });
 
@@ -128,6 +158,7 @@ export const leasesKind: KindDescriptor = defineKind({
       id: 'renewTime',
       title: 'Renew time',
       value: (o, now) => formatAge(getString(o, 'spec.renewTime'), now),
+      fields: ['spec.renewTime'],
       sort: 'age',
     },
   ],

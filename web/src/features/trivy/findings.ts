@@ -1,3 +1,4 @@
+import type { Field } from '../../lib/fields';
 import { getArray, getNumber, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 
@@ -17,6 +18,9 @@ const CHECKS = [
   'ClusterRbacAssessmentReport',
   'ClusterInfraAssessmentReport',
 ];
+
+/** What the overviews read of a report: its counts and what it is about. The findings of all reports are a lot. */
+export const REPORT_FIELDS: readonly Field[] = ['metadata.labels', 'report.summary'];
 
 /** The findings of a report, as rows. Exposed-secret rows never carry the matched text. */
 export function findingsOf(kind: string, o: K8sObject): Finding[] {

@@ -43,7 +43,12 @@ export const pvcsKind: KindDescriptor = defineKind({
     pathColumn('status', 'Status', 'status.phase'),
     pathColumn('volume', 'Volume', 'spec.volumeName'),
     pathColumn('capacity', 'Capacity', 'status.capacity.storage'),
-    { id: 'accessModes', title: 'Access modes', value: (o) => modes(o, 'spec.accessModes') },
+    {
+      id: 'accessModes',
+      title: 'Access modes',
+      value: (o) => modes(o, 'spec.accessModes'),
+      fields: ['spec.accessModes'],
+    },
     pathColumn('storageClass', 'Storage class', 'spec.storageClassName'),
   ],
 });
@@ -58,10 +63,15 @@ export const pvsKind: KindDescriptor = defineKind({
   actions: ['delete'],
   columns: [
     pathColumn('capacity', 'Capacity', 'spec.capacity.storage'),
-    { id: 'accessModes', title: 'Access modes', value: (o) => modes(o, 'spec.accessModes') },
+    {
+      id: 'accessModes',
+      title: 'Access modes',
+      value: (o) => modes(o, 'spec.accessModes'),
+      fields: ['spec.accessModes'],
+    },
     pathColumn('reclaimPolicy', 'Reclaim policy', 'spec.persistentVolumeReclaimPolicy'),
     pathColumn('status', 'Status', 'status.phase'),
-    { id: 'claim', title: 'Claim', value: claim },
+    { id: 'claim', title: 'Claim', value: claim, fields: ['spec.claimRef.namespace', 'spec.claimRef.name'] },
     pathColumn('storageClass', 'Storage class', 'spec.storageClassName'),
   ],
 });
@@ -76,16 +86,23 @@ export const storageClassesKind: KindDescriptor = defineKind({
   actions: ['delete'],
   columns: [
     pathColumn('provisioner', 'Provisioner', 'provisioner'),
-    { id: 'reclaimPolicy', title: 'Reclaim policy', value: (o) => getString(o, 'reclaimPolicy') || 'Delete' },
+    {
+      id: 'reclaimPolicy',
+      title: 'Reclaim policy',
+      value: (o) => getString(o, 'reclaimPolicy') || 'Delete',
+      fields: ['reclaimPolicy'],
+    },
     {
       id: 'bindingMode',
       title: 'Binding mode',
       value: (o) => getString(o, 'volumeBindingMode') || 'Immediate',
+      fields: ['volumeBindingMode'],
     },
     {
       id: 'expansion',
       title: 'Expansion',
       value: (o) => (get(o, 'allowVolumeExpansion') === true ? 'true' : 'false'),
+      fields: ['allowVolumeExpansion'],
     },
   ],
 });

@@ -1,0 +1,48 @@
+[
+  {
+    "name": "what tells the objects apart is always there",
+    "fields": ["spec.missing"],
+    "object": {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": {"name": "a", "namespace": "n", "uid": "u", "creationTimestamp": "t", "resourceVersion": "5", "labels": {"x": "y"}},
+      "spec": {"nodeName": "node"}, "status": {"phase": "Running"}
+    },
+    "want": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "a", "namespace": "n", "uid": "u", "creationTimestamp": "t"}, "spec": {}}
+  },
+  {
+    "name": "without fields the object is whole",
+    "fields": [],
+    "object": {"kind": "Pod", "spec": {"a": [1, {"b": null}]}},
+    "want": {"kind": "Pod", "spec": {"a": [1, {"b": null}]}}
+  },
+  {
+    "name": "a path leads through arrays, which keep their length",
+    "fields": ["spec.containers.image", "spec.containers.state.waiting.reason"],
+    "object": {"spec": {"containers": [{"name": "a", "image": "i", "state": {"waiting": {"reason": "r", "message": "m"}}}, {"name": "b"}, "odd"]}},
+    "want": {"spec": {"containers": [{"image": "i", "state": {"waiting": {"reason": "r"}}}, {}, null]}}
+  },
+  {
+    "name": "a path to an object or an array takes all of it",
+    "fields": ["metadata.labels", "spec.modes", "spec.ports.name", "spec.ports"],
+    "object": {"metadata": {"labels": {"a.b/c": "1"}}, "spec": {"modes": ["x", "y"], "ports": [{"port": 1, "name": "p"}]}},
+    "want": {"metadata": {"labels": {"a.b/c": "1"}}, "spec": {"modes": ["x", "y"], "ports": [{"port": 1, "name": "p"}]}}
+  },
+  {
+    "name": "a backslash escapes the dot of a key",
+    "fields": ["metadata.annotations.example\\.com/a"],
+    "object": {"metadata": {"annotations": {"example.com/a": "1", "example.com/b": "2"}}},
+    "want": {"metadata": {"annotations": {"example.com/a": "1"}}}
+  },
+  {
+    "name": "the shape alone",
+    "fields": ["data#", "rules#", "rules.name", "type#", "gone#"],
+    "object": {"data": {"k": "long", "l": {"m": 1}}, "rules": [{"name": "a", "verbs": ["get"]}, {}], "type": "Opaque"},
+    "want": {"data": {"k": null, "l": null}, "rules": [{"name": "a"}, {}]}
+  },
+  {
+    "name": "a path into a plain value finds nothing",
+    "fields": ["spec.a.b", "spec.c.d"],
+    "object": {"spec": {"a": 1, "c": null}},
+    "want": {"spec": {}}
+  }
+]

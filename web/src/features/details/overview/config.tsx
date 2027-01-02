@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { Meter, Panel, Tile, Tiles } from '../../../components/Dashboard';
 import { get, getArray, getString } from '../../../lib/path';
 import { formatBytes, parseQuantity } from '../../../lib/quantity';
-import { podsUsingConfigMap } from '../../../lib/related';
+import { CONFIG_MAP_USERS, podsUsingConfigMap } from '../../../lib/related';
 import type { K8sObject } from '../../../state/live';
-import { PodRows } from '../PodRows';
+import { POD_ROWS, PodRows } from '../PodRows';
 import { useKindList } from '../useDetails';
 import { type Part, spaceOf } from './shared';
 
@@ -42,7 +42,9 @@ export function ConfigMapView({ cluster, object, now }: Part) {
   const data = entriesOf(object);
   const isShort = (e: Entry) => e.binary || (!e.text.includes('\n') && e.text.length < SHORT);
   const [open, setOpen] = useState(data.find((e) => !isShort(e))?.name);
-  const pods = useKindList(cluster, '', 'Pod', spaceOf(object));
+  const pods = useKindList(cluster, '', 'Pod', spaceOf(object), true, {
+    fields: [...POD_ROWS, ...CONFIG_MAP_USERS],
+  });
   const users = podsUsingConfigMap(object, pods.items);
   return (
     <>

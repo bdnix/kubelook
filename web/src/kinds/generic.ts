@@ -1,5 +1,5 @@
 import { formatAge } from '../lib/age';
-import { evaluateJsonPath } from '../lib/jsonpath';
+import { evaluateJsonPath, jsonPathField } from '../lib/jsonpath';
 import { ageColumn, nameColumn, namespaceColumn } from './columns';
 import type { Column, KindDescriptor } from './types';
 
@@ -38,6 +38,8 @@ export function crdName(group: string, plural: string): string {
 
 function printerColumn(c: PrinterColumn & { jsonPath: string }): Column {
   const path = c.jsonPath;
+  const field = jsonPathField(path);
+  const fields = field === undefined ? [] : [field];
   if (c.type === 'integer' || c.type === 'number') {
     return {
       id: c.name,
@@ -46,6 +48,7 @@ function printerColumn(c: PrinterColumn & { jsonPath: string }): Column {
         const n = Number(evaluateJsonPath(o, path));
         return Number.isFinite(n) ? n : 0;
       },
+      fields,
       sort: 'number',
     };
   }
@@ -54,10 +57,11 @@ function printerColumn(c: PrinterColumn & { jsonPath: string }): Column {
       id: c.name,
       title: c.name,
       value: (o, now) => formatAge(evaluateJsonPath(o, path), now),
+      fields,
       sort: 'age',
     };
   }
-  return { id: c.name, title: c.name, value: (o) => evaluateJsonPath(o, path) };
+  return { id: c.name, title: c.name, value: (o) => evaluateJsonPath(o, path), fields };
 }
 
 /**

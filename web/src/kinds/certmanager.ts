@@ -1,10 +1,11 @@
-import { conditionStatus, defineKind, pathColumn } from './columns';
+import { CONDITIONS, conditionStatus, defineKind, pathColumn } from './columns';
 import type { Column, KindDescriptor } from './types';
 
 const cond = (id: string, title: string, type: string): Column => ({
   id,
   title,
   value: (o) => conditionStatus(type)(o),
+  fields: CONDITIONS,
 });
 const issuer = pathColumn('issuer', 'Issuer', 'spec.issuerRef.name');
 const group = 'cert-manager.io';

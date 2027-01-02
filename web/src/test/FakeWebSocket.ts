@@ -1,3 +1,6 @@
+import { selectFields } from '../lib/fields';
+import type { K8sObject } from '../state/live';
+
 /** A WebSocket the tests drive by hand. Every instance is kept in `FakeWebSocket.instances`. */
 export class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -46,8 +49,17 @@ export class FakeWebSocket {
     this.onopen?.();
   }
 
+  /** Sends a frame. Of the objects of a list only the fields that the client asked for, as the server does. */
   serverSend(frame: { ch: number; t: string; d?: unknown }): void {
-    this.onmessage?.({ data: JSON.stringify(frame) });
+    const open = this.frames.find((f) => f.op === 'watch.open' && f.ch === frame.ch);
+    const fields = (open?.d as { fields?: string[] } | undefined)?.fields;
+    const d = frame.d as { items?: K8sObject[]; object?: K8sObject } | undefined;
+    const cut = {
+      ...d,
+      ...(d?.items && { items: d.items.map((o) => selectFields(o, fields)) }),
+      ...(d?.object && { object: selectFields(d.object, fields) }),
+    };
+    this.onmessage?.({ data: JSON.stringify(fields && d ? { ...frame, d: cut } : frame) });
   }
 
   serverClose(code: number): void {

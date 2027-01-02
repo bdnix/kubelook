@@ -37,8 +37,18 @@ function KindProbe({ cluster, served, sink }: { cluster: string; served: ServedF
   return null;
 }
 
+/** What `controllerHealth` reads. */
+const CONTROLLER_FIELDS = ['metadata.labels', 'spec.replicas', 'status.availableReplicas'];
+
 function DeploymentsProbe({ cluster, sink }: { cluster: string; sink: Sink }) {
-  const live = useLive({ cluster, group: 'apps', version: 'v1', resource: 'deployments', namespace: '' });
+  const live = useLive({
+    cluster,
+    group: 'apps',
+    version: 'v1',
+    resource: 'deployments',
+    namespace: '',
+    fields: CONTROLLER_FIELDS,
+  });
   useEffect(() => {
     if (live.status === 'live' || live.status === 'paused') sink('deployments', live.items);
   }, [live.status, live.items, sink]);

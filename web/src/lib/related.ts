@@ -1,4 +1,5 @@
 import { eventTime } from './events';
+import type { Field } from './fields';
 import { getArray, getString } from './path';
 import { matchSelector, type LabelSelector } from './selectors';
 import type { K8sObject } from '../state/live';
@@ -28,6 +29,9 @@ export function podsForService(service: K8sObject, pods: K8sObject[]): K8sObject
   );
 }
 
+/** What `servicesOfIngress` reads. */
+export const INGRESS_SERVICES: readonly Field[] = ['spec.defaultBackend', 'spec.rules.http'];
+
 /** The Services an Ingress sends traffic to, by name (default backend and every rule path). */
 export function servicesOfIngress(ingress: K8sObject): string[] {
   const names = new Set<string>();
@@ -41,6 +45,9 @@ export function servicesOfIngress(ingress: K8sObject): string[] {
   return [...names].sort();
 }
 
+/** What `podsMountingClaim` reads. */
+export const CLAIM_USERS: readonly Field[] = ['spec.volumes.persistentVolumeClaim.claimName'];
+
 /** Pods that mount the PersistentVolumeClaim, in the claim's namespace. */
 export function podsMountingClaim(claim: K8sObject, pods: K8sObject[]): K8sObject[] {
   const name = getString(claim, 'metadata.name');
@@ -51,6 +58,16 @@ export function podsMountingClaim(claim: K8sObject, pods: K8sObject[]): K8sObjec
       getArray(p, 'spec.volumes').some((v) => getString(v, 'persistentVolumeClaim.claimName') === name),
   );
 }
+
+/** What `podsUsingConfigMap` reads. */
+export const CONFIG_MAP_USERS: readonly Field[] = [
+  'spec.volumes.configMap.name',
+  'spec.volumes.projected.sources.configMap.name',
+  ...['spec.containers', 'spec.initContainers'].flatMap((c) => [
+    `${c}.envFrom.configMapRef.name`,
+    `${c}.env.valueFrom.configMapKeyRef.name`,
+  ]),
+];
 
 /** Pods that read the ConfigMap: as a volume, or as environment variables of a container. */
 export function podsUsingConfigMap(map: K8sObject, pods: K8sObject[]): K8sObject[] {

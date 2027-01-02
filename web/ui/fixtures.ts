@@ -1,3 +1,4 @@
+import { selectFields } from '../src/lib/fields';
 import type { Page } from '@playwright/test';
 import { json, me, mockApi } from './helpers';
 
@@ -142,7 +143,14 @@ export async function mockSocket(
         send({
           ch: msg.ch,
           t: 'snapshot',
-          d: { items: (opts.items ?? (() => []))(msg.d ?? {}), resourceVersion: '5', more: false },
+          d: {
+            // as the server: of each object only what the list asked for
+            items: (opts.items ?? (() => []))(msg.d ?? {}).map((o) =>
+              selectFields(o as Record<string, unknown>, msg.d?.fields as string[] | undefined),
+            ),
+            resourceVersion: '5',
+            more: false,
+          },
         });
         return;
       }

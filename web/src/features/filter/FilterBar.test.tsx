@@ -3,6 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { collectPaths } from '../../lib/filter/paths';
 import { FilterBar, type FilterBarProps } from './FilterBar';
 
 const pods = [
@@ -18,7 +19,7 @@ function Harness({ initial = '', onChange, ...props }: Partial<FilterBarProps> &
   return (
     <FilterBar
       kind={{ group: '', kind: 'Pod' }}
-      objects={pods}
+      paths={collectPaths(pods, { group: '', kind: 'Pod' })}
       {...props}
       value={value}
       onChange={(q) => {

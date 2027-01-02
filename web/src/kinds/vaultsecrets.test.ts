@@ -1,8 +1,9 @@
+import { checkFields } from '../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { vaultSecretDescriptors } from './vaultsecrets';
 
 describe('VaultSecret descriptor', () => {
-  const d = vaultSecretDescriptors()[0];
+  const d = vaultSecretDescriptors().map(checkFields)[0];
   const col = (id: string, o: unknown) => d?.columns.find((c) => c.id === id)?.value(o as never, 0);
   it('has the columns of the spec', () => {
     expect(d?.columns.map((c) => c.title)).toEqual([

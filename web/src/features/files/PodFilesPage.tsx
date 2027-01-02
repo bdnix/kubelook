@@ -15,7 +15,9 @@ export function PodFilesPage({ cluster, startDownload }: { cluster: string; star
   const [namespace, setNamespace] = useState('');
   const [podName, setPodName] = useState('');
   const [containerName, setContainerName] = useState('');
-  const pods = useKindItems(cluster, '', 'Pod', namespace, namespace !== '');
+  const pods = useKindItems(cluster, '', 'Pod', namespace, namespace !== '', {
+    fields: ['status.ephemeralContainerStatuses.name', 'status.ephemeralContainerStatuses.state'],
+  });
   const pod = pods.find((p) => getString(p, 'metadata.name') === podName);
   const containers = pod ? runningContainers(pod) : [];
   const container = containers.some((c) => c.name === containerName)

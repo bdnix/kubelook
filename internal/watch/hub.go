@@ -31,13 +31,14 @@ const (
 	DefaultIdleSeconds = 30
 )
 
-// Key identifies one upstream watch: one per user, cluster, kind, namespace and selector. Sessions
+// Key identifies one upstream watch: one per user, cluster, kind, namespace, selector and set of fields. Sessions
 // of the same user share it (see ukey for kubeconfig clusters).
 type Key struct {
 	UserID, Cluster string
 	GVR             schema.GroupVersionResource
 	Namespace       string // "" means all namespaces
 	FieldSelector   string // "" means every object; the details drawer watches one object by name
+	Fields          Fields // "" means the whole object; what a list shows is a small part of it
 }
 
 // Subscriber receives what an upstream sees. Its methods run on the upstream's goroutine and

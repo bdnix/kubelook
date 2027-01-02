@@ -2,7 +2,8 @@ import { Link } from 'react-router';
 import { Loading } from '../../components/Loading';
 import { DataTable, Section } from '../../components/Page';
 import { StatusBadge } from '../../components/StatusBadge';
-import { conditionStatus } from '../../kinds/columns';
+import { CONDITIONS, listFields, conditionStatus } from '../../kinds/columns';
+import { mergeFields } from '../../lib/fields';
 import { getKind } from '../../kinds/registry';
 import type { Severity, Status } from '../../kinds/types';
 import { useNow } from '../../lib/clock';
@@ -21,6 +22,9 @@ const SAID = ['name', 'ready', 'status', 'condition', 'reason', 'accepted', 'pro
 const MINUTE = 60_000;
 const ORDER: Severity[] = ['error', 'warning', 'pending', 'unknown', 'ok'];
 
+/** What `statusOf` reads when the kind has no status of its own. */
+const HEALTH = [...CONDITIONS, 'status.conditions.reason'];
+
 /** The health of an object: what its kind says, else its Ready condition. */
 function statusOf(own: ((o: K8sObject) => Status) | undefined, o: K8sObject): Status {
   if (own) return own(o);
@@ -38,9 +42,16 @@ function statusOf(own: ((o: K8sObject) => Status) | undefined, o: K8sObject): St
 /** The objects of one kind of a module, those that need attention first, and the way to the whole list. */
 export function ModuleKindSection({ cluster, kind }: { cluster: string; kind: ModuleKind }) {
   const { group, version, resource } = kind;
-  const live = useLive({ cluster, group, version, resource, namespace: '' });
-  const now = useNow(MINUTE);
   const descriptor = getKind(group, kind.kind);
+  const live = useLive({
+    cluster,
+    group,
+    version,
+    resource,
+    namespace: '',
+    fields: mergeFields(listFields(descriptor), HEALTH),
+  });
+  const now = useNow(MINUTE);
   const list = `${clusterPath(cluster)}/${group || 'core'}/${kind.kind}`;
   const rows = live.items
     .map((o) => ({ o, status: statusOf(descriptor.status, o) }))

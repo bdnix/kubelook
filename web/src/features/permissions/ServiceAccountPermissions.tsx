@@ -1,3 +1,5 @@
+import { listFields } from '../../kinds/columns';
+import { serviceAccountsKind } from '../../kinds/core/access';
 import { StatusBadge } from '../../components/StatusBadge';
 import type { Severity } from '../../kinds/types';
 import { DataTable, Section } from '../../components/Page';
@@ -99,7 +101,14 @@ export function ServiceAccountPermissionsView({
 /** The ServiceAccounts of the cluster and the RBAC objects the user may read. Needs no CRDs. */
 export function ServiceAccountPermissions({ cluster }: { cluster: string }) {
   const rbac = useRbacData(cluster);
-  const accounts = useLive({ cluster, group: '', version: 'v1', resource: 'serviceaccounts', namespace: '' });
+  const accounts = useLive({
+    cluster,
+    group: '',
+    version: 'v1',
+    resource: 'serviceaccounts',
+    namespace: '',
+    fields: listFields(serviceAccountsKind),
+  });
   if (rbac.loading || accounts.status === 'loading') return <Loading />;
   return (
     <ServiceAccountPermissionsView

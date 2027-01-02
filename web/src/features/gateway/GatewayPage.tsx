@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNow } from '../../lib/clock';
+import { listFields } from '../../kinds/columns';
+import { eventsKind } from '../../kinds/core/cluster';
+import { getKind } from '../../kinds/registry';
 import { getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 import { useLive } from '../../state/useLive';
@@ -16,6 +19,7 @@ function Probe({ cluster, kind, sink }: { cluster: string; kind: ModuleKind; sin
     version: kind.version,
     resource: kind.resource,
     namespace: '',
+    fields: listFields(getKind(kind.group, kind.kind)),
   });
   useEffect(() => {
     if (live.status === 'live' || live.status === 'paused') sink(kind.kind, live.items);
@@ -39,6 +43,7 @@ export function GatewayPage({ cluster, kinds }: { cluster: string; kinds: Module
     version: 'v1',
     resource: 'events',
     namespace: '',
+    fields: listFields(eventsKind),
   });
   const names = useMemo(() => new Set(kinds.map((k) => k.kind)), [kinds]);
   const ours = events.items.filter((e) =>

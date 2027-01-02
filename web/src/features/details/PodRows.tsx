@@ -6,6 +6,7 @@ import { podSeverity, podStatus } from '../../kinds/core/pods';
 import { kindLook } from '../../kinds/icons';
 import type { Status } from '../../kinds/types';
 import { formatAge } from '../../lib/age';
+import type { Field } from '../../lib/fields';
 import { getString } from '../../lib/path';
 import { resourcePath } from '../../lib/paths';
 import { limitOf } from '../../lib/podResources';
@@ -40,6 +41,9 @@ export function podParts(pods: K8sObject[]): Part[] {
     ...(unknown > 0 ? [{ label: 'Unknown', value: unknown, colour: toneColour('unknown') }] : []),
   ];
 }
+
+/** What a view needs of the pods it chooses by their labels and shows in `PodRows`. */
+export const POD_ROWS: readonly Field[] = ['metadata.labels', 'spec.containers.resources.limits.memory'];
 
 const FIRST = 20;
 

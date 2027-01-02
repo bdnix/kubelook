@@ -18,6 +18,7 @@ export function metricsColumns(byKey: Map<string, MetricItem>, kind: 'pod' | 'no
       id: 'cpuUsage',
       title: `CPU${suffix}`,
       sort: 'number',
+      fields: [],
       value: (o) => lookup(o)?.cpuMillicores ?? '',
       text: (o) => {
         const m = lookup(o);
@@ -28,6 +29,7 @@ export function metricsColumns(byKey: Map<string, MetricItem>, kind: 'pod' | 'no
       id: 'memoryUsage',
       title: `Memory${suffix}`,
       sort: 'number',
+      fields: [],
       value: (o) => lookup(o)?.memoryBytes ?? '',
       text: (o) => {
         const m = lookup(o);

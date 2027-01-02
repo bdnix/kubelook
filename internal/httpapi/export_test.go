@@ -7,4 +7,5 @@ var (
 	DecodeJSON = decodeJSON
 
 	AllowedVaults = allowedVaults
+	Compress      = compress
 )

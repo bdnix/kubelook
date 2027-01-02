@@ -10,10 +10,10 @@ import {
 } from '@tabler/icons-react';
 import { Panel, Pill, Tile, Tiles } from '../../../components/Dashboard';
 import { get, getArray, getNumber, getString } from '../../../lib/path';
-import { podsForService, podsOfWorkload, servicesOfIngress } from '../../../lib/related';
+import { INGRESS_SERVICES, podsForService, podsOfWorkload, servicesOfIngress } from '../../../lib/related';
 import { type LabelSelector, selectorText } from '../../../lib/selectors';
 import type { K8sObject } from '../../../state/live';
-import { PodRows, podStatusOf } from '../PodRows';
+import { POD_ROWS, PodRows, podStatusOf } from '../PodRows';
 import { useKindList } from '../useDetails';
 import { Chip, Facts, type Part, Ref, Text, nameOf, spaceOf } from './shared';
 
@@ -24,7 +24,9 @@ export function ServiceView({ cluster, object, now, pods }: Part & { pods: K8sOb
   const chooses = Object.keys((get(object, 'spec.selector') ?? {}) as object).length > 0;
   const mine = podsForService(object, pods);
   const up = mine.filter((p) => podStatusOf(p).severity === 'ok').length;
-  const ingresses = useKindList(cluster, 'networking.k8s.io', 'Ingress', namespace);
+  const ingresses = useKindList(cluster, 'networking.k8s.io', 'Ingress', namespace, true, {
+    fields: INGRESS_SERVICES,
+  });
   const routes = ingresses.items.filter((i) => servicesOfIngress(i).includes(name));
   const outside = getArray(object, 'status.loadBalancer.ingress').map(
     (i) => getString(i, 'hostname') || getString(i, 'ip'),
@@ -368,7 +370,7 @@ export function PolicyView({ cluster, object, now }: Part) {
   // Kubernetes fills these in; without them the rules decide.
   const types =
     given.length > 0 ? given : ['Ingress', ...(getArray(object, 'spec.egress').length > 0 ? ['Egress'] : [])];
-  const pods = useKindList(cluster, '', 'Pod', spaceOf(object));
+  const pods = useKindList(cluster, '', 'Pod', spaceOf(object), true, { fields: POD_ROWS });
   const mine = podsOfWorkload({ metadata: object.metadata, spec: { selector } }, pods.items);
   return (
     <>

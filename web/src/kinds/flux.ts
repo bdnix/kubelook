@@ -1,6 +1,7 @@
 import { getArray, getString } from '../lib/path';
 import type { K8sObject } from '../state/live';
-import { conditionStatus, defineKind } from './columns';
+import { CONDITIONS, conditionStatus, defineKind } from './columns';
+import { annotationField } from '../lib/fields';
 import type { Column, KindDescriptor, Status } from './types';
 
 type Via = 'spec' | 'annotation' | 'never';
@@ -112,10 +113,25 @@ function readyMessage(o: K8sObject): string {
 export function fluxDescriptors(): KindDescriptor[] {
   return FLUX_KINDS.map((k) => {
     const columns: Column[] = [
-      { id: 'ready', title: 'Ready', value: (o) => conditionStatus('Ready')(o) },
-      { id: 'status', title: 'Status', value: (o) => readyMessage(o) },
-      { id: 'revision', title: 'Revision', value: (o) => revisionOf(o) },
-      { id: 'suspended', title: 'Suspended', value: (o) => (isSuspended(k, o) ? 'Yes' : '') },
+      { id: 'ready', title: 'Ready', value: (o) => conditionStatus('Ready')(o), fields: CONDITIONS },
+      {
+        id: 'status',
+        title: 'Status',
+        value: (o) => readyMessage(o),
+        fields: ['status.conditions.type', 'status.conditions.message'],
+      },
+      {
+        id: 'revision',
+        title: 'Revision',
+        value: (o) => revisionOf(o),
+        fields: ['status.lastAppliedRevision', 'status.artifact.revision', 'status.lastAttemptedRevision'],
+      },
+      {
+        id: 'suspended',
+        title: 'Suspended',
+        value: (o) => (isSuspended(k, o) ? 'Yes' : ''),
+        fields: ['spec.suspend', ...(k.annotation ? [annotationField(k.annotation)] : [])],
+      },
     ];
     return defineKind({
       group: k.group,

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,6 +56,19 @@ func (s *sink) Backlog() int                      { return int(s.backlog.Load())
 func (s *sink) CloseChannel(_ int, reason string) { s.closed <- reason }
 
 func (s *sink) next(t *testing.T) frame { t.Helper(); return testutil.Recv(t, s.frames) }
+
+// passTime lets time pass until a frame comes: one flush can send two of them.
+func (s *sink) passTime(c *clock.Fake) frame {
+	for {
+		select {
+		case f := <-s.frames:
+			return f
+		default:
+			c.Advance(100 * time.Millisecond)
+			runtime.Gosched()
+		}
+	}
+}
 
 // untilDropped reads frames up to and including the first "dropped" report.
 func (s *sink) untilDropped(t *testing.T) {
@@ -174,6 +188,12 @@ func (e *env) open(t *testing.T, req map[string]any) (ch interface{ Close() }, e
 	return c, err
 }
 
+// flush lets the time pass after which waiting lines are sent. The timer runs only while there are any.
+func flush(c *clock.Fake) {
+	c.BlockUntil(1)
+	c.Advance(100 * time.Millisecond)
+}
+
 var baseReq = map[string]any{"cluster": "c", "namespace": "ns", "pod": "web-1", "container": "app", "follow": true}
 
 func TestStream_LinesAreSplitIntoTimestampAndTextAndFlushedEvery100ms(t *testing.T) {
@@ -181,14 +201,14 @@ func TestStream_LinesAreSplitIntoTimestampAndTextAndFlushedEvery100ms(t *testing
 	_, err := e.open(t, baseReq)
 	require.NoError(t, err)
 	e.src.rd.feed(t, "2026-11-14T12:00:00.000000001Z hello world\n2026-11-14T12:00:01Z second\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	got := linesOf(e.sink.next(t))
 	assert.Equal(t, []map[string]any{
 		{"ts": "2026-11-14T12:00:00.000000001Z", "text": "hello world"},
 		{"ts": "2026-11-14T12:00:01Z", "text": "second"},
 	}, got)
 	e.src.rd.feed(t, "2026-11-14T12:00:02Z third\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	assert.Equal(t, "third", linesOf(e.sink.next(t))[0]["text"])
 }
 
@@ -211,8 +231,7 @@ func TestStream_RateCap_ExtraLinesAreDroppedAndReported(t *testing.T) {
 	// refills the bucket, so that line can get through and arrive as a "lines" frame; the rest is reported as dropped.
 	dropped, late := 0, 0
 	for dropped+late < 2000 {
-		e.clock.Advance(100 * time.Millisecond)
-		f := e.sink.next(t)
+		f := e.sink.passTime(e.clock)
 		switch f.Typ {
 		case "dropped":
 			dropped += int(f.D["count"].(float64))
@@ -227,7 +246,7 @@ func TestStream_RateCap_ExtraLinesAreDroppedAndReported(t *testing.T) {
 
 	e.clock.Advance(time.Second) // the bucket is full again
 	e.src.rd.feed(t, strings.Repeat("2026-11-14T12:00:09Z y\n", 5))
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	got := 0
 	for got < 5 { // leftover ticks of the earlier Advance may split the delivery
 		got += len(linesOf(e.sink.next(t)))
@@ -252,7 +271,7 @@ func TestStream_SlowBrowser_BufferHoldsTwoThousandLinesAndDropsTheOldest(t *test
 	}
 
 	e.sink.backlog.Store(0)
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	var first, last string
 	total := 0
 	for total < 2000 {
@@ -278,7 +297,7 @@ func TestStream_LongLineIsTruncatedAndNonUTF8Replaced(t *testing.T) {
 	e.src.rd.feed(t, long)
 	e.src.rd.feed(t, "2026-11-14T12:00:01Z bad\xff\xfebytes\n")
 	e.src.rd.feed(t, "no-space-line\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	ls := linesOf(e.sink.next(t))
 	require.Len(t, ls, 3)
 	text := ls[0]["text"].(string)
@@ -381,7 +400,7 @@ func TestOpen_AuditRecordsOpenAndCloseWithoutLogText(t *testing.T) {
 	})
 	require.NoError(t, err)
 	e.src.rd.feed(t, "2026-11-14T12:00:00Z super-secret-log-text\n")
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	e.sink.next(t)
 	ch.Close()
 	ch.Close() // closing twice records once
@@ -494,7 +513,7 @@ func TestMetrics_DroppedLinesAreCounted_BothTheRateCapAndTheSlowBrowser(t *testi
 	}
 	e.src.rd.feed(t, chunk.String())
 	e.sink.backlog.Store(0)
-	e.clock.Advance(100 * time.Millisecond)
+	flush(e.clock)
 	e.sink.untilDropped(t) // the report follows the lines
 	assert.EqualValues(t, 500, m.dropped.Load(), "the oldest 500 of 2500 were pushed out of the 2000-line buffer")
 
@@ -504,7 +523,7 @@ func TestMetrics_DroppedLinesAreCounted_BothTheRateCapAndTheSlowBrowser(t *testi
 	_, err = e2.open(t, baseReq)
 	require.NoError(t, err)
 	e2.src.rd.feed(t, strings.Repeat("2026-11-14T12:00:00Z x\n", 3000))
-	e2.clock.Advance(100 * time.Millisecond)
+	flush(e2.clock)
 	e2.sink.untilDropped(t)
 	assert.GreaterOrEqual(t, int(m2.dropped.Load()), 1900, "the rate cap lets 1000 of the 3000 lines through; a refill tick may let a few more")
 }

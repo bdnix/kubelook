@@ -21,6 +21,7 @@ function mount(over: Partial<Parameters<typeof DownloadMenu>[0]> = {}) {
       resource="pods"
       namespace="ns"
       objects={objects}
+      whole={(o) => Promise.resolve(o)}
       filter={[[{ path: 'status.phase', op: '=', value: 'Running' }]]}
       saveFile={saveFile}
       clipboard={clipboard}

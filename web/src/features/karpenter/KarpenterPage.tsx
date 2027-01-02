@@ -1,3 +1,5 @@
+import { CONDITIONS, listFields } from '../../kinds/columns';
+import { eventsKind } from '../../kinds/core/cluster';
 import { Tabs } from '../../components/Tabs';
 import { useState } from 'react';
 import { findResource, useDiscovery } from '../../api/discovery';
@@ -9,6 +11,9 @@ import { Topology } from './Topology';
 
 const MINUTE = 60_000;
 type Tab = 'Overview' | 'Topology' | 'Events';
+/** What the page reads of a node; a whole one also lists every image on it. */
+const NODE_FIELDS = ['metadata.labels', 'status.capacity', ...CONDITIONS];
+
 const TABS: Tab[] = ['Overview', 'Topology', 'Events'];
 
 /** The Karpenter module: overview, topology and events, from live lists. */
@@ -17,7 +22,14 @@ export function KarpenterPage({ cluster }: { cluster: string }) {
   const [tab, setTab] = useState<Tab>('Overview');
   const now = useNow(MINUTE);
   const overlay = discovery.data ? findResource(discovery.data, 'karpenter.sh', 'NodeOverlay') : undefined;
-  const nodes = useLive({ cluster, group: '', version: 'v1', resource: 'nodes', namespace: '' });
+  const nodes = useLive({
+    cluster,
+    group: '',
+    version: 'v1',
+    resource: 'nodes',
+    namespace: '',
+    fields: NODE_FIELDS,
+  });
   const pools = useLive({
     cluster,
     group: 'karpenter.sh',
@@ -39,7 +51,14 @@ export function KarpenterPage({ cluster }: { cluster: string }) {
   );
   const events = useLive(
     tab === 'Events'
-      ? { cluster, group: 'events.k8s.io', version: 'v1', resource: 'events', namespace: '' }
+      ? {
+          cluster,
+          group: 'events.k8s.io',
+          version: 'v1',
+          resource: 'events',
+          namespace: '',
+          fields: listFields(eventsKind),
+        }
       : undefined,
   );
   return (

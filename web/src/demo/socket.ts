@@ -1,4 +1,5 @@
 // The demo's live connection: lists, logs, shells and the resource map, answered in the browser.
+import { selectFields } from '../lib/fields';
 import { getString } from '../lib/path';
 import { bytesToBase64, encodeUtf8 } from '../lib/bytes';
 import type { K8sObject } from '../state/live';
@@ -10,6 +11,7 @@ interface Watch {
   ch: number;
   resource: string;
   namespace: string;
+  fields: string[] | undefined;
   send: Send;
 }
 const watches = new Set<Watch>();
@@ -28,7 +30,7 @@ export function changed(type: 'MODIFIED' | 'DELETED', resource: string, object: 
       w.resource === resource &&
       (w.namespace === '' || w.namespace === getString(object, 'metadata.namespace'))
     )
-      w.send(w.ch, 'event', { type, object });
+      w.send(w.ch, 'event', { type, object: selectFields(object, w.fields) });
 }
 
 /** The screenshot tests open the page with ?still: no new log lines arrive. */
@@ -154,7 +156,8 @@ export class DemoSocket implements WebSocketLike {
     const text = (key: string) => (typeof d[key] === 'string' ? d[key] : '');
     switch (op) {
       case 'watch.open': {
-        const watch = { ch, resource: text('resource'), namespace: text('namespace'), send: reply };
+        const fields = d.fields as string[] | undefined;
+        const watch = { ch, resource: text('resource'), namespace: text('namespace'), fields, send: reply };
         watches.add(watch);
         const wanted = text('fieldSelector')
           .split(',')
@@ -164,11 +167,13 @@ export class DemoSocket implements WebSocketLike {
         reply(ch, 'snapshot', {
           more: false,
           resourceVersion: '84211',
-          items: (objects[watch.resource] ?? []).filter(
-            (o) =>
-              (watch.namespace === '' || getString(o, 'metadata.namespace') === watch.namespace) &&
-              wanted.every(([path = '', value]) => getString(o, path) === value),
-          ),
+          items: (objects[watch.resource] ?? [])
+            .filter(
+              (o) =>
+                (watch.namespace === '' || getString(o, 'metadata.namespace') === watch.namespace) &&
+                wanted.every(([path = '', value]) => getString(o, path) === value),
+            )
+            .map((o) => selectFields(o, fields)),
         });
         return;
       }

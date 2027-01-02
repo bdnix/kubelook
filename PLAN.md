@@ -163,6 +163,7 @@ are not used again.
 | D32 | How Kubelook treats Istio | U10.1b | nothing / on the resource map / pages of its own | **decided 2026-12-30: on the resource map.** The owner routes with VirtualService, so the map shows Gateway, VirtualService and Service. No pages of its own, as for Kyverno (D27) |
 | D33 | When a session ends | – | activity recorded by the server / a fixed time only / what the browser reports | **decided 2027-01-02:** after 30 minutes in which the user did nothing (`session.idleTimeout`), and 6 hours after sign-in at the latest (`session.maxLifetime`). The browser says with its answer to the ping how long the user has done nothing; the server decides, and keeps no state per user. Only visible tabs are connected: a hidden one is disconnected after 3 minutes (`session.hiddenTabTimeout`), without exceptions, so its shells end and file transfers are ordinary requests |
 | D34 | Whether Kubelook watches over Vault | – | a health check and retries / neither | **decided 2027-01-02: neither.** Kubelook asks a Vault only for what a user does, as seldom as possible, and is no monitor of other people's systems |
+| D35 | What a live list sends | – | whole objects / the fields it shows | **decided 2027-01-02: the fields it shows**, compressed. Each column names the fields it reads (`web/src/kinds`), and the whole object is read when somebody opens it |
 
 ## §6 The user walkthrough
 

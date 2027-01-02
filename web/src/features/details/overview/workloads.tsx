@@ -35,7 +35,7 @@ import type { K8sObject } from '../../../state/live';
 import { UsageChart, cores } from '../../metrics/MetricsPanel';
 import { memoryText } from '../../metrics/columns';
 import { usePodMetrics } from '../../metrics/useMetrics';
-import { PodRows } from '../PodRows';
+import { POD_ROWS, PodRows } from '../PodRows';
 import { useKindItems, useKindList } from '../useDetails';
 import { Chip, Facts, type Part, Ref, Template, Text, nameOf, spaceOf } from './shared';
 
@@ -167,7 +167,7 @@ export function JobView({ cluster, object, now }: Part) {
   const s = jobStatus(object);
   const want = getNumber(object, 'spec.completions', 1);
   const failed = getNumber(object, 'status.failed');
-  const pods = useKindList(cluster, '', 'Pod', spaceOf(object));
+  const pods = useKindList(cluster, '', 'Pod', spaceOf(object), true, { fields: POD_ROWS });
   return (
     <>
       <Tiles>
@@ -226,7 +226,7 @@ export function CronJobView({ cluster, object, now }: Part) {
   const next = paused ? undefined : nextRun(schedule, now, zone);
   const jobs = childrenOf(
     getString(object, 'metadata.uid'),
-    useKindItems(cluster, 'batch', 'Job', spaceOf(object), true),
+    useKindItems(cluster, 'batch', 'Job', spaceOf(object), true, { fields: ['metadata.ownerReferences'] }),
   )
     .sort((a, b) => getString(a, 'status.startTime').localeCompare(getString(b, 'status.startTime')))
     .slice(-20);
@@ -529,7 +529,7 @@ export function PdbView({ cluster, object, now }: Part) {
     getNumber(object, 'status.desiredHealthy'),
     getNumber(object, 'status.disruptionsAllowed'),
   ];
-  const list = useKindList(cluster, '', 'Pod', spaceOf(object));
+  const list = useKindList(cluster, '', 'Pod', spaceOf(object), true, { fields: POD_ROWS });
   const pods = podsOfWorkload(object, list.items);
   const amount = (v: unknown) =>
     `${String(v)} ${typeof v === 'number' ? (v === 1 ? 'pod' : 'pods') : 'of the pods'}`;

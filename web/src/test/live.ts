@@ -12,5 +12,5 @@ export function makeLiveStore() {
     idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
-  return createLiveStore(socket);
+  return createLiveStore(socket, (redraw) => redraw());
 }

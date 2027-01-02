@@ -3,6 +3,7 @@ package watch
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -61,6 +62,7 @@ type upstream struct {
 	sess session.Session // the session whose credentials the list and watch use
 	key  Key
 	ukey ukey
+	part *selection // what it keeps and sends of an object
 	cmds chan command
 	done chan struct{}
 
@@ -87,7 +89,7 @@ type upstream struct {
 
 func newUpstream(h *Hub, sess session.Session, k ukey) *upstream {
 	return &upstream{
-		h: h, sess: sess, key: k.Key, ukey: k, cmds: make(chan command, commandQueue), done: make(chan struct{}),
+		h: h, sess: sess, key: k.Key, ukey: k, part: k.Fields.selection(), cmds: make(chan command, commandQueue), done: make(chan struct{}),
 		cache: map[types.UID]*unstructured.Unstructured{}, needList: true, bo: newBackoff(firstBackoff, maxBackoff),
 	}
 }
@@ -314,7 +316,7 @@ const listPageSize = 500
 const maxListRestarts = 3
 
 // list reads the current state page by page, replaces the cache and sends a snapshot to every
-// subscriber. Each page is redacted and cached before the next is requested, so the unredacted full
+// subscriber. Each page is redacted, cut down to the fields and cached before the next is requested, so the unredacted full
 // list is never held at once. The watch starts from the version of the first page.
 func (u *upstream) list(ctx context.Context) error {
 	dyn, err := u.h.d.Clients.Dynamic(ctx, u.sess, u.key.Cluster)
@@ -345,6 +347,7 @@ func (u *upstream) list(ctx context.Context) error {
 		}
 		items := redact.List(page.Items)
 		for i := range items {
+			items[i].Object = u.part.object(items[i].Object)
 			fresh[items[i].GetUID()] = &items[i]
 		}
 		if cont = page.GetContinue(); cont == "" {
@@ -418,10 +421,15 @@ func (u *upstream) apply(typ k8swatch.EventType, o *unstructured.Unstructured) {
 	if !redact.Apply(o) {
 		return
 	}
+	o.Object = u.part.object(o.Object)
 	switch typ {
 	case k8swatch.Deleted:
 		delete(u.cache, o.GetUID())
 	default:
+		// Most changes touch nothing that a list shows, such as the heartbeat of a node. Nobody needs to hear of them.
+		if old, ok := u.cache[o.GetUID()]; ok && u.part != nil && reflect.DeepEqual(old.Object, o.Object) {
+			return
+		}
 		u.cache[o.GetUID()] = o
 	}
 	u.cached.Store(int64(len(u.cache)))

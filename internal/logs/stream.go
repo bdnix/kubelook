@@ -151,8 +151,14 @@ func (s *stream) loop(ctx context.Context) string {
 	}
 	alive := len(s.ups)
 
-	tick := s.d.clock.NewTicker(flushEvery)
-	defer tick.Stop()
+	// The timer runs while something waits to be sent. A quiet log costs nothing.
+	var timer clock.Timer
+	var due <-chan time.Time
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	bucket := newBucket(s.d.clock, s.d.maxPerSec)
 	var pending []Line
 	dropped := 0
@@ -176,6 +182,10 @@ func (s *stream) loop(ctx context.Context) string {
 	}
 
 	for {
+		if due == nil && (len(pending) > 0 || dropped > 0) {
+			timer = s.d.clock.NewTimer(flushEvery)
+			due = timer.C()
+		}
 		select {
 		case <-ctx.Done():
 			return ""
@@ -198,7 +208,8 @@ func (s *stream) loop(ctx context.Context) string {
 			if len(pending) >= flushLines {
 				flush(false)
 			}
-		case <-tick.C():
+		case <-due:
+			due = nil
 			flush(false)
 		case e := <-ends:
 			flush(true)

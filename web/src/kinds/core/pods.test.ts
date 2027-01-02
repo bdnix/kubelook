@@ -1,5 +1,11 @@
+import '../../test/checkFields';
 import { describe, expect, it } from 'vitest';
-import { podReady, podRestarts, podSeverity, podStatus, podsKind } from './pods';
+import type { K8sObject } from '../../state/live';
+import { podSeverity, podsKind } from './pods';
+
+// through the columns, which checkFields watches
+const cell = (id: string) => (o: K8sObject) => podsKind.columns.find((c) => c.id === id)?.value(o, 0);
+const [podReady, podRestarts, podStatus] = [cell('ready'), cell('restarts'), cell('status')];
 
 const pod = (status: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
   metadata: { name: 'web-1', namespace: 'ns', creationTimestamp: '2026-11-14T09:00:00Z' },

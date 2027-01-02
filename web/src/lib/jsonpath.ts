@@ -1,3 +1,5 @@
+import { escapeKey } from './fields';
+
 /**
  * The subset of JSONPath that `additionalPrinterColumns` of CRDs use: `.a.b`, `.a[0]`, `.a[*].b`,
  * `.a[?(@.type=="Ready")].status` and `.a['x\.y']`. Anything else gives an empty string, never an error.
@@ -117,4 +119,14 @@ export function evaluateJsonPath(obj: unknown, path: string): string {
   let nodes: unknown[] = [obj];
   for (const step of steps) nodes = apply(nodes, step);
   return nodes.map(show).join(',');
+}
+
+/** The field of an object that the path reads; undefined for a path that gives nothing. */
+export function jsonPathField(path: string): string | undefined {
+  const keys: string[] = [];
+  for (const step of parse(path) ?? []) {
+    if (step.kind === 'filter') break; // it chooses by the content, so the whole array is read
+    if (step.kind === 'key') keys.push(escapeKey(step.key));
+  }
+  return keys.length > 0 ? keys.join('.') : undefined;
 }

@@ -1,18 +1,26 @@
 import { formatAge } from '../lib/age';
+import { mergeFields, type Field } from '../lib/fields';
 import { get, getArray, getString } from '../lib/path';
 import type { K8sObject } from '../state/live';
 import type { Column, KindDescriptor } from './types';
 
-export const nameColumn: Column = { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name') };
+export const nameColumn: Column = {
+  id: 'name',
+  title: 'Name',
+  value: (o) => getString(o, 'metadata.name'),
+  fields: [],
+};
 export const namespaceColumn: Column = {
   id: 'namespace',
   title: 'Namespace',
   value: (o) => getString(o, 'metadata.namespace'),
+  fields: [],
 };
 export const ageColumn: Column = {
   id: 'age',
   title: 'Age',
   value: (o, now) => formatAge(getString(o, 'metadata.creationTimestamp'), now),
+  fields: [],
   sort: 'age',
 };
 
@@ -25,6 +33,7 @@ export function pathColumn(id: string, title: string, path: string): Column {
       const v = get(o, path);
       return typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
     },
+    fields: [path],
   };
 }
 
@@ -37,6 +46,7 @@ export function numberColumn(id: string, title: string, path: string): Column {
       const v = get(o, path);
       return typeof v === 'number' ? v : 0;
     },
+    fields: [path],
     sort: 'number',
   };
 }
@@ -49,8 +59,11 @@ export function countOf(o: K8sObject, path: string): number {
 }
 
 export function countColumn(id: string, title: string, path: string): Column {
-  return { id, title, value: (o) => countOf(o, path), sort: 'number' };
+  return { id, title, value: (o) => countOf(o, path), fields: [`${path}#`], sort: 'number' };
 }
+
+/** What `conditionStatus` reads. */
+export const CONDITIONS: readonly Field[] = ['status.conditions.type', 'status.conditions.status'];
 
 /** The `status` of the condition of `type` (`True`, `False`, `Unknown`), empty when the object has none. */
 export function conditionStatus(type: string, path = 'status.conditions'): (o: K8sObject) => string {
@@ -97,3 +110,7 @@ export function defineKind(spec: KindSpec): KindDescriptor {
     columns: [nameColumn, ...(spec.namespaced ? [namespaceColumn] : []), ...spec.columns, ageColumn],
   };
 }
+
+/** What a list of the kind reads of each object; never nothing, which would mean everything. */
+export const listFields = (d: KindDescriptor): Field[] =>
+  mergeFields(['metadata.name'], d.fields, ...d.columns.map((c) => c.fields));

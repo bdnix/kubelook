@@ -10,6 +10,7 @@ const roleRef: Column = {
     const name = getString(o, 'roleRef.name');
     return name ? `${getString(o, 'roleRef.kind')}/${name}` : '';
   },
+  fields: ['roleRef'],
 };
 
 function subjects(o: K8sObject): string {
@@ -18,7 +19,7 @@ function subjects(o: K8sObject): string {
     .join(',');
 }
 
-const subjectsColumn: Column = { id: 'subjects', title: 'Subjects', value: subjects };
+const subjectsColumn: Column = { id: 'subjects', title: 'Subjects', value: subjects, fields: ['subjects'] };
 
 export const serviceAccountsKind: KindDescriptor = defineKind({
   group: '',

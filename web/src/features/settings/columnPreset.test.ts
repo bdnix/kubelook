@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Column } from '../../kinds/types';
 import { applyPreset, movePreset, presetKey, togglePreset } from './columnPreset';
 
-const col = (id: string): Column => ({ id, title: id.toUpperCase(), value: () => id });
+const col = (id: string): Column => ({ id, title: id.toUpperCase(), value: () => id, fields: [] });
 const columns = ['name', 'status', 'age', 'node'].map(col);
 const ids = (cs: Column[]) => cs.map((c) => c.id);
 

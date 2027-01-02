@@ -12,12 +12,12 @@ export function useLiveMany(keys: LiveKey[] | undefined): LiveEntry {
     store,
     useShallow((s) => ids.map((id) => s.entries[id])),
   );
-  const signature = JSON.stringify(keys ?? []);
+  const signature = keys ? ids.join('\n') : undefined;
   useEffect(() => {
     if (!keys) return undefined;
     const leave = keys.map((k) => store.getState().subscribe(k));
     return () => leave.forEach((f) => f());
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keys are compared by their JSON
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keys are compared by their ids
   }, [store, signature]);
   const none = !keys || keys.length === 0;
   // The merged entry is kept as long as no list changed: its items array must not be new on every render.

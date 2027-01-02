@@ -1,8 +1,9 @@
+import { checkFields } from '../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { trivyDescriptors } from './trivy';
 
 describe('trivyDescriptors', () => {
-  const ds = trivyDescriptors();
+  const ds = trivyDescriptors().map(checkFields);
   const find = (kind: string) => ds.find((d) => d.kind === kind);
   const report = {
     metadata: {
@@ -53,6 +54,6 @@ describe('trivyDescriptors', () => {
 
 describe('trivyDescriptors', () => {
   it('offers the ordinary Delete for every report, and nothing of its own', () => {
-    for (const d of trivyDescriptors()) expect(d.actions).toEqual(['delete']);
+    for (const d of trivyDescriptors().map(checkFields)) expect(d.actions).toEqual(['delete']);
   });
 });

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
@@ -6,13 +6,16 @@ import { dockStore } from '../../state/dock';
 import { jsonResponse, renderApp } from '../../test/render';
 import { RowActions } from './RowActions';
 
-const pod = {
-  metadata: { name: 'web-1', namespace: 'ns' },
-  spec: { containers: [{ name: 'app' }] },
-};
+// The row of a list has no more than its columns; the menu reads the rest.
+const row = { metadata: { name: 'web-1', namespace: 'ns' } };
+const pod = { ...row, spec: { containers: [{ name: 'app' }] } };
 
-function mount(props: Partial<React.ComponentProps<typeof RowActions>> = {}) {
-  const fetch = vi.fn((_url: string, init?: RequestInit) => {
+function mount(
+  props: Partial<React.ComponentProps<typeof RowActions>> = {},
+  answer = () => jsonResponse(pod),
+) {
+  const fetch = vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes('/resources/')) return Promise.resolve(answer());
     const { checks } = JSON.parse(String(init?.body)) as { checks: unknown[] };
     return Promise.resolve(jsonResponse({ results: checks.map(() => ({ allowed: true })) }));
   });
@@ -20,7 +23,7 @@ function mount(props: Partial<React.ComponentProps<typeof RowActions>> = {}) {
   renderApp(
     <RowActions
       cluster="v:prod"
-      object={pod}
+      object={row}
       group=""
       version="v1"
       resource="pods"
@@ -39,7 +42,7 @@ const open = () => userEvent.click(screen.getByRole('button', { name: 'Actions f
 describe('RowActions', () => {
   beforeEach(() => dockStore.setState({ tabs: [], active: null }));
 
-  it('asks for the permissions only when the menu is opened', async () => {
+  it('asks for the object and the permissions only when the menu is opened', async () => {
     const { fetch } = mount();
     expect(fetch).not.toHaveBeenCalled();
     await open();
@@ -52,7 +55,25 @@ describe('RowActions', () => {
     mount();
     await open();
     await userEvent.click(await screen.findByRole('menuitem', { name: 'View logs' }));
-    expect(dockStore.getState().tabs).toHaveLength(1);
+    expect(dockStore.getState().tabs).toMatchObject([{ props: { containers: ['app'] } }]);
+  });
+
+  it('reads the object again each time', async () => {
+    const { fetch } = mount();
+    const reads = () =>
+      fetch.mock.calls.filter(([url]) => url.includes('/resources/core/v1/pods/web-1')).length;
+    await open();
+    await screen.findByRole('menuitem', { name: /Delete/ });
+    expect(reads()).toBe(1);
+    await userEvent.keyboard('{Escape}');
+    await open();
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
+  it('offers nothing for an object that cannot be read', async () => {
+    mount({}, () => jsonResponse({ error: { code: 'not_found', message: 'gone' } }, 404));
+    await open();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Actions for web-1' })).toBeDisabled());
   });
 
   it('opens the YAML; a kind without actions still has the menu, and only pods have logs', async () => {

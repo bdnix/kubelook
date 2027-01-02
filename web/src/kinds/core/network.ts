@@ -1,3 +1,4 @@
+import { annotationField, labelField } from '../../lib/fields';
 import { get, getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 import { annotationValue, defineKind, labelString, labelValue, pathColumn } from '../columns';
@@ -74,8 +75,13 @@ export const servicesKind: KindDescriptor = defineKind({
   columns: [
     pathColumn('type', 'Type', 'spec.type'),
     pathColumn('clusterIP', 'Cluster IP', 'spec.clusterIP'),
-    { id: 'externalIP', title: 'External IP', value: externalIP },
-    { id: 'ports', title: 'Ports', value: servicePorts },
+    {
+      id: 'externalIP',
+      title: 'External IP',
+      value: externalIP,
+      fields: ['spec.externalIPs', 'status.loadBalancer.ingress'],
+    },
+    { id: 'ports', title: 'Ports', value: servicePorts, fields: ['spec.ports'] },
   ],
 });
 
@@ -88,7 +94,14 @@ export const endpointsKind: KindDescriptor = {
     title: 'Endpoints',
     section: 'Network',
     actions: ['delete'],
-    columns: [{ id: 'endpoints', title: 'Endpoints', value: endpointAddresses }],
+    columns: [
+      {
+        id: 'endpoints',
+        title: 'Endpoints',
+        value: endpointAddresses,
+        fields: ['subsets.ports.port', 'subsets.addresses.ip'],
+      },
+    ],
   }),
   note: 'Endpoints is deprecated since Kubernetes 1.33 in favour of EndpointSlices.',
 };
@@ -103,9 +116,14 @@ export const endpointSlicesKind: KindDescriptor = defineKind({
   actions: ['delete'],
   columns: [
     pathColumn('addressType', 'Address type', 'addressType'),
-    { id: 'ports', title: 'Ports', value: slicePorts },
-    { id: 'endpoints', title: 'Endpoints', value: sliceEndpoints },
-    { id: 'service', title: 'Service', value: (o) => labelValue(o, 'kubernetes.io/service-name') },
+    { id: 'ports', title: 'Ports', value: slicePorts, fields: ['ports.port'] },
+    { id: 'endpoints', title: 'Endpoints', value: sliceEndpoints, fields: ['endpoints.addresses'] },
+    {
+      id: 'service',
+      title: 'Service',
+      value: (o) => labelValue(o, 'kubernetes.io/service-name'),
+      fields: [labelField('kubernetes.io/service-name')],
+    },
   ],
 });
 
@@ -123,6 +141,7 @@ export const ingressesKind: KindDescriptor = defineKind({
       title: 'Class',
       value: (o) =>
         getString(o, 'spec.ingressClassName') || annotationValue(o, 'kubernetes.io/ingress.class'),
+      fields: ['spec.ingressClassName', annotationField('kubernetes.io/ingress.class')],
     },
     {
       id: 'hosts',
@@ -132,9 +151,15 @@ export const ingressesKind: KindDescriptor = defineKind({
           .map((r) => getString(r, 'host'))
           .filter((h) => h !== '')
           .join(','),
+      fields: ['spec.rules.host'],
     },
-    { id: 'address', title: 'Address', value: (o) => ingressAddresses(o).join(',') },
-    { id: 'ports', title: 'Ports', value: ingressPorts },
+    {
+      id: 'address',
+      title: 'Address',
+      value: (o) => ingressAddresses(o).join(','),
+      fields: ['status.loadBalancer.ingress'],
+    },
+    { id: 'ports', title: 'Ports', value: ingressPorts, fields: ['spec.tls#'] },
   ],
 });
 
@@ -153,6 +178,7 @@ export const ingressClassesKind: KindDescriptor = defineKind({
       title: 'Default',
       value: (o) =>
         annotationValue(o, 'ingressclass.kubernetes.io/is-default-class') === 'true' ? 'true' : 'false',
+      fields: [annotationField('ingressclass.kubernetes.io/is-default-class')],
     },
   ],
 });
@@ -166,7 +192,7 @@ export const networkPoliciesKind: KindDescriptor = defineKind({
   section: 'Network',
   actions: ['delete'],
   columns: [
-    { id: 'podSelector', title: 'Pod selector', value: selector },
+    { id: 'podSelector', title: 'Pod selector', value: selector, fields: ['spec.podSelector.matchLabels'] },
     {
       id: 'policyTypes',
       title: 'Policy types',
@@ -174,6 +200,7 @@ export const networkPoliciesKind: KindDescriptor = defineKind({
         getArray(o, 'spec.policyTypes')
           .filter((t): t is string => typeof t === 'string')
           .join(','),
+      fields: ['spec.policyTypes'],
     },
   ],
 });

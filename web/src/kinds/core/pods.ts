@@ -95,6 +95,17 @@ function status(pod: K8sObject): Status {
   return { text, severity: podSeverity(text) };
 }
 
+/** What `podStatus` reads. */
+const STATUS = [
+  'status.phase',
+  'status.reason',
+  'spec.initContainers.name',
+  ...['status.initContainerStatuses', 'status.containerStatuses'].flatMap((c) => [
+    `${c}.ready`,
+    `${c}.state`,
+  ]),
+];
+
 export const podsKind: KindDescriptor = {
   group: '',
   kind: 'Pod',
@@ -103,18 +114,42 @@ export const podsKind: KindDescriptor = {
   title: 'Pods',
   section: 'Workloads',
   status,
+  // the rest is for the overview: what is wrong with a pod, and the workload it belongs to
+  fields: [
+    'metadata.ownerReferences',
+    'status.message',
+    'status.conditions.type',
+    'status.conditions.status',
+    'status.conditions.message',
+    'status.conditions.lastTransitionTime',
+    'status.containerStatuses.name',
+    'status.containerStatuses.lastState',
+    'status.initContainerStatuses.lastState',
+  ],
   actions: ['evict', 'delete'],
   columns: [
-    { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name') },
-    { id: 'namespace', title: 'Namespace', value: (o) => getString(o, 'metadata.namespace') },
-    { id: 'ready', title: 'Ready', value: podReady },
-    { id: 'status', title: 'Status', value: (o) => podStatus(o) },
-    { id: 'restarts', title: 'Restarts', value: podRestarts, sort: 'number' },
-    { id: 'node', title: 'Node', value: (o) => getString(o, 'spec.nodeName') },
+    { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name'), fields: [] },
+    { id: 'namespace', title: 'Namespace', value: (o) => getString(o, 'metadata.namespace'), fields: [] },
+    {
+      id: 'ready',
+      title: 'Ready',
+      value: podReady,
+      fields: ['spec.containers.name', 'status.containerStatuses.ready'],
+    },
+    { id: 'status', title: 'Status', value: (o) => podStatus(o), fields: STATUS },
+    {
+      id: 'restarts',
+      title: 'Restarts',
+      value: podRestarts,
+      fields: ['status.containerStatuses.restartCount'],
+      sort: 'number',
+    },
+    { id: 'node', title: 'Node', value: (o) => getString(o, 'spec.nodeName'), fields: ['spec.nodeName'] },
     {
       id: 'age',
       title: 'Age',
       value: (o, now) => formatAge(getString(o, 'metadata.creationTimestamp'), now),
+      fields: [],
       sort: 'age',
     },
   ],

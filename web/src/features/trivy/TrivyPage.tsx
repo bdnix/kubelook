@@ -1,3 +1,4 @@
+import { REPORT_FIELDS } from './findings';
 import { useCallback, useEffect, useState } from 'react';
 import type { K8sObject } from '../../state/live';
 import { useLive } from '../../state/useLive';
@@ -13,6 +14,7 @@ function Probe({ cluster, kind, sink }: { cluster: string; kind: ModuleKind; sin
     version: kind.version,
     resource: kind.resource,
     namespace: '',
+    fields: REPORT_FIELDS,
   });
   useEffect(() => {
     if (live.status === 'live' || live.status === 'paused')

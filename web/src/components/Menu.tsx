@@ -26,6 +26,7 @@ export function Menu({
   disabled,
   icon,
   defaultOpened,
+  onOpen,
 }: {
   label: string;
   items: MenuItem[];
@@ -33,8 +34,10 @@ export function Menu({
   /** Shown in place of the label, which is then the accessible name: for the menu of a row. */
   icon?: ReactNode;
   defaultOpened?: boolean;
+  /** Called each time it is opened. */
+  onOpen?: () => void;
 }) {
-  const popup = usePopup(defaultOpened);
+  const popup = usePopup(defaultOpened, onOpen);
   const safe = items.filter((i) => !i.danger);
   const danger = items.filter((i) => i.danger);
   const item = (i: MenuItem) => (

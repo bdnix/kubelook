@@ -1,7 +1,11 @@
+import { checkFields } from '../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { karpenterDescriptors } from './karpenter';
 
-const find = (kind: string) => karpenterDescriptors().find((d) => d.kind === kind);
+const find = (kind: string) =>
+  karpenterDescriptors()
+    .map(checkFields)
+    .find((d) => d.kind === kind);
 const titles = (kind: string) => find(kind)?.columns.map((c) => c.title);
 const value = (kind: string, id: string, o: unknown) =>
   find(kind)
@@ -89,7 +93,7 @@ describe('karpenterDescriptors', () => {
   });
 
   it('are cluster scoped and belong to the Modules section', () => {
-    for (const d of karpenterDescriptors()) {
+    for (const d of karpenterDescriptors().map(checkFields)) {
       expect(d.namespaced).toBe(false);
       expect(d.section).toBe('Modules');
     }

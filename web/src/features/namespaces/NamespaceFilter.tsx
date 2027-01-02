@@ -4,6 +4,8 @@ import { IconChevronDown } from '@tabler/icons-react';
 import { useSettings } from '../../api/settings';
 import { Button } from '../../components/Button';
 import { Checkbox } from '../../components/Select';
+import { listFields } from '../../kinds/columns';
+import { namespacesKind } from '../../kinds/core/cluster';
 import { useLive } from '../../state/useLive';
 
 /** Chooses the namespaces a cluster's lists show; the choice is saved per cluster in the user's settings. */
@@ -12,7 +14,16 @@ export function NamespaceFilter({ cluster }: { cluster: string }) {
   const popup = usePopup();
   // The names are watched only while the list is open: a closed filter costs no watch.
   const live = useLive(
-    popup.opened ? { cluster, group: '', version: 'v1', resource: 'namespaces', namespace: '' } : undefined,
+    popup.opened
+      ? {
+          cluster,
+          group: '',
+          version: 'v1',
+          resource: 'namespaces',
+          namespace: '',
+          fields: listFields(namespacesKind),
+        }
+      : undefined,
   );
   const selected = settings?.namespaceFilters[cluster] ?? [];
   const names = live.items
