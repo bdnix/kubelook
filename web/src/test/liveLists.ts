@@ -1,3 +1,4 @@
+import { selectFields } from '../lib/fields';
 import type { K8sObject, LiveEntry, LiveKey } from '../state/live';
 
 /**
@@ -19,6 +20,11 @@ export function useLive(key: LiveKey | undefined): LiveEntry {
   const list = lists[key.resource] ?? [];
   if (typeof list === 'string') return { status: list, items: [] };
   const space = (o: K8sObject) => (o.metadata as { namespace?: string } | undefined)?.namespace;
-  return { status: 'live', items: list.filter((o) => !key.namespace || space(o) === key.namespace) };
+  return {
+    status: 'live',
+    items: list
+      .filter((o) => !key.namespace || space(o) === key.namespace)
+      .map((o) => selectFields(o, key.fields)),
+  };
 }
 export const useRetryLive = () => () => undefined;

@@ -9,15 +9,16 @@ import { Table } from './Table';
 
 const now = Date.parse('2026-11-14T12:00:00Z');
 const columns: Column[] = [
-  { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name') },
+  { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name'), fields: [] },
   {
     id: 'restarts',
     title: 'Restarts',
     value: (o) => Number(getString(o, 'spec.restarts', '0')),
+    fields: [],
     sort: 'number',
   },
-  { id: 'age', title: 'Age', value: (_o, n) => `${n}`, sort: 'age' },
-  { id: 'status', title: 'Status', value: () => 'Running' },
+  { id: 'age', title: 'Age', value: (_o, n) => `${n}`, fields: [], sort: 'age' },
+  { id: 'status', title: 'Status', value: () => 'Running', fields: [] },
 ];
 
 function obj(i: number, restarts = i, created = '2026-11-14T10:00:00Z'): K8sObject {

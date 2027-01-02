@@ -1,3 +1,4 @@
+import '../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { SECTIONS } from '../features/shell/Sidebar';
 import { getKind, knownKinds } from './registry';

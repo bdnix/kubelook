@@ -1,3 +1,4 @@
+import '../../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { expectToleratesMissingFields, meta, row } from '../../test/kinds';
 import { pvcsKind, pvsKind, storageClassesKind, volumeSnapshotsKind } from './storage';

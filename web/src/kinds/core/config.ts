@@ -1,6 +1,6 @@
 import { get } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
-import { countColumn, countOf, defineKind, numberColumn, pathColumn } from '../columns';
+import { CONDITIONS, countColumn, countOf, defineKind, numberColumn, pathColumn } from '../columns';
 import type { KindDescriptor } from '../types';
 
 function summary(o: K8sObject): string {
@@ -42,6 +42,7 @@ export const configMapsKind: KindDescriptor = defineKind({
       id: 'keys',
       title: 'Keys',
       value: (o) => countOf(o, 'data') + countOf(o, 'binaryData'),
+      fields: ['data#', 'binaryData#'],
       sort: 'number',
     },
   ],
@@ -66,7 +67,7 @@ export const resourceQuotasKind: KindDescriptor = defineKind({
   title: 'ResourceQuotas',
   section: 'Config',
   actions: ['delete'],
-  columns: [{ id: 'usage', title: 'Used/hard', value: summary }],
+  columns: [{ id: 'usage', title: 'Used/hard', value: summary, fields: ['status.hard', 'status.used'] }],
 });
 
 export const limitRangesKind: KindDescriptor = defineKind({
@@ -97,11 +98,18 @@ export const hpaKind: KindDescriptor = defineKind({
           /^\/$/,
           '',
         ),
+      fields: ['spec.scaleTargetRef'],
     },
-    { id: 'min', title: 'Min', value: (o) => scalar(o, 'spec.minReplicas') || '1', sort: 'number' },
+    {
+      id: 'min',
+      title: 'Min',
+      value: (o) => scalar(o, 'spec.minReplicas') || '1',
+      fields: ['spec.minReplicas'],
+      sort: 'number',
+    },
     numberColumn('max', 'Max', 'spec.maxReplicas'),
     numberColumn('replicas', 'Replicas', 'status.currentReplicas'),
-    { id: 'status', title: 'Status', value: hpaStatus },
+    { id: 'status', title: 'Status', value: hpaStatus, fields: CONDITIONS },
   ],
 });
 
@@ -114,8 +122,18 @@ export const pdbKind: KindDescriptor = defineKind({
   section: 'Config',
   actions: ['delete'],
   columns: [
-    { id: 'minAvailable', title: 'Min available', value: (o) => scalar(o, 'spec.minAvailable') },
-    { id: 'maxUnavailable', title: 'Max unavailable', value: (o) => scalar(o, 'spec.maxUnavailable') },
+    {
+      id: 'minAvailable',
+      title: 'Min available',
+      value: (o) => scalar(o, 'spec.minAvailable'),
+      fields: ['spec.minAvailable'],
+    },
+    {
+      id: 'maxUnavailable',
+      title: 'Max unavailable',
+      value: (o) => scalar(o, 'spec.maxUnavailable'),
+      fields: ['spec.maxUnavailable'],
+    },
     numberColumn('allowed', 'Allowed disruptions', 'status.disruptionsAllowed'),
   ],
 });
@@ -134,6 +152,7 @@ export const priorityClassesKind: KindDescriptor = defineKind({
       id: 'globalDefault',
       title: 'Global default',
       value: (o) => (get(o, 'globalDefault') === true ? 'true' : 'false'),
+      fields: ['globalDefault'],
     },
   ],
 });

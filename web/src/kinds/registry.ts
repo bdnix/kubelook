@@ -56,12 +56,13 @@ export function getKind(group: string, kind: string): KindDescriptor {
     title: kind,
     section: 'Other',
     columns: [
-      { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name') },
-      { id: 'namespace', title: 'Namespace', value: (o) => getString(o, 'metadata.namespace') },
+      { id: 'name', title: 'Name', value: (o) => getString(o, 'metadata.name'), fields: [] },
+      { id: 'namespace', title: 'Namespace', value: (o) => getString(o, 'metadata.namespace'), fields: [] },
       {
         id: 'age',
         title: 'Age',
         value: (o, now) => formatAge(getString(o, 'metadata.creationTimestamp'), now),
+        fields: [],
         sort: 'age',
       },
     ],

@@ -12,8 +12,12 @@ export function useCrd(
   resource: string,
   enabled = true,
 ): CrdLike | undefined {
+  return useCrdQuery(cluster, group, resource, enabled).data;
+}
+
+export function useCrdQuery(cluster: string, group: string, resource: string, enabled: boolean) {
   const api = useApi();
-  const query = useQuery({
+  return useQuery({
     queryKey: ['crd', cluster, group, resource],
     queryFn: () =>
       api.get<CrdLike>(
@@ -23,5 +27,4 @@ export function useCrd(
     staleTime: 60_000,
     retry: false,
   });
-  return query.data;
 }

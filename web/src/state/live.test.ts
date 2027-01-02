@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeWebSocket } from '../test/FakeWebSocket';
 import { createSocket, type WebSocketCtor } from '../ws/socket';
-import { createLiveStore, keyId, type LiveKey } from './live';
+import { createLiveStore, keyId, paced, REDRAW_MS, type LiveKey } from './live';
 
 const key: LiveKey = { cluster: 'v:prod', group: 'core', version: 'v1', resource: 'pods', namespace: '' };
 const pod = (uid: string, name: string, extra: Record<string, unknown> = {}) => ({
@@ -18,9 +18,12 @@ function setup() {
     idleMs: () => 0,
     visibility: { isHidden: () => false, subscribe: () => () => undefined },
   });
-  const store = createLiveStore(socket);
+  const redraws: (() => void)[] = [];
+  const store = createLiveStore(socket, (redraw) => redraws.push(redraw));
+  /** Runs the redraws that are due; returns how many there were. */
+  const draw = () => redraws.splice(0).map((f) => f()).length;
   const entry = (k: LiveKey = key) => store.getState().entries[keyId(k)];
-  return { store, entry };
+  return { store, entry, draw };
 }
 
 describe('live store', () => {
@@ -41,7 +44,8 @@ describe('live store', () => {
   it('a field selector is part of the key and is sent with watch.open', () => {
     const { store, entry } = setup();
     const one: LiveKey = { ...key, namespace: 'ns', fieldSelector: 'metadata.name=a' };
-    expect(keyId(one)).toBe(`${keyId({ ...key, namespace: 'ns' })}|metadata.name=a`);
+    expect(keyId(one)).not.toBe(keyId({ ...key, namespace: 'ns' }));
+    expect(keyId({ ...key, fields: ['a'] })).not.toBe(keyId(key));
     store.getState().subscribe(one);
     FakeWebSocket.last.serverOpen();
     expect(FakeWebSocket.last.frames[1]?.d).toEqual({
@@ -88,11 +92,13 @@ describe('live store', () => {
   });
 
   it('events add, replace by uid and remove', () => {
-    const { store, entry } = setup();
+    const { store, entry, draw } = setup();
     store.getState().subscribe(key);
     FakeWebSocket.last.serverOpen();
-    const send = (type: string, object: unknown) =>
+    const send = (type: string, object: unknown) => {
       FakeWebSocket.last.serverSend({ ch: 1, t: 'event', d: { type, object } });
+      draw();
+    };
     FakeWebSocket.last.serverSend({
       ch: 1,
       t: 'snapshot',
@@ -111,13 +117,44 @@ describe('live store', () => {
     expect(entry()?.items).toHaveLength(2);
   });
 
+  it('draws the changes of several lists together, each object as it is in the end', () => {
+    const { store, entry, draw } = setup();
+    const nodes: LiveKey = { ...key, resource: 'nodes' };
+    store.getState().subscribe(key);
+    store.getState().subscribe(nodes);
+    FakeWebSocket.last.serverOpen();
+    for (const ch of [1, 2])
+      FakeWebSocket.last.serverSend({ ch, t: 'snapshot', d: { items: [pod('1', 'a')], more: false } });
+    let changes = 0;
+    store.subscribe(() => changes++);
+    const send = (ch: number, type: string, object: unknown) =>
+      FakeWebSocket.last.serverSend({ ch, t: 'event', d: { type, object } });
+    send(1, 'MODIFIED', pod('1', 'a', { x: 1 }));
+    send(1, 'MODIFIED', pod('1', 'a', { x: 2 }));
+    send(1, 'ADDED', pod('2', 'b'));
+    send(1, 'DELETED', pod('2', 'b'));
+    send(2, 'DELETED', pod('1', 'a'));
+    send(2, 'ADDED', pod('1', 'a', { x: 3 }));
+    expect(changes).toBe(0);
+    expect(draw()).toBe(1);
+    expect(changes).toBe(1);
+    expect(entry()?.items).toEqual([pod('1', 'a', { x: 2 })]);
+    expect(entry(nodes)?.items).toEqual([pod('1', 'a', { x: 3 })]);
+
+    send(1, 'MODIFIED', pod('1', 'a', { x: 4 })); // a new snapshot is newer than what waits
+    FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [pod('9', 'z')], more: false } });
+    draw();
+    expect(entry()?.items).toEqual([pod('9', 'z')]);
+  });
+
   it('objects without a uid are keyed by namespace and name', () => {
-    const { store, entry } = setup();
+    const { store, entry, draw } = setup();
     store.getState().subscribe(key);
     FakeWebSocket.last.serverOpen();
     const bare = (name: string, x: number) => ({ metadata: { namespace: 'ns', name }, x });
     FakeWebSocket.last.serverSend({ ch: 1, t: 'snapshot', d: { items: [bare('a', 1)], more: false } });
     FakeWebSocket.last.serverSend({ ch: 1, t: 'event', d: { type: 'MODIFIED', object: bare('a', 2) } });
+    draw();
     expect(entry()?.items).toEqual([bare('a', 2)]);
   });
 
@@ -199,5 +236,27 @@ describe('live store', () => {
     const opened = FakeWebSocket.last.frames.filter((f) => f.op === 'watch.open');
     expect(opened).toHaveLength(4);
     expect((opened[3]?.d as LiveKey).resource).toBe('pods');
+  });
+});
+
+describe('paced', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('draws the first change with the next frame, and then at most once every 250 ms', () => {
+    const schedule = paced();
+    const redraw = vi.fn();
+    schedule(redraw);
+    vi.advanceTimersByTime(20);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    schedule(redraw);
+    vi.advanceTimersByTime(200);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(70);
+    expect(redraw).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(REDRAW_MS);
+    schedule(redraw); // it was quiet: at once again
+    vi.advanceTimersByTime(20);
+    expect(redraw).toHaveBeenCalledTimes(3);
   });
 });

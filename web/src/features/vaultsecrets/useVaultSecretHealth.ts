@@ -1,5 +1,5 @@
 import { findResource, useDiscovery } from '../../api/discovery';
-import { conditionStatus } from '../../kinds/columns';
+import { CONDITIONS, conditionStatus } from '../../kinds/columns';
 import { useLive } from '../../state/useLive';
 
 /** How many VaultSecrets could not create their Secret (`SecretCreated=False`); undefined while unknown. */
@@ -17,6 +17,7 @@ export function useVaultSecretHealth(
           version: resource.version,
           resource: resource.resource,
           namespace: '',
+          fields: CONDITIONS,
         }
       : undefined,
   );

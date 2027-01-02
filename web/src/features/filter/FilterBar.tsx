@@ -13,20 +13,21 @@ import {
   type Filter,
   type Row,
 } from '../../lib/filter/parse';
-import { collectPaths, secretViolation } from '../../lib/filter/paths';
-import type { K8sObject } from '../../state/live';
+import { secretViolation } from '../../lib/filter/paths';
 import { FilterRows } from './FilterRows';
 
 export interface FilterBarProps {
   kind: { group: string; kind: string };
-  /** The live objects of the list, for the path suggestions. */
-  objects: K8sObject[];
+  /** The fields to suggest. */
+  paths: string[];
+  /** Called when somebody starts to use the filter: until then nobody needs suggestions. */
+  onUse?: () => void;
   value: string;
   onChange: (query: string) => void;
 }
 
 /** The query bar of a list: type a filter, or edit it as rows. Problems are shown as text beside it. */
-export function FilterBar({ kind, objects, value, onChange }: FilterBarProps) {
+export function FilterBar({ kind, paths, onUse, value, onChange }: FilterBarProps) {
   const listId = useId();
   const [mode, setMode] = useState<'query' | 'rows'>('query');
   const [rows, setRows] = useState<Row[]>([]);
@@ -34,7 +35,6 @@ export function FilterBar({ kind, objects, value, onChange }: FilterBarProps) {
     () => (value.trim() === '' ? { ok: true as const, filter: [] as Filter } : parseFilter(value)),
     [value],
   );
-  const paths = useMemo(() => collectPaths(objects, kind), [objects, kind]);
   const secretError = parsed.ok ? secretViolation(parsed.filter, kind) : undefined;
   const invalid = useMemo(
     () => (parsed.ok ? compileFilter(parsed.filter, 0).invalid.map(formatTerm) : []),
@@ -55,7 +55,7 @@ export function FilterBar({ kind, objects, value, onChange }: FilterBarProps) {
   };
 
   return (
-    <div className="filter-bar">
+    <div className="filter-bar" onFocus={onUse}>
       <datalist id={listId}>
         {paths.map((p) => (
           <option key={p} value={p} />

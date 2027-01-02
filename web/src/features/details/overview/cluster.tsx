@@ -17,7 +17,7 @@ import type { K8sObject } from '../../../state/live';
 import { UsageChart, cores } from '../../metrics/MetricsPanel';
 import { memoryText } from '../../metrics/columns';
 import { usePodMetrics } from '../../metrics/useMetrics';
-import { PodRows, podParts } from '../PodRows';
+import { POD_ROWS, PodRows, podParts } from '../PodRows';
 import { useKindItems, useKindList } from '../useDetails';
 import { Chip, Facts, type Part, Ref, Text, nameOf } from './shared';
 
@@ -26,7 +26,10 @@ const amount = (resource: string, v: string | undefined) =>
   v !== undefined && /memory|storage/.test(resource) ? formatBytes(parseQuantity(v)) : (v ?? '');
 
 export function NodeView({ cluster, object, now }: Part) {
-  const pods = useKindList(cluster, '', 'Pod', '', true, `spec.nodeName=${nameOf(object)}`);
+  const pods = useKindList(cluster, '', 'Pod', '', true, {
+    fieldSelector: `spec.nodeName=${nameOf(object)}`,
+    fields: POD_ROWS,
+  });
   const taints = getArray(object, 'spec.taints');
   const capacity = Object.entries((get(object, 'status.capacity') ?? {}) as Record<string, string>)
     .filter(([, v]) => v !== '0')
@@ -101,7 +104,7 @@ export function NodeView({ cluster, object, now }: Part) {
 
 export function NamespaceView({ cluster, object, now }: Part) {
   const ns = nameOf(object);
-  const pods = useKindItems(cluster, '', 'Pod', ns, true);
+  const pods = useKindItems(cluster, '', 'Pod', ns, true, { fields: POD_ROWS });
   const quota = useKindItems(cluster, '', 'ResourceQuota', ns, true)[0];
   const counts: [string, string, K8sObject[]][] = [
     ['apps', 'Deployment', useKindItems(cluster, 'apps', 'Deployment', ns, true)],

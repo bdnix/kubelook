@@ -1,7 +1,25 @@
+import type { Field } from './fields';
 import type { K8sObject } from '../state/live';
 import { getNumber, getString } from './path';
 
 // Events come in two shapes: events.k8s.io (regarding, note, series) and core (involvedObject, message, count).
+
+/** What the functions below read, of both shapes. */
+export const EVENT_FIELDS: readonly Field[] = [
+  'type',
+  'reason',
+  'note',
+  'message',
+  'eventTime',
+  'series',
+  'deprecatedLastTimestamp',
+  'deprecatedCount',
+  'lastTimestamp',
+  'count',
+  ...['regarding', 'involvedObject'].flatMap((at) =>
+    ['apiVersion', 'kind', 'name', 'namespace', 'uid'].map((f) => `${at}.${f}`),
+  ),
+];
 
 /** When the event was last seen, as a timestamp. */
 export function eventTime(e: K8sObject): string {

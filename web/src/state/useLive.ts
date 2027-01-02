@@ -24,18 +24,10 @@ export function useLive(key: LiveKey | undefined): LiveEntry {
   const store = useContext(LiveContext) ?? appLiveStore();
   const id = key ? keyId(key) : '';
   const entry = useStore(store, (s) => s.entries[id]);
-  const { cluster, group, version, resource, namespace, fieldSelector } = key ?? {
-    cluster: '',
-    group: '',
-    version: '',
-    resource: '',
-    namespace: '',
-    fieldSelector: undefined,
-  };
-  const enabled = key !== undefined;
   useEffect(() => {
-    if (!enabled) return undefined;
-    return store.getState().subscribe({ cluster, group, version, resource, namespace, fieldSelector });
-  }, [store, enabled, cluster, group, version, resource, namespace, fieldSelector]);
+    if (!key) return undefined;
+    return store.getState().subscribe(key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is compared by its id
+  }, [store, id]);
   return entry ?? loadingEntry;
 }

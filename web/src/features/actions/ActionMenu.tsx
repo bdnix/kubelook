@@ -36,6 +36,8 @@ export interface ActionMenuProps {
   label?: string;
   icon?: ReactNode;
   defaultOpened?: boolean;
+  /** Called each time the menu is opened. */
+  onOpen?: () => void;
 }
 
 /** What the toast says when an action has been accepted. */
@@ -84,6 +86,7 @@ export function ActionMenu({
   label = 'Actions',
   icon,
   defaultOpened,
+  onOpen,
 }: ActionMenuProps) {
   const [active, setActive] = useState<string>();
   const { run, busy, error, reset } = useAction(cluster);
@@ -131,6 +134,7 @@ export function ActionMenu({
         label={label}
         icon={icon}
         defaultOpened={defaultOpened}
+        onOpen={onOpen}
         disabled={disabled}
         items={[
           ...extra,

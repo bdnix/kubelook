@@ -1,6 +1,6 @@
 import { useLive } from '../../state/useLive';
 import { useModules } from '../modules/useModules';
-import { reportsForWorkload } from './findings';
+import { REPORT_FIELDS, reportsForWorkload } from './findings';
 import type { ReportRef } from './TrivyOverview';
 import { WorkloadTrivySection } from './WorkloadTrivySection';
 
@@ -26,7 +26,14 @@ export function WorkloadTrivy({
   const key = (k: string) => {
     const s = served.find((x) => x.kind === k);
     return active && s
-      ? { cluster, group: s.group, version: s.version, resource: s.resource, namespace }
+      ? {
+          cluster,
+          group: s.group,
+          version: s.version,
+          resource: s.resource,
+          namespace,
+          fields: REPORT_FIELDS,
+        }
       : undefined;
   };
   const vulnerabilities = useLive(key(WORKLOAD_REPORTS[0] as string));

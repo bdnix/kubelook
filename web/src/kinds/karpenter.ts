@@ -1,4 +1,5 @@
-import { conditionStatus, defineKind, numberColumn, pathColumn } from './columns';
+import { CONDITIONS, conditionStatus, defineKind, numberColumn, pathColumn } from './columns';
+import { labelField } from '../lib/fields';
 import type { Column, KindDescriptor, Status } from './types';
 
 const POOL_LABEL = 'karpenter.sh/nodepool';
@@ -10,7 +11,12 @@ const label =
     return labels?.[key] ?? '';
   };
 
-const ready: Column = { id: 'ready', title: 'Ready', value: (o) => conditionStatus('Ready')(o) };
+const ready: Column = {
+  id: 'ready',
+  title: 'Ready',
+  value: (o) => conditionStatus('Ready')(o),
+  fields: CONDITIONS,
+};
 
 /** Ready=True is healthy, Ready=False is not. */
 export function readyStatus(o: Parameters<ReturnType<typeof conditionStatus>>[0]): Status {
@@ -52,9 +58,24 @@ const nodeClaim = defineKind({
   resource: 'nodeclaims',
   title: 'NodeClaims',
   columns: [
-    { id: 'type', title: 'Type', value: (o) => label('node.kubernetes.io/instance-type')(o) },
-    { id: 'capacity', title: 'Capacity', value: (o) => label('karpenter.sh/capacity-type')(o) },
-    { id: 'zone', title: 'Zone', value: (o) => label('topology.kubernetes.io/zone')(o) },
+    {
+      id: 'type',
+      title: 'Type',
+      value: (o) => label('node.kubernetes.io/instance-type')(o),
+      fields: [labelField('node.kubernetes.io/instance-type')],
+    },
+    {
+      id: 'capacity',
+      title: 'Capacity',
+      value: (o) => label('karpenter.sh/capacity-type')(o),
+      fields: [labelField('karpenter.sh/capacity-type')],
+    },
+    {
+      id: 'zone',
+      title: 'Zone',
+      value: (o) => label('topology.kubernetes.io/zone')(o),
+      fields: [labelField('topology.kubernetes.io/zone')],
+    },
     pathColumn('node', 'Node', 'status.nodeName'),
     ready,
   ],
@@ -80,9 +101,14 @@ export function karpenterDescriptors(): KindDescriptor[] {
   ]);
   const claim = withTail(nodeClaim, [
     pathColumn('id', 'ID', 'status.providerID'),
-    { id: 'nodepool', title: 'NodePool', value: (o) => label(POOL_LABEL)(o) },
+    {
+      id: 'nodepool',
+      title: 'NodePool',
+      value: (o) => label(POOL_LABEL)(o),
+      fields: [labelField(POOL_LABEL)],
+    },
     pathColumn('nodeclass', 'NodeClass', 'spec.nodeClassRef.name'),
-    { id: 'drifted', title: 'Drifted', value: (o) => conditionStatus('Drifted')(o) },
+    { id: 'drifted', title: 'Drifted', value: (o) => conditionStatus('Drifted')(o), fields: CONDITIONS },
   ]);
   return [
     pool,

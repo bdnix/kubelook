@@ -15,9 +15,11 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { getKind } from '../../kinds/registry';
 import { useNow } from '../../lib/clock';
 import { getArray, getString } from '../../lib/path';
-import { childrenOf, eventsFor, podsOfWorkload } from '../../lib/related';
+import { CLAIM_USERS, childrenOf, eventsFor, podsOfWorkload } from '../../lib/related';
 import { logTab, useDock } from '../../state/dock';
+import { annotationField } from '../../lib/fields';
 import type { K8sObject } from '../../state/live';
+import { POD_ROWS } from './PodRows';
 import { ActionMenu } from '../actions/ActionMenu';
 import type { Revision } from '../actions/RollbackDialog';
 import { EditorTab } from '../editor/EditorTab';
@@ -73,6 +75,12 @@ function tabsFor(group: string, kind: string): { id: TabId; title: string }[] {
   if (hasMap(group, kind)) tabs.push({ id: 'resources', title: 'Resources' });
   return tabs;
 }
+
+/** What `revisionsOf` reads of a ReplicaSet. */
+const REVISIONS = [
+  annotationField('deployment.kubernetes.io/revision'),
+  'spec.template.spec.containers.image',
+];
 
 /** The earlier revisions of a Deployment: its ReplicaSets with a revision annotation, except the current one. */
 function revisionsOf(deployment: K8sObject, replicaSets: K8sObject[]): Revision[] {
@@ -197,15 +205,20 @@ export function DetailsDrawer({
 
   const isCore = group === '' || group === 'core';
   const needPods = (isCore || WORKLOADS.includes(kind)) && NEEDS_PODS.includes(kind);
-  const pods = useKindItems(cluster, '', 'Pod', namespace, object !== undefined && needPods);
+  const pods = useKindItems(cluster, '', 'Pod', namespace, object !== undefined && needPods, {
+    fields: kind === 'PersistentVolumeClaim' ? [...POD_ROWS, ...CLAIM_USERS] : POD_ROWS,
+  });
   const replicaSets = useKindItems(
     cluster,
     'apps',
     'ReplicaSet',
     namespace,
     object !== undefined && kind === 'Deployment',
+    { fields: REVISIONS },
   );
-  const jobs = useKindItems(cluster, 'batch', 'Job', namespace, object !== undefined && kind === 'CronJob');
+  const jobs = useKindItems(cluster, 'batch', 'Job', namespace, object !== undefined && kind === 'CronJob', {
+    fields: ['metadata.ownerReferences'],
+  });
   const events = useKindItems(
     cluster,
     'events.k8s.io',

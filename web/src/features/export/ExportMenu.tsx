@@ -1,6 +1,7 @@
 import { Menu } from '../../components/Menu';
 import type { Column } from '../../kinds/types';
 import { toCsv } from '../../lib/csv';
+import { listJson, orToast } from '../filter/DownloadMenu';
 import { browserSaveFile, type SaveFile } from '../../lib/saveFile';
 import type { K8sObject } from '../../state/live';
 
@@ -23,6 +24,8 @@ export interface ExportMenuProps {
   columns: Column[];
   /** The rows as the list shows them: filtered and sorted. They are already redacted. */
   rows: K8sObject[];
+  /** Reads the whole objects behind the rows, which have only the fields of the list. */
+  whole: (rows: K8sObject[]) => Promise<K8sObject[]>;
   /** The current time in milliseconds, for age columns. */
   now: number;
   saveFile?: SaveFile;
@@ -35,27 +38,29 @@ export function ExportMenu({
   kind,
   columns,
   rows,
+  whole,
   now,
   saveFile = browserSaveFile,
   clock = () => new Date(),
 }: ExportMenuProps) {
-  const save = (ext: 'csv' | 'json') => {
-    const text =
-      ext === 'csv'
-        ? toCsv(
-            columns.map((c) => c.title),
-            rows.map((r) => columns.map((c) => c.value(r, now))),
-          )
-        : JSON.stringify({ apiVersion: 'v1', kind: 'List', items: rows }, null, 2) + '\n';
+  const save = (ext: 'csv' | 'json', text: string) =>
     saveFile(exportFileName(cluster, kind, clock(), ext), new TextEncoder().encode(text));
-  };
+  const csv = () =>
+    save(
+      'csv',
+      toCsv(
+        columns.map((c) => c.title),
+        rows.map((r) => columns.map((c) => c.value(r, now))),
+      ),
+    );
+  const json = async () => save('json', listJson(await whole(rows)));
   return (
     <Menu
       label="Export"
       disabled={rows.length === 0}
       items={[
-        { label: 'CSV', onClick: () => save('csv') },
-        { label: 'JSON', onClick: () => save('json') },
+        { label: 'CSV', onClick: csv },
+        { label: 'JSON', onClick: () => void orToast(json()) },
       ]}
     />
   );

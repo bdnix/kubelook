@@ -1,3 +1,4 @@
+import { checkFields } from '../test/checkFields';
 import { describe, expect, it } from 'vitest';
 import { FLUX_KINDS, fluxDescriptors, fluxStatus, isSuspended, findFluxKind } from './flux';
 
@@ -57,10 +58,12 @@ describe('fluxStatus', () => {
 });
 
 describe('fluxDescriptors', () => {
-  const kustomization = fluxDescriptors().find((d) => d.kind === 'Kustomization');
+  const kustomization = fluxDescriptors()
+    .map(checkFields)
+    .find((d) => d.kind === 'Kustomization');
 
   it('has a descriptor per kind, in the FluxCD section', () => {
-    expect(fluxDescriptors()).toHaveLength(19);
+    expect(fluxDescriptors().map(checkFields)).toHaveLength(19);
     expect(kustomization?.section).toBe('FluxCD');
     expect(kustomization?.columns.map((c) => c.title)).toEqual([
       'Name',
@@ -92,13 +95,23 @@ describe('fluxDescriptors', () => {
   });
 
   it('reads the revision of sources from the artifact', () => {
-    const git = fluxDescriptors().find((d) => d.kind === 'GitRepository');
+    const git = fluxDescriptors()
+      .map(checkFields)
+      .find((d) => d.kind === 'GitRepository');
     const o = { status: { artifact: { revision: 'main@sha1:def' } } };
     expect(git?.columns.find((c) => c.id === 'revision')?.value(o, 0)).toBe('main@sha1:def');
   });
 
   it('names the cluster-scoped kinds (none) and the plural resources', () => {
-    expect(fluxDescriptors().every((d) => d.namespaced)).toBe(true);
-    expect(fluxDescriptors().find((d) => d.kind === 'ImagePolicy')?.resource).toBe('imagepolicies');
+    expect(
+      fluxDescriptors()
+        .map(checkFields)
+        .every((d) => d.namespaced),
+    ).toBe(true);
+    expect(
+      fluxDescriptors()
+        .map(checkFields)
+        .find((d) => d.kind === 'ImagePolicy')?.resource,
+    ).toBe('imagepolicies');
   });
 });

@@ -1,5 +1,5 @@
 import { getArray, getString } from '../lib/path';
-import { conditionStatus, defineKind, pathColumn } from './columns';
+import { CONDITIONS, conditionStatus, defineKind, pathColumn } from './columns';
 import type { K8sObject } from '../state/live';
 import type { Column, KindDescriptor, Status } from './types';
 
@@ -26,6 +26,8 @@ const STATUS: Record<GatewayState, Status> = {
   inProgress: { text: 'In progress', severity: 'warning' },
   unknown: { text: 'Unknown', severity: 'unknown' },
 };
+const STATE = [...CONDITIONS, 'status.parents.conditions.type', 'status.parents.conditions.status'];
+
 const status = (o: K8sObject): Status => STATUS[gatewayState(o)];
 
 const group = 'gateway.networking.k8s.io';
@@ -33,11 +35,13 @@ const cond = (id: string, title: string, type: string): Column => ({
   id,
   title,
   value: (o) => conditionStatus(type)(o),
+  fields: CONDITIONS,
 });
 const hostnames: Column = {
   id: 'hostnames',
   title: 'Hostnames',
   value: (o) => (getArray(o, 'spec.hostnames') as string[]).join(','),
+  fields: ['spec.hostnames'],
 };
 const parents: Column = {
   id: 'parents',
@@ -47,6 +51,7 @@ const parents: Column = {
       .map((p) => getString(p, 'name'))
       .filter((n) => n !== '')
       .join(','),
+  fields: ['spec.parentRefs.name'],
 };
 
 /** The Gateway API kinds the console has columns for; any other kind of the group gets the plain columns. */
@@ -60,6 +65,7 @@ export function gatewayDescriptors(): KindDescriptor[] {
       namespaced: true,
       title: 'Gateways',
       status,
+      fields: STATE,
       columns: [
         pathColumn('class', 'Class', 'spec.gatewayClassName'),
         cond('accepted', 'Accepted', 'Accepted'),
@@ -73,6 +79,7 @@ export function gatewayDescriptors(): KindDescriptor[] {
       namespaced: false,
       title: 'GatewayClasses',
       status,
+      fields: STATE,
       columns: [
         pathColumn('controller', 'Controller', 'spec.controllerName'),
         cond('accepted', 'Accepted', 'Accepted'),
@@ -85,6 +92,7 @@ export function gatewayDescriptors(): KindDescriptor[] {
       namespaced: true,
       title: 'HTTPRoutes',
       status,
+      fields: STATE,
       columns: [hostnames, parents],
     }),
     defineKind({
@@ -94,6 +102,7 @@ export function gatewayDescriptors(): KindDescriptor[] {
       namespaced: true,
       title: 'GRPCRoutes',
       status,
+      fields: STATE,
       columns: [hostnames, parents],
     }),
     defineKind({

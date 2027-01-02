@@ -141,7 +141,9 @@ function PodUsage({ cluster, pod }: { cluster: string; pod: K8sObject }) {
 function NodeUsage({ cluster, node }: { cluster: string; node: K8sObject }) {
   const name = getString(node, 'metadata.name');
   const u = useNodeMetrics(cluster).byKey.get(name);
-  const pods = useKindItems(cluster, '', 'Pod', '', true, `spec.nodeName=${name}`);
+  const pods = useKindItems(cluster, '', 'Pod', '', true, {
+    fieldSelector: `spec.nodeName=${name}`,
+  });
   const cpu = parseQuantity(getString(node, 'status.allocatable.cpu'));
   const memory = parseQuantity(getString(node, 'status.allocatable.memory'));
   const room = getString(node, 'status.allocatable.pods');

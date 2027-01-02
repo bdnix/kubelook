@@ -1,7 +1,7 @@
 import { formatAge } from '../../lib/age';
 import { getArray, getNumber, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
-import { conditionStatus, defineKind, labelString, numberColumn, pathColumn } from '../columns';
+import { CONDITIONS, conditionStatus, defineKind, labelString, numberColumn, pathColumn } from '../columns';
 import type { Column, KindDescriptor, Status } from '../types';
 
 const ready = (o: K8sObject): string =>
@@ -50,11 +50,28 @@ function owner(o: K8sObject): string {
   return ref ? `${getString(ref, 'kind')}/${getString(ref, 'name')}` : '';
 }
 
-const readyColumn = (value: (o: K8sObject) => string): Column => ({ id: 'ready', title: 'Ready', value });
-const statusColumn = (fn: (o: K8sObject) => Status): Column => ({
+const READY = ['status.readyReplicas', 'spec.replicas'];
+const DEPLOYMENT = [
+  ...CONDITIONS,
+  'spec.paused',
+  'spec.replicas',
+  'status.updatedReplicas',
+  'status.availableReplicas',
+  'status.replicas',
+];
+const JOB = [...CONDITIONS, 'spec.suspend', 'status.startTime', 'status.completionTime'];
+
+const readyColumn = (value: (o: K8sObject) => string): Column => ({
+  id: 'ready',
+  title: 'Ready',
+  value,
+  fields: READY,
+});
+const statusColumn = (fn: (o: K8sObject) => Status, fields: string[]): Column => ({
   id: 'status',
   title: 'Status',
   value: (o) => fn(o).text,
+  fields,
 });
 
 export const deploymentsKind: KindDescriptor = defineKind({
@@ -70,7 +87,7 @@ export const deploymentsKind: KindDescriptor = defineKind({
     readyColumn(ready),
     numberColumn('upToDate', 'Up-to-date', 'status.updatedReplicas'),
     numberColumn('available', 'Available', 'status.availableReplicas'),
-    statusColumn(deploymentStatus),
+    statusColumn(deploymentStatus, DEPLOYMENT),
   ],
 });
 
@@ -83,7 +100,7 @@ export const statefulSetsKind: KindDescriptor = defineKind({
   section: 'Workloads',
   status: statefulSetStatus,
   actions: ['scale', 'restart', 'setImage', 'delete'],
-  columns: [readyColumn(ready), statusColumn(statefulSetStatus)],
+  columns: [readyColumn(ready), statusColumn(statefulSetStatus, READY)],
 });
 
 export const daemonSetsKind: KindDescriptor = defineKind({
@@ -108,6 +125,7 @@ export const daemonSetsKind: KindDescriptor = defineKind({
           (o as { spec?: { template?: { spec?: { nodeSelector?: unknown } } } }).spec?.template?.spec
             ?.nodeSelector,
         ),
+      fields: ['spec.template.spec.nodeSelector'],
     },
   ],
 });
@@ -124,7 +142,7 @@ export const replicaSetsKind: KindDescriptor = defineKind({
     numberColumn('desired', 'Desired', 'spec.replicas'),
     numberColumn('current', 'Current', 'status.replicas'),
     numberColumn('ready', 'Ready', 'status.readyReplicas'),
-    { id: 'owner', title: 'Owner', value: owner },
+    { id: 'owner', title: 'Owner', value: owner, fields: ['metadata.ownerReferences'] },
   ],
 });
 
@@ -145,9 +163,10 @@ export const jobsKind: KindDescriptor = defineKind({
         const spec = (o as { spec?: { completions?: unknown } }).spec;
         return `${getNumber(o, 'status.succeeded')}/${typeof spec?.completions === 'number' ? spec.completions : 1}`;
       },
+      fields: ['status.succeeded', 'spec.completions'],
     },
-    { id: 'duration', title: 'Duration', value: duration },
-    statusColumn(jobStatus),
+    { id: 'duration', title: 'Duration', value: duration, fields: JOB },
+    statusColumn(jobStatus, JOB),
   ],
 });
 
@@ -165,12 +184,20 @@ export const cronJobsKind: KindDescriptor = defineKind({
       id: 'suspend',
       title: 'Suspend',
       value: (o) => ((o as { spec?: { suspend?: unknown } }).spec?.suspend === true ? 'true' : 'false'),
+      fields: ['spec.suspend'],
     },
-    { id: 'active', title: 'Active', value: (o) => getArray(o, 'status.active').length, sort: 'number' },
+    {
+      id: 'active',
+      title: 'Active',
+      value: (o) => getArray(o, 'status.active').length,
+      fields: ['status.active#'],
+      sort: 'number',
+    },
     {
       id: 'lastSchedule',
       title: 'Last schedule',
       value: (o, now) => formatAge(getString(o, 'status.lastScheduleTime'), now),
+      fields: ['status.lastScheduleTime'],
       sort: 'age',
     },
   ],

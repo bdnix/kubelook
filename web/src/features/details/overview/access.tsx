@@ -5,7 +5,7 @@ import { getArray, getString } from '../../../lib/path';
 import { resourcePath } from '../../../lib/paths';
 import { type Rule, reachOf } from '../../../lib/rbac';
 import type { K8sObject } from '../../../state/live';
-import { PodRows } from '../PodRows';
+import { POD_ROWS, PodRows } from '../PodRows';
 import { useKindItems, useKindList } from '../useDetails';
 import { Chip, type Part, RBAC, Text, nameOf, spaceOf } from './shared';
 
@@ -154,13 +154,9 @@ export function RoleView({ cluster, object, kind }: Part & { kind: string }) {
 export function BindingView({ cluster, object, kind }: Part & { kind: string }) {
   const role = { kind: getString(object, 'roleRef.kind'), name: getString(object, 'roleRef.name') };
   const subjects = getArray(object, 'subjects');
-  const found = useKindItems(
-    cluster,
-    RBAC,
-    role.kind,
-    role.kind === 'Role' ? spaceOf(object) : '',
-    true,
-  ).find((r) => nameOf(r) === role.name);
+  const found = useKindItems(cluster, RBAC, role.kind, role.kind === 'Role' ? spaceOf(object) : '', true, {
+    fields: ['rules'],
+  }).find((r) => nameOf(r) === role.name);
   return (
     <>
       <Tiles>
@@ -240,7 +236,9 @@ export function BindingView({ cluster, object, kind }: Part & { kind: string }) 
 }
 
 export function AccountView({ cluster, object, now }: Part) {
-  const list = useKindList(cluster, '', 'Pod', spaceOf(object));
+  const list = useKindList(cluster, '', 'Pod', spaceOf(object), true, {
+    fields: [...POD_ROWS, 'spec.serviceAccountName'],
+  });
   const pods = list.items.filter(
     (p) => (getString(p, 'spec.serviceAccountName') || 'default') === nameOf(object),
   );

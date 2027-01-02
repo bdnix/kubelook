@@ -1,3 +1,4 @@
+import type { Field } from '../../lib/fields';
 import { getArray, getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
 
@@ -15,6 +16,15 @@ const PLURAL: Record<string, string> = {
   StatefulSet: 'statefulsets',
   DaemonSet: 'daemonsets',
 };
+
+/** What `findConsumers` reads of a workload. */
+export const SECRET_USERS: readonly Field[] = [
+  'spec.template.spec.volumes.secret.secretName',
+  ...['containers', 'initContainers'].flatMap((c) => [
+    `spec.template.spec.${c}.envFrom.secretRef.name`,
+    `spec.template.spec.${c}.env.valueFrom.secretKeyRef.name`,
+  ]),
+];
 
 function usesSecret(workload: K8sObject, secret: string): boolean {
   const podSpec = 'spec.template.spec';

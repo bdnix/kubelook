@@ -1,5 +1,5 @@
 import { getArray, getString } from '../lib/path';
-import { conditionStatus, defineKind, numberColumn, pathColumn } from './columns';
+import { CONDITIONS, conditionStatus, defineKind, numberColumn, pathColumn } from './columns';
 import type { K8sObject } from '../state/live';
 import type { Column, KindDescriptor } from './types';
 
@@ -7,6 +7,7 @@ const cond = (id: string, title: string, type: string): Column => ({
   id,
   title,
   value: (o) => conditionStatus(type)(o),
+  fields: CONDITIONS,
 });
 const joined =
   (path: string, field: string): ((o: K8sObject) => string) =>
@@ -36,7 +37,12 @@ export function kedaDescriptors(): KindDescriptor[] {
           cond('active', 'Active', 'Active'),
           cond('fallback', 'Fallback', 'Fallback'),
           cond('paused', 'Paused', 'Paused'),
-          { id: 'triggers', title: 'Triggers', value: joined('spec.triggers', 'type') },
+          {
+            id: 'triggers',
+            title: 'Triggers',
+            value: joined('spec.triggers', 'type'),
+            fields: ['spec.triggers.type'],
+          },
           {
             id: 'authentications',
             title: 'Authentications',
@@ -45,6 +51,7 @@ export function kedaDescriptors(): KindDescriptor[] {
                 .map((t) => getString(t, 'authenticationRef.name'))
                 .filter((v) => v !== '')
                 .join(','),
+            fields: ['spec.triggers.authenticationRef.name'],
           },
         ],
       }),

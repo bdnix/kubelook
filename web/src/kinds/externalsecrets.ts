@@ -10,6 +10,7 @@ const readyReason: Column = {
       getArray(o, 'status.conditions').find((c) => getString(c, 'type') === 'Ready'),
       'reason',
     ),
+  fields: ['status.conditions.type', 'status.conditions.reason'],
 };
 
 const provider: Column = {
@@ -19,6 +20,7 @@ const provider: Column = {
     const p = (o.spec as { provider?: Record<string, unknown> } | undefined)?.provider;
     return p ? (Object.keys(p).sort()[0] ?? '') : '';
   },
+  fields: ['spec.provider#'],
 };
 
 const group = 'external-secrets.io';
@@ -42,6 +44,7 @@ export function externalSecretsDescriptors(): KindDescriptor[] {
             id: 'target',
             title: 'Target secret',
             value: (o) => getString(o, 'spec.target.name') || getString(o, 'metadata.name'),
+            fields: ['spec.target.name'],
           },
         ],
       }),

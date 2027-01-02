@@ -33,7 +33,7 @@ function walk(value: unknown, prefix: string, depth: number, out: Set<string>, s
   }
 }
 
-/** The paths to suggest in the filter: from the first 50 live objects, six levels deep, arrays as `[*]`. */
+/** The paths to suggest in the filter: from the first 50 objects, six levels deep, arrays as `[*]`. */
 export function collectPaths(objects: unknown[], kind: Kind): string[] {
   const out = new Set<string>();
   for (const o of objects.slice(0, MAX_OBJECTS)) walk(o, '', 0, out, isSecret(kind));

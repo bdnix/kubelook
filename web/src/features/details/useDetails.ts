@@ -4,6 +4,9 @@ import { findResource, useDiscovery, type Discovery } from '../../api/discovery'
 import { useApi } from '../../api/context';
 import type { ApiClient } from '../../api/client';
 import { ownerChain, groupOf, type ChainLink, type OwnerRef } from '../../lib/owners';
+import { mergeFields, type Field } from '../../lib/fields';
+import { listFields } from '../../kinds/columns';
+import { getKind } from '../../kinds/registry';
 import { getString } from '../../lib/path';
 import { loadingEntry, type K8sObject, type LiveEntry } from '../../state/live';
 import { useLive } from '../../state/useLive';
@@ -11,6 +14,12 @@ import { useLive } from '../../state/useLive';
 const core = (group: string) => (group === '' ? 'core' : group);
 
 const none: LiveEntry = { status: 'live', items: [] };
+
+export interface ListOptions {
+  fieldSelector?: string;
+  /** What the view reads besides what every list of the kind has (`kinds/`). */
+  fields?: readonly Field[];
+}
 
 /**
  * The live list of a kind in a namespace. A kind the cluster does not serve is an empty list; one the user may not list
@@ -22,7 +31,7 @@ export function useKindList(
   kind: string,
   namespace: string,
   enabled = true,
-  fieldSelector?: string,
+  { fieldSelector, fields }: ListOptions = {},
 ): LiveEntry {
   const discovery = useDiscovery(cluster, enabled);
   const resource = discovery.data ? findResource(discovery.data, group, kind) : undefined;
@@ -35,6 +44,7 @@ export function useKindList(
           resource: resource.resource,
           namespace,
           ...(fieldSelector && { fieldSelector }),
+          fields: mergeFields(listFields(getKind(group, kind)), fields),
         }
       : undefined,
   );
@@ -49,9 +59,9 @@ export function useKindItems(
   kind: string,
   namespace: string,
   enabled: boolean,
-  fieldSelector?: string,
+  options?: ListOptions,
 ): K8sObject[] {
-  return useKindList(cluster, group, kind, namespace, enabled, fieldSelector).items;
+  return useKindList(cluster, group, kind, namespace, enabled, options).items;
 }
 
 /** The discovery entry (version, resource name) of a kind, once discovery has loaded. */

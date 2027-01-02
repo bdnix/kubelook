@@ -1,6 +1,7 @@
 import { IconCopy, IconDots, IconFileCode, IconFileText } from '@tabler/icons-react';
 import { useState } from 'react';
 import { IconButton } from '../../components/Button';
+import { useWholeObject } from '../../api/objects';
 import { getArray, getString } from '../../lib/path';
 import { logTab, useDock } from '../../state/dock';
 import { ActionMenu, type ActionMenuProps } from './ActionMenu';
@@ -14,24 +15,38 @@ type Props = Pick<
 };
 
 /**
- * The menu at the end of a list row. The user's permissions are asked for only when a menu is opened, so a list of
- * a thousand rows costs no requests.
+ * The menu at the end of a list row. The user's permissions and the whole object, which the actions start from, are read
+ * only when the menu is opened, so a list of a thousand rows costs no requests.
  */
 export function RowActions({ onEdit, actions, ...target }: Props) {
   const [used, setUsed] = useState(false);
+  const whole = useWholeObject(target, target.object, used);
   const dock = useDock();
-  const { cluster, object, group, kind } = target;
+  const { cluster, group, kind } = target;
+  const object = whole.data ?? target.object;
   const name = getString(object, 'metadata.name');
   const label = `Actions for ${name}`;
   const icon = <IconDots size={16} />;
-  if (!used)
-    return <IconButton label={label} icon={icon} aria-haspopup="menu" onClick={() => setUsed(true)} />;
+  if (!used || whole.isPending)
+    return (
+      <IconButton
+        label={label}
+        icon={icon}
+        aria-haspopup="menu"
+        aria-busy={used}
+        onClick={() => setUsed(true)}
+      />
+    );
   const containers = getArray(object, 'spec.containers')
     .map((c) => getString(c, 'name'))
     .filter((n) => n !== '');
   return (
     <ActionMenu
       {...target}
+      object={object}
+      // An action must not start from values that nobody read.
+      disabled={whole.isError}
+      onOpen={() => void whole.refetch()}
       // A rollback needs the earlier revisions, which only the details have.
       actions={actions.filter((a) => a !== 'rollback')}
       label={label}

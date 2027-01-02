@@ -9,6 +9,8 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { findResource, useDiscovery } from '../../api/discovery';
 import type { K8sObject } from '../../state/live';
+import { useApi } from '../../api/context';
+import { usePaths, wholeObjects } from '../../api/objects';
 import { useOpenCluster } from '../../api/open';
 import { useSettings } from '../../api/settings';
 import { Banner } from '../../components/Banner';
@@ -20,12 +22,14 @@ import { applyPreset, presetKey } from '../settings/columnPreset';
 import { DownloadMenu } from '../filter/DownloadMenu';
 import { FilterBar } from '../filter/FilterBar';
 import { SavedFilters } from '../filter/SavedFilters';
+import { useFilterFields } from '../filter/useFilterFields';
 import { useFilter } from '../filter/useFilter';
 import { CreateFromYaml } from '../editor/CreateFromYaml';
+import { listFields } from '../../kinds/columns';
 import { crdDescriptor } from '../../kinds/generic';
 import { getKind, isKnownKind } from '../../kinds/registry';
 import { isBuiltInGroup, kindTemplate } from '../crds/customKinds';
-import { useCrd } from '../crds/useCrd';
+import { useCrdQuery } from '../crds/useCrd';
 import { useNow } from '../../lib/clock';
 import { usePopup } from '../../lib/usePopup';
 import { getString } from '../../lib/path';
@@ -47,35 +51,42 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
   const { settings, update, loaded } = useSettings();
   const savedNamespaces = settings?.namespaceFilters[cluster];
   const plan = useMemo(() => subscriptionPlan(savedNamespaces ?? []), [savedNamespaces]);
-  const live = useLiveMany(
-    resource && loaded
-      ? plan.namespaces.map((namespace) => ({
-          cluster,
-          group,
-          version: resource.version,
-          resource: resource.resource,
-          namespace: resource.namespaced ? namespace : '',
-        }))
-      : undefined,
-  );
   const namespaced = resource?.namespaced ?? false;
-  // kept as it is while nothing changed: a new array on every render would make the table report its rows again and again
-  const items = useMemo(
-    () => keepNamespaces(live.items, namespaced ? plan.clientFilter : undefined),
-    [live.items, namespaced, plan],
-  );
   const now = useNow(MINUTE);
   const isCustom = resource !== undefined && !isBuiltInGroup(resource.group) && !isKnownKind(group, kind);
-  const crd = useCrd(cluster, resource?.group ?? '', resource?.resource ?? '', isCustom);
+  const crd = useCrdQuery(cluster, resource?.group ?? '', resource?.resource ?? '', isCustom);
   const descriptor =
     isCustom && resource
-      ? crdDescriptor(crd, resource.version, {
+      ? crdDescriptor(crd.data, resource.version, {
           group: resource.group,
           kind: resource.kind,
           resource: resource.resource,
           namespaced: resource.namespaced,
         })
       : getKind(group, kind);
+  const [params] = useSearchParams();
+  // a link from the overview can open the list with a filter
+  const [query, setQuery] = useState(params.get('filter') ?? '');
+  const wanted = useFilterFields(query, descriptor, listFields(descriptor));
+  const live = useLiveMany(
+    // the columns of a custom kind are in its CRD
+    resource && loaded && !(isCustom && crd.isLoading)
+      ? plan.namespaces.map((namespace) => ({
+          cluster,
+          group,
+          version: resource.version,
+          resource: resource.resource,
+          namespace: resource.namespaced ? namespace : '',
+          fields: wanted.fields,
+        }))
+      : undefined,
+  );
+  // kept as it is while nothing changed: a new array on every render would make the table report its rows again and again
+  const items = useMemo(
+    () => keepNamespaces(live.items, namespaced ? plan.clientFilter : undefined),
+    [live.items, namespaced, plan],
+  );
+  const loading = live.status === 'loading' || !wanted.ready;
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const savedFilters = usePopup();
@@ -94,10 +105,13 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
     withUsage,
     settings?.columnPresets[presetKey(descriptor.group, descriptor.kind)],
   );
-  const [params] = useSearchParams();
-  // a link from the overview can open the list with a filter
-  const [query, setQuery] = useState(params.get('filter') ?? '');
   const [shown, setShown] = useState<K8sObject[]>([]);
+  const [filtering, setFiltering] = useState(false);
+  const address = { cluster, group, version: resource?.version ?? '', resource: resource?.resource ?? '' };
+  const spaces = namespaced ? plan.namespaces : [''];
+  const paths = usePaths(address, descriptor.kind, spaces[0] ?? '', filtering && resource !== undefined);
+  const api = useApi();
+  const whole = (rows: K8sObject[]) => wholeObjects(api, address, spaces, rows);
   const filtered = useFilter(items, query, { group: descriptor.group, kind: descriptor.kind }, now);
 
   const open = (o: K8sObject, tab?: TabId) =>
@@ -142,16 +156,24 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
     <div className="kl-list-page">
       <PageHeader
         title={descriptor.title}
-        count={live.status === 'loading' ? undefined : filtered.rows.length}
+        count={loading ? undefined : filtered.rows.length}
         note={descriptor.note}
       >
-        <ExportMenu cluster={cluster} kind={resource.resource} columns={columns} rows={shown} now={now} />
+        <ExportMenu
+          cluster={cluster}
+          kind={resource.resource}
+          columns={columns}
+          rows={shown}
+          whole={whole}
+          now={now}
+        />
         <DownloadMenu
           cluster={cluster}
           kind={descriptor.kind}
           resource={descriptor.group === '' ? resource.resource : `${resource.resource}.${descriptor.group}`}
           namespace={descriptor.namespaced ? '' : null}
           objects={filtered.rows}
+          whole={whole}
           filter={filtered.filter}
         />
         <Button
@@ -183,12 +205,13 @@ export function ResourceListPage({ cluster, group, kind }: { cluster: string; gr
           onOpen={open}
           onSelectionChange={setSelected}
           onShownChange={setShown}
-          loading={live.status === 'loading'}
+          loading={loading}
           tools={
             <>
               <FilterBar
                 kind={{ group: descriptor.group, kind: descriptor.kind }}
-                objects={items}
+                paths={paths}
+                onUse={() => setFiltering(true)}
                 value={query}
                 onChange={setQuery}
               />

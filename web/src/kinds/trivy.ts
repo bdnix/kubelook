@@ -1,3 +1,4 @@
+import { labelField } from '../lib/fields';
 import { getString } from '../lib/path';
 import { defineKind, numberColumn } from './columns';
 import type { KindDescriptor, Status } from './types';
@@ -48,6 +49,7 @@ export function trivyDescriptors(): KindDescriptor[] {
             const n = label(o, 'trivy-operator.resource.name');
             return k && n ? `${k}/${n}` : getString(o, 'metadata.name');
           },
+          fields: ['trivy-operator.resource.kind', 'trivy-operator.resource.name'].map(labelField),
         },
         numberColumn('critical', 'Critical', 'report.summary.criticalCount'),
         numberColumn('high', 'High', 'report.summary.highCount'),
