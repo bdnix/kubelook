@@ -13,7 +13,7 @@ import (
 
 	"github.com/bdnix/kubelook/internal/actions"
 	"github.com/bdnix/kubelook/internal/apperr"
-	"github.com/bdnix/kubelook/internal/jobs"
+	"github.com/bdnix/kubelook/internal/runs"
 	"github.com/bdnix/kubelook/internal/testutil/fakekube"
 )
 
@@ -25,14 +25,14 @@ func nodeTarget(name string) actions.Target {
 	return actions.Target{Group: "core", Version: "v1", Resource: "nodes", Name: name}
 }
 
-func bulkJob(t *testing.T, req actions.BulkRequest) *jobs.Job {
+func bulkJob(t *testing.T, req actions.BulkRequest) *runs.Run {
 	t.Helper()
 	raw, err := json.Marshal(req)
 	require.NoError(t, err)
-	return &jobs.Job{ID: "b1", UserID: sess.UserID, SessionHash: sess.Hash, Cluster: "c", Type: "bulk", Params: raw}
+	return &runs.Run{ID: "b1", Session: sess, Cluster: "c", Params: raw}
 }
 
-func (e *env) bulkHandler() jobs.Handler {
+func (e *env) bulkHandler() runs.Handler {
 	return actions.NewBulkHandler(actions.Deps{Clients: e.fakes, Clock: e.clock, Audit: e.audit})
 }
 
@@ -102,8 +102,8 @@ func TestBulkDelete_OneAtATimeInOrder_EachAuditedIndividually_AFailureDoesNotSto
 		require.NoError(t, e.fakes.Dyn.Tracker().Add(fakekube.ConfigMap("ns1", n, map[string]any{"a": "1"})))
 	}
 	req := actions.BulkRequest{Action: "delete", Targets: []actions.Target{cmTarget("cm-b"), cmTarget("missing"), cmTarget("cm-a")}}
-	var reports []jobs.Progress
-	err := e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(p jobs.Progress) { reports = append(reports, p) })
+	var reports []runs.Progress
+	err := e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(p runs.Progress) { reports = append(reports, p) })
 
 	require.Error(t, err)
 	assert.Equal(t, "1 of 3 items failed", err.Error())
@@ -117,20 +117,18 @@ func TestBulkDelete_OneAtATimeInOrder_EachAuditedIndividually_AFailureDoesNotSto
 	assert.Equal(t, 3, last.Done)
 	assert.Equal(t, 3, last.Total)
 	assert.Equal(t, "Processed 3 of 3 items", last.Text)
-	require.Len(t, last.Items, 3)
-	assert.Equal(t, jobs.ItemResult{Name: "ns1/cm-b", Status: "done"}, last.Items[0])
-	assert.Equal(t, "ns1/missing", last.Items[1].Name)
-	assert.Equal(t, "failed", last.Items[1].Status)
-	assert.NotEmpty(t, last.Items[1].Message)
-	assert.Equal(t, jobs.ItemResult{Name: "ns1/cm-a", Status: "done"}, last.Items[2])
-	assert.Len(t, reports[0].Items, 1, "progress is reported after every item")
+	require.Len(t, last.Failures, 1, "only what failed is told")
+	assert.Equal(t, "ns1/missing", last.Failures[0].Name)
+	assert.NotEmpty(t, last.Failures[0].Message)
+	assert.Equal(t, 1, reports[0].Done, "progress is reported after every item")
+	assert.Empty(t, reports[0].Failures)
 }
 
 func TestBulkDelete_AllSucceed_ReturnsNil(t *testing.T) {
 	e := newEnv(t)
 	require.NoError(t, e.fakes.Dyn.Tracker().Add(fakekube.ConfigMap("ns1", "cm-a", nil)))
 	req := actions.BulkRequest{Action: "delete", Targets: []actions.Target{cmTarget("cm-a")}}
-	assert.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(jobs.Progress) {}))
+	assert.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(runs.Progress) {}))
 }
 
 func TestBulk_StopsWhenTheContextEnds(t *testing.T) {
@@ -140,7 +138,7 @@ func TestBulk_StopsWhenTheContextEnds(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	req := actions.BulkRequest{Action: "delete", Targets: []actions.Target{cmTarget("cm-a"), cmTarget("cm-b")}}
-	err := e.bulkHandler().Run(ctx, bulkJob(t, req), func(jobs.Progress) { cancel() })
+	err := e.bulkHandler().Run(ctx, bulkJob(t, req), func(runs.Progress) { cancel() })
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, []string{"delete:requested configmaps/cm-a", "delete:success configmaps/cm-a"}, e.audited(t))
 }
@@ -150,7 +148,7 @@ func TestBulkRestart_RestartsEachWorkload(t *testing.T) {
 	dep2 := depT
 	dep2.Name = "api"
 	req := actions.BulkRequest{Action: "restart", Targets: []actions.Target{depT, dep2}}
-	require.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(jobs.Progress) {}))
+	require.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(runs.Progress) {}))
 	require.Len(t, e.patch, 2)
 	assert.Equal(t, types.StrategicMergePatchType, e.patch[0].PatchType)
 	assert.Equal(t, []string{"restart:requested", "restart:success", "restart:requested", "restart:success"}, e.verbs(t))
@@ -160,7 +158,7 @@ func TestBulkLabel_MergePatchesAddedAndRemovedLabels(t *testing.T) {
 	e := newEnv(t)
 	require.NoError(t, e.fakes.Dyn.Tracker().Add(fakekube.Pod("ns", "web-1", nil)))
 	req := actions.BulkRequest{Action: "label", Targets: []actions.Target{podT}, Params: json.RawMessage(`{"add":{"env":"prod"},"remove":["old"]}`)}
-	require.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(jobs.Progress) {}))
+	require.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(runs.Progress) {}))
 	p := e.lastPatch(t)
 	assert.Equal(t, types.MergePatchType, p.PatchType)
 	assert.JSONEq(t, `{"metadata":{"labels":{"env":"prod","old":null}}}`, string(p.Patch))
@@ -171,7 +169,7 @@ func TestBulkCordonAndUncordon_Nodes(t *testing.T) {
 	for action, want := range map[string]string{"cordon": "true", "uncordon": "false"} {
 		e := newEnv(t)
 		req := actions.BulkRequest{Action: action, Targets: []actions.Target{nodeTarget("n1"), nodeTarget("n2")}}
-		require.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(jobs.Progress) {}))
+		require.NoError(t, e.bulkHandler().Run(t.Context(), bulkJob(t, req), func(runs.Progress) {}))
 		require.Len(t, e.patch, 2)
 		assert.JSONEq(t, `{"spec":{"unschedulable":`+want+`}}`, string(e.patch[1].Patch))
 		assert.Equal(t, []string{action + ":requested nodes/n1", action + ":success nodes/n1", action + ":requested nodes/n2", action + ":success nodes/n2"}, e.audited(t))
@@ -181,39 +179,26 @@ func TestBulkCordonAndUncordon_Nodes(t *testing.T) {
 func TestBulkDrain_DrainsOneNodeAtATimeInTheGivenOrder(t *testing.T) {
 	d := newDrainEnv(t, typedPod("ns", "on-1", "node-1"), typedPod("ns", "on-2", "node-2"))
 	req := actions.BulkRequest{Action: "drain", Targets: []actions.Target{nodeTarget("node-2"), nodeTarget("node-1")}}
-	var last jobs.Progress
-	require.NoError(t, d.bulkHandler().Run(t.Context(), bulkJob(t, req), func(p jobs.Progress) { last = p }))
+	var last runs.Progress
+	require.NoError(t, d.bulkHandler().Run(t.Context(), bulkJob(t, req), func(p runs.Progress) { last = p }))
 	assert.Equal(t, []string{"cordon node-2", "evict ns/on-2", "cordon node-1", "evict ns/on-1"}, d.log())
 	assert.Equal(t, 2, last.Done)
-	assert.Equal(t, []string{"node-2", "node-1"}, []string{last.Items[0].Name, last.Items[1].Name})
 }
 
 func TestBulk_BadParameters_Fail(t *testing.T) {
 	e := newEnv(t)
 	j := bulkJob(t, actions.BulkRequest{Action: "delete"})
-	assert.ErrorIs(t, e.bulkHandler().Run(t.Context(), j, func(jobs.Progress) {}), apperr.ErrInvalid)
+	assert.ErrorIs(t, e.bulkHandler().Run(t.Context(), j, func(runs.Progress) {}), apperr.ErrInvalid)
 	j.Params = json.RawMessage(`nonsense`)
-	assert.Error(t, e.bulkHandler().Run(t.Context(), j, func(jobs.Progress) {}))
+	assert.Error(t, e.bulkHandler().Run(t.Context(), j, func(runs.Progress) {}))
 }
 
-func TestBulkRecover_ListsWhichItemsWereDone_AndOffersRetry(t *testing.T) {
+func TestBulk_Check(t *testing.T) {
 	e := newEnv(t)
-	j := bulkJob(t, actions.BulkRequest{Action: "delete", Targets: []actions.Target{cmTarget("a"), cmTarget("b"), cmTarget("c"), cmTarget("d"), cmTarget("e")}})
-	j.Progress = jobs.Progress{Done: 3, Total: 5, Items: []jobs.ItemResult{
-		{Name: "ns1/a", Status: "done"}, {Name: "ns1/b", Status: "failed", Message: "forbidden"}, {Name: "ns1/c", Status: "done"},
-	}}
-	status, msg, offers := e.bulkHandler().Recover(t.Context(), j)
-	assert.Equal(t, jobs.Interrupted, status)
-	assert.Contains(t, msg, "2 of 5")
-	assert.Contains(t, msg, "ns1/a")
-	assert.Contains(t, msg, "ns1/c")
-	assert.NotContains(t, msg, "ns1/b")
-	assert.Equal(t, []string{"retry"}, offers)
-}
-
-func TestBulkRecover_NothingDoneYet(t *testing.T) {
-	e := newEnv(t)
-	j := bulkJob(t, actions.BulkRequest{Action: "delete", Targets: []actions.Target{cmTarget("a")}})
-	_, msg, _ := e.bulkHandler().Recover(t.Context(), j)
-	assert.Contains(t, msg, "0 of 1")
+	req := actions.BulkRequest{Action: "delete", Targets: []actions.Target{cmTarget("a")}}
+	require.NoError(t, e.bulkHandler().Check(t.Context(), bulkJob(t, req)))
+	assert.ErrorIs(t, e.bulkHandler().Check(t.Context(), bulkJob(t, actions.BulkRequest{Action: "delete"})), apperr.ErrInvalid)
+	e.fakes.Known = map[string]bool{"other": true}
+	assert.Error(t, e.bulkHandler().Check(t.Context(), bulkJob(t, req)), "the cluster cannot be reached")
+	assert.Empty(t, e.audited(t))
 }

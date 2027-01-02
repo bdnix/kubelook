@@ -60,6 +60,9 @@ func (c *Client) WS() *WS {
 	return w
 }
 
+// Close drops the connection, as a tab does that is closed.
+func (w *WS) Close() { _ = w.conn.CloseNow() }
+
 func (w *WS) read() {
 	defer close(w.done)
 	for {

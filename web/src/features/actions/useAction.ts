@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { useApi } from '../../api/context';
+import { dockStore } from '../../state/dock';
+import { useJobStore } from '../jobs/useJobs';
 
 export interface ActionTargetRef {
   /** The API group; the empty group is sent as `core`. */
@@ -12,11 +14,11 @@ export interface ActionTargetRef {
 }
 
 /**
- * Runs an action (`POST /clusters/{cluster}/actions`), a delete (`DELETE` on the object) or a node drain
- * (`POST /clusters/{cluster}/nodes/{node}/drain`, which starts a job).
+ * Runs an action (`POST /clusters/{cluster}/actions`), a delete (`DELETE` on the object) or a node drain, which is a job.
  */
 export function useAction(cluster: string) {
   const api = useApi();
+  const jobs = useJobStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -28,7 +30,9 @@ export function useAction(cluster: string) {
       const group = target.group === '' ? 'core' : target.group;
       try {
         if (action === 'drain') {
-          await api.post(`${base}/nodes/${encodeURIComponent(target.name)}/drain`);
+          const { name } = target;
+          await jobs.start({ cluster, type: 'drain', target: { name }, params: { node: name } });
+          dockStore.getState().showJobs(true);
         } else if (action === 'delete') {
           const ns = target.namespace ? `?namespace=${encodeURIComponent(target.namespace)}` : '';
           await api.delete(
@@ -45,7 +49,7 @@ export function useAction(cluster: string) {
         setBusy(false);
       }
     },
-    [api, cluster],
+    [api, cluster, jobs],
   );
 
   return { run, busy, error, reset: () => setError(undefined) };

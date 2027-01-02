@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../api/client';
+import { jobServer } from '../../test/jobs';
 import { jsonResponse, renderApp } from '../../test/render';
 import { ActionMenu } from './ActionMenu';
 
@@ -18,15 +19,15 @@ interface Sent {
 
 function mount() {
   const sent: Sent[] = [];
+  const server = jobServer();
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (url.endsWith('/access')) {
       const checks = (body as { checks: unknown[] }).checks;
       return Promise.resolve(jsonResponse({ results: checks.map(() => ({ allowed: true })) }));
     }
-    if ((init?.method ?? 'GET') === 'GET') return Promise.resolve(jsonResponse({ jobs: [] }));
     sent.push({ method: init?.method ?? 'GET', url, body });
-    return Promise.resolve(jsonResponse(url.endsWith('/drain') ? { jobId: 'j1' } : { ok: true }));
+    return Promise.resolve(jsonResponse({ ok: true }));
   });
   renderApp(
     <ActionMenu
@@ -39,9 +40,9 @@ function mount() {
       actions={['cordon', 'uncordon', 'taint', 'drain']}
       clipboard={{ writeText: vi.fn(() => Promise.resolve()) }}
     />,
-    { client: createClient({ fetch }) },
+    { client: createClient({ fetch }), socket: server.socket },
   );
-  return { sent };
+  return { sent, server };
 }
 
 async function choose(name: string) {
@@ -104,18 +105,18 @@ describe('node actions', () => {
   });
 
   it('drain asks first, names the emptyDir consequence and starts a job', async () => {
-    const { sent } = mount();
+    const { server } = mount();
     await choose('Drain…');
     const dialog = screen.getByRole('dialog', { name: 'Drain Node node-1?' });
     expect(within(dialog).getByText(/emptyDir volumes are evicted too/)).toBeInTheDocument();
-    expect(sent).toEqual([]);
+    expect(server.asked()).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toEqual({
-      method: 'POST',
-      url: '/api/v1/clusters/v%3Aprod/nodes/node-1/drain',
-      body: undefined,
+    expect(await server.request()).toMatchObject({
+      cluster: 'v:prod',
+      type: 'drain',
+      params: { node: 'node-1' },
     });
+    server.tell({});
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

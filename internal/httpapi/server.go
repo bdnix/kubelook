@@ -18,7 +18,6 @@ import (
 	"github.com/bdnix/kubelook/internal/files"
 	"github.com/bdnix/kubelook/internal/flux"
 	"github.com/bdnix/kubelook/internal/helm"
-	"github.com/bdnix/kubelook/internal/jobs"
 	"github.com/bdnix/kubelook/internal/kube"
 	"github.com/bdnix/kubelook/internal/metrics"
 	"github.com/bdnix/kubelook/internal/session"
@@ -54,8 +53,6 @@ type Deps struct {
 	Kube kube.Clients
 	// Access answers permission questions; nil → one of its own.
 	Access *kube.Access
-	// Jobs runs long actions as durable jobs; nil → the job endpoints are not mounted.
-	Jobs *jobs.Runner
 	// Flux reads what Kustomizations and HelmReleases manage; nil → the inventory endpoint is not mounted.
 	Flux *flux.Inventory
 	// Helm lists and changes Helm releases; nil → the Helm endpoints are not mounted.
@@ -106,7 +103,6 @@ func New(d Deps) http.Handler {
 	}
 	d.registerOpen(mux)
 	d.registerFiles(mux)
-	d.registerJobs(mux)
 	d.registerKube(mux)
 	d.registerWS(mux)
 	// API routes are registered above the SPA catch-all; unknown API paths get a JSON 404.

@@ -31,11 +31,11 @@ import (
 	"github.com/bdnix/kubelook/internal/helm"
 	"github.com/bdnix/kubelook/internal/helm/helm4"
 	"github.com/bdnix/kubelook/internal/httpapi"
-	"github.com/bdnix/kubelook/internal/jobs"
 	"github.com/bdnix/kubelook/internal/kube"
 	"github.com/bdnix/kubelook/internal/logs"
 	"github.com/bdnix/kubelook/internal/metrics"
 	"github.com/bdnix/kubelook/internal/resourcemap"
+	"github.com/bdnix/kubelook/internal/runs"
 	"github.com/bdnix/kubelook/internal/session"
 	"github.com/bdnix/kubelook/internal/store"
 	"github.com/bdnix/kubelook/internal/telemetry"
@@ -49,6 +49,9 @@ import (
 const (
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 10 * time.Second
+	// runsTimeout is how long actions may go on when the server stops: with shutdownTimeout less than the 30 seconds that
+	// Kubernetes gives a pod.
+	runsTimeout = 15 * time.Second
 	// cgroupMemoryMax holds the container's memory limit (cgroup v2).
 	cgroupMemoryMax  = "/sys/fs/cgroup/memory.max"
 	authHTTPTimeout  = 15 * time.Second
@@ -91,7 +94,7 @@ type components struct {
 	tracing     *telemetry.Tracing
 	egressProxy *egress.Proxy // the guarded tunnel of exec; nil when the guard is off
 	hub         *watch.Hub
-	jobs        *jobs.Runner
+	runs        *runs.Runner
 	handler     http.Handler
 	link        *auth.Link // kubelook local only
 }
@@ -242,22 +245,20 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		access.Forget(sess, clusterID)
 		c.hub.Relist(sess, clusterID)
 	})
-	c.jobs = jobs.NewRunner(jobs.Deps{
-		Store: store.NewJobs(db), Clock: o.Clock, Sealer: sealer, Log: log, ReplicaID: store.NewID(), NewID: store.NewID,
-		Limits:   jobs.Limits{Helm: cfg.Helm.MaxConcurrentJobs},
-		Sessions: store.NewSessions(db), SessionDone: mgr.Expire,
-		// Jobs run without a request: give them the identity the audit records of a request would carry.
-		Context: func(ctx context.Context, j *jobs.Job) context.Context {
-			u, err := c.users.Get(ctx, j.UserID)
+	c.runs = runs.NewRunner(runs.Deps{
+		Sessions: mgr, Log: log, HelmLimit: cfg.Helm.MaxConcurrentJobs,
+		// Runs go on without the connection that started them: give them the identity for the audit records.
+		Context: func(ctx context.Context, r *runs.Run) context.Context {
+			u, err := c.users.Get(ctx, r.Session.UserID)
 			if err != nil {
 				return ctx
 			}
-			return audit.WithIdentity(ctx, audit.UserIdentity(u).WithVaults(creds.VaultIdentities(ctx, j.Session())))
+			return audit.WithIdentity(ctx, audit.UserIdentity(u).WithVaults(creds.VaultIdentities(ctx, r.Session)))
 		},
 	})
 	actionDeps := actions.Deps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit}
-	c.jobs.Register(actions.NewBulkHandler(actionDeps))
-	c.jobs.Register(actions.NewDrainHandler(actionDeps))
+	c.runs.Register(actions.NewBulkHandler(actionDeps))
+	c.runs.Register(actions.NewDrainHandler(actionDeps))
 	var guardedClient *http.Client // for what users address: session Helm repositories and OCI registries
 	if block {
 		guardedClient = &http.Client{Transport: egress.Transport(http.DefaultTransport.(*http.Transport), true)}
@@ -269,11 +270,12 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 		Audit:   c.audit,
 		Guard:   guard, Refusals: c.metrics,
 	}
-	for _, h := range helm.NewJobHandlers(helmService.JobDeps()) {
-		c.jobs.Register(h)
+	for _, h := range helmService.Handlers() {
+		c.runs.Register(h)
 	}
 	c.ws = ws.NewMux(ws.Deps{Clock: o.Clock, Log: log, Sessions: mgr, HiddenTimeout: cfg.Session.HiddenTabTimeout.D(), PublicHost: publicURL.Host, Fail: httpapi.ErrorWriter(log), Metrics: c.metrics})
 	c.ws.Register("watch.open", c.hub.Factory())
+	c.ws.Register("run.open", c.runs.Factory())
 	c.ws.Register("map.open", resourcemap.Factory(resourcemap.Deps{Source: c.hub, Clients: kubeClients, Access: access, Clock: o.Clock}))
 	c.ws.Register("logs.open", logs.NewFactory(logs.Deps{
 		Source: logs.NewKubeSource(kubeClients), Resolver: logs.NewKubeResolver(kubeClients), Clock: o.Clock, Audit: c.audit,
@@ -296,7 +298,7 @@ func build(ctx context.Context, cfg *config.Config, o ServeOptions) (*components
 			MaxTransferBytes: cfg.FileBrowser.MaxTransferBytes,
 		}),
 		Config: cfg, Clock: o.Clock, Log: log, WebFS: webui.FS(), Sessions: mgr, Users: c.users,
-		Auth: signIn, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Jobs: c.jobs, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
+		Auth: signIn, Credentials: creds, Clusters: clusters, Opener: opener, Kube: kubeClients, Access: access, Audit: c.audit, Helm: helmService, Flux: &flux.Inventory{Clients: kubeClients, Helm: helmService}, WS: c.ws,
 		Metrics:  metrics.New(metrics.Deps{Clients: kubeClients, Access: access, Clock: o.Clock, Prometheus: cfg.Prometheus}),
 		Debugger: execs.NewDebugger(execs.DebuggerDeps{Clients: kubeClients, Clock: o.Clock, Audit: c.audit, Rand: o.Rand, Debug: cfg.Debug, NodeShell: cfg.NodeShell}), KeyID: sealer.KeyID(),
 		Ready:     func(ctx context.Context) error { return db.PingContext(ctx) },
@@ -337,19 +339,7 @@ func (c *components) metricSources() telemetry.Sources {
 			return telemetry.WatchStats{Watches: st.Watches, Subscribers: st.Subscribers, CachedObjects: st.CachedObjects, PerUser: c.hub.WatchesPerUser()}
 		},
 		WSConnections: func() int { return c.ws.Connections() },
-		Jobs: func() []telemetry.JobCount {
-			ctx, cancel := context.WithTimeout(context.Background(), metricSourceTimeout)
-			defer cancel()
-			counts, err := store.NewJobs(c.db).CountByTypeAndStatus(ctx)
-			if err != nil {
-				c.log.Warn("counting jobs for the metrics", "error", err.Error())
-			}
-			out := make([]telemetry.JobCount, len(counts))
-			for i, n := range counts {
-				out[i] = telemetry.JobCount{Type: n.Type, Status: n.Status, Count: n.Count}
-			}
-			return out
-		},
+		Runs:          func() map[string]int { return c.runs.Count() },
 	}
 }
 
@@ -420,7 +410,7 @@ func Serve(ctx context.Context, cfg *config.Config, o ServeOptions) error {
 	c.log.Info("listening", "addr", ln.Addr().String(), "config", cfg)
 
 	var wg sync.WaitGroup
-	for _, loop := range []func(context.Context){c.sessions.RunSignOuts, c.jobs.Run} {
+	for _, loop := range []func(context.Context){c.sessions.RunSignOuts} {
 		wg.Add(1)
 		go func() { defer wg.Done(); loop(ctx) }()
 	}
@@ -443,9 +433,12 @@ func Serve(ctx context.Context, cfg *config.Config, o ServeOptions) error {
 	case <-ctx.Done():
 	}
 
+	// Before the connections close, so that the tabs hear how their actions ended.
+	finishCtx, stopRuns := context.WithTimeout(context.WithoutCancel(ctx), runsTimeout)
+	c.runs.Close(finishCtx)
+	stopRuns()
 	c.ws.Shutdown() // open sockets close with 1001
 	c.hub.Close()
-	c.jobs.Close() // running jobs are cancelled; their rows stay "running" until recovery on a live replica classifies them
 	for _, h := range c.sessions.Registry().Hashes() {
 		if err := c.sessions.Registry().Close(h); err != nil {
 			c.log.Warn("closing session resources", "error", err.Error())

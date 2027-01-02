@@ -76,9 +76,7 @@ func TestMetrics_ScrapeTimeGauges_ReadTheirSources(t *testing.T) {
 			return telemetry.WatchStats{Watches: 5, Subscribers: 9, CachedObjects: 1234, PerUser: []int{1, 3, 12}}
 		},
 		WSConnections: func() int { return 4 },
-		Jobs: func() []telemetry.JobCount {
-			return []telemetry.JobCount{{Type: "helm.install", Status: "running", Count: 2}, {Type: "node.drain", Status: "failed", Count: 1}}
-		},
+		Runs:          func() map[string]int { return map[string]int{"helm-install": 2, "drain": 1} },
 	})
 	for name, want := range map[string]float64{
 		"kubelook_sessions_active":      7,
@@ -89,9 +87,9 @@ func TestMetrics_ScrapeTimeGauges_ReadTheirSources(t *testing.T) {
 	} {
 		assert.InDelta(t, want, family(t, reg, name).GetMetric()[0].GetGauge().GetValue(), 0, name)
 	}
-	jobs := family(t, reg, "kubelook_jobs")
-	assert.InDelta(t, 2, find(t, jobs, map[string]string{"type": "helm.install", "status": "running"}).GetGauge().GetValue(), 0)
-	assert.InDelta(t, 1, find(t, jobs, map[string]string{"type": "node.drain", "status": "failed"}).GetGauge().GetValue(), 0)
+	runs := family(t, reg, "kubelook_running_actions")
+	assert.InDelta(t, 2, find(t, runs, map[string]string{"type": "helm-install"}).GetGauge().GetValue(), 0)
+	assert.InDelta(t, 1, find(t, runs, map[string]string{"type": "drain"}).GetGauge().GetValue(), 0)
 }
 
 func TestMetrics_WatchesPerUser_IsAHistogramOfTheUsersWatchCounts(t *testing.T) {

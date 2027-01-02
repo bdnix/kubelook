@@ -1,8 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
-import { ApiError } from '../../api/client';
+import { useCallback } from 'react';
 import { useApi } from '../../api/context';
-import { useRefreshJobs } from '../jobs/useJobs';
+import { useStartJob } from '../jobs/useJobs';
 
 export interface HelmRelease {
   name: string;
@@ -107,28 +106,21 @@ export function usePreview(cluster: string) {
   });
 }
 
-/** Starts a Helm job (`POST …/helm/jobs`) and refreshes the job list so its progress row shows. */
+/**
+ * Starts a Helm action. It runs as a job, whose progress this tab hears of. `revision` is the one the release is at, to go
+ * back to when an upgrade fails.
+ */
 export function useHelmJob(cluster: string) {
-  const api = useApi();
-  const refresh = useRefreshJobs();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const { start: startJob, busy, error } = useStartJob();
   const start = useCallback(
-    async (body: HelmAction): Promise<boolean> => {
-      setBusy(true);
-      setError(undefined);
-      try {
-        await api.post(`${base(cluster)}/jobs`, body);
-        await refresh();
-        return true;
-      } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Something went wrong.');
-        return false;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [api, cluster, refresh],
+    ({ action, ...params }: HelmAction, revision?: number): Promise<boolean> =>
+      startJob({
+        cluster,
+        type: `helm-${action}`,
+        target: { name: params.name, namespace: params.namespace, revision },
+        params,
+      }),
+    [cluster, startJob],
   );
   return { start, busy, error };
 }

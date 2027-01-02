@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,7 +22,8 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/bdnix/kubelook/internal/actions"
-	"github.com/bdnix/kubelook/internal/jobs"
+	"github.com/bdnix/kubelook/internal/apperr"
+	"github.com/bdnix/kubelook/internal/runs"
 	"github.com/bdnix/kubelook/internal/testutil"
 )
 
@@ -162,8 +162,8 @@ func TestDrain_CordonsFirst_ThenEvictsOnlyWhatPodFilterAllows(t *testing.T) {
 		seenSelector.Store(a.(clienttesting.ListAction).GetListRestrictions().Fields.String())
 		return false, nil, nil
 	})
-	var reports []jobs.Progress
-	require.NoError(t, d.drainer().Drain(t.Context(), sess, "c", "node-1", func(p jobs.Progress) { reports = append(reports, p) }))
+	var reports []runs.Progress
+	require.NoError(t, d.drainer().Drain(t.Context(), sess, "c", "node-1", func(p runs.Progress) { reports = append(reports, p) }))
 
 	log := d.log()
 	require.Len(t, log, 3)
@@ -171,7 +171,7 @@ func TestDrain_CordonsFirst_ThenEvictsOnlyWhatPodFilterAllows(t *testing.T) {
 	assert.ElementsMatch(t, []string{"evict ns/a-web", "evict ns/b-web"}, log[1:])
 	assert.Equal(t, "spec.nodeName=node-1", seenSelector.Load())
 	require.NotEmpty(t, reports)
-	assert.Equal(t, jobs.Progress{Done: 2, Total: 2, Text: "Evicted 2 of 2 pods"}, reports[len(reports)-1])
+	assert.Equal(t, runs.Progress{Done: 2, Total: 2, Text: "Evicted 2 of 2 pods"}, reports[len(reports)-1])
 	assert.Equal(t, []string{"drain:requested", "drain:success"}, d.verbs(t))
 	left, err := d.fakes.Kube.CoreV1().Pods("ns").List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
@@ -180,8 +180,8 @@ func TestDrain_CordonsFirst_ThenEvictsOnlyWhatPodFilterAllows(t *testing.T) {
 
 func TestDrain_ANodeWithNothingToEvict_IsDrainedAtOnce(t *testing.T) {
 	d := newDrainEnv(t, typedPod("kube-system", "agent", "node-1", ownedByDaemonSet))
-	var last jobs.Progress
-	require.NoError(t, d.drainer().Drain(t.Context(), sess, "c", "node-1", func(p jobs.Progress) { last = p }))
+	var last runs.Progress
+	require.NoError(t, d.drainer().Drain(t.Context(), sess, "c", "node-1", func(p runs.Progress) { last = p }))
 	assert.Equal(t, []string{"cordon node-1"}, d.log())
 	assert.Equal(t, 0, last.Total)
 	assert.Equal(t, "No pods to evict", last.Text)
@@ -196,7 +196,7 @@ func TestDrain_ARefusedEviction_IsRetriedEveryFiveSecondsUntilItGoesThrough(t *t
 		return nil
 	}
 	done := make(chan error, 1)
-	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(jobs.Progress) {}) }()
+	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(runs.Progress) {}) }()
 
 	testutil.Recv(t, d.tries) // refused
 	d.clock.BlockUntil(1)
@@ -215,7 +215,7 @@ func TestDrain_ARefusedEviction_IsRetriedWithoutEnd_UntilTheContextEnds(t *testi
 	d.evictErr = func(string, int) error { return apierrors.NewTooManyRequests("budget", 0) }
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- d.drainer().Drain(ctx, sess, "c", "node-1", func(jobs.Progress) {}) }()
+	go func() { done <- d.drainer().Drain(ctx, sess, "c", "node-1", func(runs.Progress) {}) }()
 	for range 3 {
 		testutil.Recv(t, d.tries)
 		d.clock.BlockUntil(1)
@@ -232,7 +232,7 @@ func TestDrain_WaitsForEachPodToDisappearThroughAWatch(t *testing.T) {
 	d := newDrainEnv(t, typedPod("ns", "web", "node-1"))
 	d.autoGone = false
 	done := make(chan error, 1)
-	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(jobs.Progress) {}) }()
+	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(runs.Progress) {}) }()
 
 	testutil.Recv(t, d.evictions)
 	testutil.NoRecv(t, done)    // evicted, but still there
@@ -245,7 +245,7 @@ func TestDrain_APodThatIsReplacedUnderTheSameName_CountsAsGone(t *testing.T) {
 	d := newDrainEnv(t, typedPod("ns", "web-0", "node-1"))
 	d.autoGone = false
 	done := make(chan error, 1)
-	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(jobs.Progress) {}) }()
+	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(runs.Progress) {}) }()
 	testutil.Recv(t, d.evictions)
 	tr := d.fakes.Kube.Tracker()
 	require.NoError(t, tr.Delete(podsGVR, "ns", "web-0"))
@@ -262,7 +262,7 @@ func TestDrain_APodInANamespaceThatIsBeingDeleted_IsWaitedFor(t *testing.T) {
 		return err
 	}
 	done := make(chan error, 1)
-	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(jobs.Progress) {}) }()
+	go func() { done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(runs.Progress) {}) }()
 
 	testutil.Recv(t, d.tries)
 	testutil.NoRecv(t, done) // refused, and the pod is still there
@@ -275,28 +275,28 @@ func TestDrain_AFailedEviction_FailsTheDrainAndIsAudited(t *testing.T) {
 	d.evictErr = func(string, int) error {
 		return apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "web", nil)
 	}
-	err := d.drainer().Drain(t.Context(), sess, "c", "node-1", func(jobs.Progress) {})
+	err := d.drainer().Drain(t.Context(), sess, "c", "node-1", func(runs.Progress) {})
 	assert.Error(t, err)
 	assert.Equal(t, []string{"drain:requested", "drain:failure"}, d.verbs(t))
 }
 
 func TestDrain_UnknownNode_IsNotFoundAndNothingIsAudited(t *testing.T) {
 	d := newDrainEnv(t)
-	err := d.drainer().Drain(t.Context(), sess, "c", "node-9", func(jobs.Progress) {})
+	err := d.drainer().Drain(t.Context(), sess, "c", "node-9", func(runs.Progress) {})
 	assert.Error(t, err)
 	assert.Empty(t, d.log())
 }
 
-func drainJob(node string) *jobs.Job {
+func drainJob(node string) *runs.Run {
 	raw, _ := json.Marshal(map[string]string{"node": node})
-	return &jobs.Job{ID: "j1", UserID: sess.UserID, SessionHash: sess.Hash, Cluster: "c", Type: "drain", Params: raw}
+	return &runs.Run{ID: "j1", Session: sess, Cluster: "c", Params: raw}
 }
 
 func TestDrainHandler_RunDrainsTheNodeOfItsParameters(t *testing.T) {
 	d := newDrainEnv(t, typedPod("ns", "web", "node-1"))
 	h := actions.NewDrainHandler(actions.Deps{Clients: d.fakes, Clock: d.clock, Audit: d.audit})
 	assert.Equal(t, "drain", h.Type())
-	require.NoError(t, h.Run(t.Context(), drainJob("node-1"), func(jobs.Progress) {}))
+	require.NoError(t, h.Run(t.Context(), drainJob("node-1"), func(runs.Progress) {}))
 	assert.Equal(t, []string{"cordon node-1", "evict ns/web"}, d.log())
 }
 
@@ -304,41 +304,65 @@ func TestDrainHandler_Run_BadParameters_Fail(t *testing.T) {
 	d := newDrainEnv(t)
 	h := actions.NewDrainHandler(actions.Deps{Clients: d.fakes, Clock: d.clock, Audit: d.audit})
 	j := drainJob("")
-	assert.Error(t, h.Run(t.Context(), j, func(jobs.Progress) {}))
+	assert.Error(t, h.Run(t.Context(), j, func(runs.Progress) {}))
 	j.Params = json.RawMessage(`nonsense`)
-	assert.Error(t, h.Run(t.Context(), j, func(jobs.Progress) {}))
+	assert.Error(t, h.Run(t.Context(), j, func(runs.Progress) {}))
 }
 
-func TestDrainHandler_Recover(t *testing.T) {
-	d := newDrainEnv(t, typedPod("ns", "a", "node-1"), typedPod("ns", "b", "node-1"), typedPod("kube-system", "agent", "node-1", ownedByDaemonSet))
-	h := actions.NewDrainHandler(actions.Deps{Clients: d.fakes, Clock: d.clock, Audit: d.audit})
-
-	status, msg, offers := h.Recover(t.Context(), drainJob("node-1"))
-	assert.Equal(t, jobs.Interrupted, status)
-	assert.Equal(t, "Drain stopped part-way: 2 pods remain on the node.", msg)
-	assert.Equal(t, []string{"retry"}, offers)
-
-	require.NoError(t, d.fakes.Kube.Tracker().Delete(podsGVR, "ns", "a"))
-	_, msg, _ = h.Recover(t.Context(), drainJob("node-1"))
-	assert.Equal(t, "Drain stopped part-way: 1 pod remains on the node.", msg)
-
-	require.NoError(t, d.fakes.Kube.Tracker().Delete(podsGVR, "ns", "b"))
-	status, msg, offers = h.Recover(t.Context(), drainJob("node-1"))
-	assert.Equal(t, jobs.Succeeded, status)
-	assert.NotEmpty(t, msg)
-	assert.Empty(t, offers)
-}
-
-func TestDrainHandler_Recover_UnreadableOrUnreachable_StaysInterrupted(t *testing.T) {
+func TestDrainHandler_Check(t *testing.T) {
 	d := newDrainEnv(t)
-	d.fakes.Known = map[string]bool{"other": true} // the cluster cannot be reached
 	h := actions.NewDrainHandler(actions.Deps{Clients: d.fakes, Clock: d.clock, Audit: d.audit})
-	status, msg, offers := h.Recover(t.Context(), drainJob("node-1"))
-	assert.Equal(t, jobs.Interrupted, status)
-	assert.True(t, strings.Contains(msg, "could not") || strings.Contains(msg, "Could not"), msg)
-	assert.Equal(t, []string{"retry"}, offers)
-	j := drainJob("node-1")
-	j.Params = json.RawMessage(`nonsense`)
-	status, _, _ = h.Recover(t.Context(), j)
-	assert.Equal(t, jobs.Interrupted, status)
+	require.NoError(t, h.Check(t.Context(), drainJob("node-1")))
+	assert.ErrorIs(t, h.Check(t.Context(), drainJob("Not A Node")), apperr.ErrInvalid)
+	d.fakes.Known = map[string]bool{"other": true}
+	assert.Error(t, h.Check(t.Context(), drainJob("node-1")), "the cluster cannot be reached")
+}
+
+// One watch tells of all the pods of the node, and when it ends early the drain looks once what is left.
+func TestDrain_OneWatchForTheNode_ThatIsReplacedWhenItEnds(t *testing.T) {
+	d := newDrainEnv(t, typedPod("ns", "a", "node-1"), typedPod("ns", "b", "node-1"), typedPod("other", "c", "node-1"))
+	d.autoGone = false
+	watches := make(chan *watch.FakeWatcher, 4)
+	selectors := make(chan string, 4)
+	d.fakes.Kube.PrependWatchReactor("pods", func(a clienttesting.Action) (bool, watch.Interface, error) {
+		selectors <- a.(clienttesting.WatchAction).GetWatchRestrictions().Fields.String()
+		w := watch.NewFake()
+		watches <- w
+		return true, w, nil
+	})
+	reports := make(chan runs.Progress, 16)
+	done := make(chan error, 1)
+	go func() {
+		done <- d.drainer().Drain(t.Context(), sess, "c", "node-1", func(p runs.Progress) { reports <- p })
+	}()
+	assert.Equal(t, 0, testutil.Recv(t, reports).Done)
+	w := testutil.Recv(t, watches)
+	assert.Equal(t, "spec.nodeName=node-1", testutil.Recv(t, selectors))
+	for range 3 {
+		testutil.Recv(t, d.evictions)
+	}
+	testutil.NoRecv(t, watches) // not one for each pod
+	tr := d.fakes.Kube.Tracker()
+	require.NoError(t, tr.Delete(podsGVR, "ns", "a"))
+	w.Delete(typedPod("ns", "a", "node-1"))
+	assert.Equal(t, 1, testutil.Recv(t, reports).Done)
+
+	require.NoError(t, tr.Delete(podsGVR, "ns", "b")) // while nobody watches
+	w.Stop()
+	assert.Equal(t, 2, testutil.Recv(t, reports).Done)
+	w = testutil.Recv(t, watches)
+	w.Error(&apierrors.NewResourceExpired("too old").ErrStatus)
+	w = testutil.Recv(t, watches)
+	w.Delete(typedPod("other", "c", "node-1"))
+	assert.Equal(t, runs.Progress{Done: 3, Total: 3, Text: "Evicted 3 of 3 pods"}, testutil.Recv(t, reports))
+	require.NoError(t, testutil.Recv(t, done))
+}
+
+func TestDrain_AWatchThatIsRefused_FailsTheDrain_BeforeAnythingIsEvicted(t *testing.T) {
+	d := newDrainEnv(t, typedPod("ns", "a", "node-1"))
+	d.fakes.Kube.PrependWatchReactor("pods", func(clienttesting.Action) (bool, watch.Interface, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", nil)
+	})
+	assert.ErrorIs(t, d.drainer().Drain(t.Context(), sess, "c", "node-1", func(runs.Progress) {}), apperr.ErrForbidden)
+	assert.Equal(t, []string{"cordon node-1"}, d.log(), "nothing is evicted that it could not hear of")
 }

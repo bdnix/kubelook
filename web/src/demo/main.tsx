@@ -7,7 +7,9 @@ import { createClient } from '../api/client';
 import { Toasts } from '../components/Toasts';
 import { vaultStatusStore } from '../state/vaultStatus';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { demoFetch, signIn, startVaults } from './api';
+import { jobsOf } from '../features/jobs/useJobs';
+import { appSocket } from '../ws/context';
+import { demoFetch, signIn, startJobs, startVaults } from './api';
 import { DemoSocket } from './socket';
 
 // The whole app on the made-up cluster of data.ts, without a server: demo.html#/c/v%3Aprod/core/Pod opens a page.
@@ -30,6 +32,7 @@ const render = (visit: number) =>
   );
 
 startVaults().forEach(vaultStatusStore.getState().set);
+jobsOf(appSocket()).store.setState({ jobs: startJobs() });
 render(0);
 // Signing in leaves for GitHub or Google and comes back to a fresh page; here only the second half happens.
 let visits = 0;

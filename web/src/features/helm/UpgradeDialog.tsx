@@ -94,7 +94,7 @@ export function UpgradeDialog({
             kind="primary"
             disabled={previewed !== key || !body || job.busy}
             onClick={() => {
-              if (body) void job.start(body).then((ok) => ok && onClose());
+              if (body) void job.start(body, release.revision).then((ok) => ok && onClose());
             }}
           >
             Confirm upgrade

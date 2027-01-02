@@ -266,14 +266,10 @@ func TestCreate_RemovesTheSessionsThatAreOver(t *testing.T) {
 	testutil.Recv(t, closed)
 }
 
-func TestExpire_ARunningJobKeepsTheCredentialsButNoStream(t *testing.T) {
+func TestExpire_ARunningActionKeepsTheCredentialsButNoStream(t *testing.T) {
 	e := newEnv(t, false)
 	_, s, _ := e.m.Create(t.Context(), e.userID)
-	jobs := store.NewJobs(e.db)
-	require.NoError(t, jobs.Insert(t.Context(), store.JobRow{
-		ID: "j", UserID: e.userID, SessionHash: s.Hash, Type: "drain", Target: "{}", Status: store.JobRunning, Progress: "{}", Offers: "[]",
-		LeaseOwner: "r", LeaseExpiresAt: t0, CreatedAt: t0, UpdatedAt: t0,
-	}))
+	require.NoError(t, e.m.Hold(t.Context(), s.Hash))
 	closed := make(chan string, 4)
 	for _, name := range []string{session.Streams, "v:prod"} {
 		e.m.Registry().Register(s.Hash, name, func() error { closed <- name; return nil })
@@ -286,11 +282,9 @@ func TestExpire_ARunningJobKeepsTheCredentialsButNoStream(t *testing.T) {
 	assert.Equal(t, session.Streams, testutil.Recv(t, closed))
 	testutil.NoRecv(t, closed)
 	_, err := e.store.Get(t.Context(), s.Hash)
-	require.NoError(t, err, "the job signs in to the cluster with it")
+	require.NoError(t, err, "the action signs in to the cluster with it")
 
-	_, err = jobs.Finish(t.Context(), "j", "r", store.JobSucceeded, "", "[]", e.fake.Now())
-	require.NoError(t, err)
-	e.m.Expire(t.Context(), s.Hash)
+	e.m.Release(t.Context(), s.Hash)
 	assert.Equal(t, "v:prod", testutil.Recv(t, closed))
 	_, err = e.store.Get(t.Context(), s.Hash)
 	assert.ErrorIs(t, err, store.ErrNotFound)

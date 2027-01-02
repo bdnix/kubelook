@@ -1,7 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { jobServer } from '../../test/jobs';
 import { renderApp } from '../../test/render';
+import { jobsOf } from '../jobs/useJobs';
 import { detail, helmApi } from '../../test/helm';
 import { InstallDialog } from './InstallDialog';
 import { UpgradeDialog } from './UpgradeDialog';
@@ -15,14 +17,16 @@ vi.mock('../../adapters/monaco/YamlEditor', () => ({
 describe('UpgradeDialog', () => {
   function mount(api = helmApi()) {
     const onClose = vi.fn();
+    const server = jobServer();
     renderApp(<UpgradeDialog cluster="c" release={detail() as never} onClose={onClose} />, {
       client: api.client,
+      socket: server.socket,
     });
-    return { api, onClose };
+    return { api, onClose, server };
   }
 
   it('starts with the current values, shows both diffs and enables Confirm only after the preview', async () => {
-    const { api } = mount();
+    const { api, server, onClose } = mount();
     const editor = await screen.findByRole('textbox', { name: 'Values (YAML)' });
     await waitFor(() => expect(editor).toHaveValue('replicas: 3\n'));
     expect(api.calls.filter((c) => c.path.endsWith('/values/reveal'))).toHaveLength(1);
@@ -49,12 +53,18 @@ describe('UpgradeDialog', () => {
     expect(screen.getByRole('button', { name: 'Confirm upgrade' })).toBeEnabled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirm upgrade' }));
-    await waitFor(() =>
-      expect(api.calls.find((c) => c.path.endsWith('/jobs'))?.body).toMatchObject({
-        action: 'upgrade',
-        values: { replicas: 5 },
-      }),
-    );
+    expect(await server.request()).toMatchObject({
+      type: 'helm-upgrade',
+      params: { namespace: 'team-a', name: 'web', values: { replicas: 5 } },
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    server.tell({});
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(jobsOf(server.socket).store.getState().jobs[0]?.target).toEqual({
+      name: 'web',
+      namespace: 'team-a',
+      revision: 2,
+    });
   });
 
   it('turns Confirm off again when an input changes after the preview', async () => {
@@ -104,11 +114,11 @@ describe('UpgradeDialog', () => {
   });
 
   it('closes on Escape without starting anything', async () => {
-    const { api, onClose } = mount();
+    const { server, onClose } = mount();
     await screen.findByRole('textbox', { name: 'Values (YAML)' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.calls.some((c) => c.path.endsWith('/jobs'))).toBe(false);
+    expect(server.asked()).toEqual([]);
   });
 
   it('says what is wrong with values that are not YAML, and offers no preview', async () => {
@@ -124,13 +134,17 @@ describe('UpgradeDialog', () => {
 });
 
 describe('InstallDialog', () => {
-  function mount(api = helmApi()) {
-    renderApp(<InstallDialog cluster="c" onClose={vi.fn()} />, { client: api.client });
-    return api;
+  function mount() {
+    const server = jobServer();
+    renderApp(<InstallDialog cluster="c" onClose={vi.fn()} />, {
+      client: helmApi().client,
+      socket: server.socket,
+    });
+    return server;
   }
 
   it('installs from a repository chart', async () => {
-    const api = mount();
+    const server = mount();
     await screen.findByRole('option', { name: 'charts' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Repository' }), 'charts');
     await userEvent.type(screen.getByRole('textbox', { name: 'Chart' }), 'web');
@@ -138,19 +152,18 @@ describe('InstallDialog', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Namespace' }), 'team-b');
     await userEvent.type(screen.getByRole('textbox', { name: 'Release name' }), 'api');
     await userEvent.click(screen.getByRole('button', { name: 'Install' }));
-    await waitFor(() =>
-      expect(api.calls.find((c) => c.path.endsWith('/jobs'))?.body).toEqual({
-        action: 'install',
-        namespace: 'team-b',
-        name: 'api',
-        chart: { repo: 'charts', name: 'web', version: '1.0.0' },
-        values: {},
-      }),
-    );
+    const request = await server.request();
+    expect(request.type).toBe('helm-install');
+    expect(request.params).toEqual({
+      namespace: 'team-b',
+      name: 'api',
+      chart: { repo: 'charts', name: 'web', version: '1.0.0' },
+      values: {},
+    });
   });
 
   it('installs from an OCI reference', async () => {
-    const api = mount();
+    const server = mount();
     await screen.findByRole('option', { name: 'charts' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Repository' }), 'oci');
     await userEvent.type(
@@ -160,11 +173,9 @@ describe('InstallDialog', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Namespace' }), 'team-b');
     await userEvent.type(screen.getByRole('textbox', { name: 'Release name' }), 'api');
     await userEvent.click(screen.getByRole('button', { name: 'Install' }));
-    await waitFor(() =>
-      expect(api.calls.find((c) => c.path.endsWith('/jobs'))?.body).toMatchObject({
-        chart: { oci: 'oci://registry.example.com/charts/web' },
-      }),
-    );
+    expect((await server.request()).params).toMatchObject({
+      chart: { oci: 'oci://registry.example.com/charts/web' },
+    });
   });
 
   it('keeps Install off until the form is complete', async () => {

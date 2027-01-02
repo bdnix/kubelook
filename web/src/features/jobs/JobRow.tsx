@@ -1,14 +1,15 @@
 import { StatusBadge } from '../../components/StatusBadge';
 import type { Severity } from '../../kinds/types';
 import { Button } from '../../components/Button';
-import { isActive, type Job, type JobStatus } from './useJobs';
+import { isActive, type Job, type JobStatus } from './jobs';
+import { offersOf, type Offer } from './offers';
 
 const LABELS: Record<JobStatus, string> = {
   queued: 'Queued',
   running: 'Running',
   succeeded: 'Succeeded',
   failed: 'Failed',
-  interrupted: 'Interrupted',
+  lost: 'Lost touch',
 };
 
 const SEVERITIES: Record<JobStatus, Severity> = {
@@ -16,28 +17,27 @@ const SEVERITIES: Record<JobStatus, Severity> = {
   running: 'pending',
   succeeded: 'ok',
   failed: 'error',
-  interrupted: 'warning',
+  lost: 'warning',
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A short title from the job's type and the name of its target. */
 export function jobTitle(job: Job): string {
-  const target = job.target as { name?: unknown } | null;
-  const name = typeof target?.name === 'string' ? target.name : '';
-  return name ? `${cap(job.type)} ${name}` : cap(job.type);
+  return `${cap(job.type)} ${job.target.name}`;
 }
 
 export interface JobRowProps {
   job: Job;
   busy: boolean;
-  onOffer: (job: Job, offer: string) => void;
+  onOffer: (job: Job, offer: Offer) => void;
 }
 
 /** One job: status as text and icon, progress, message, the items that failed and the offered buttons. */
 export function JobRow({ job, busy, onOffer }: JobRowProps) {
   const { progress } = job;
-  const problems = (progress.items ?? []).filter((i) => i.status !== 'done');
+  const offers = offersOf(job);
+  const problems = progress.failures ?? [];
   return (
     <li className="job">
       <strong>{jobTitle(job)}</strong>{' '}
@@ -60,16 +60,16 @@ export function JobRow({ job, busy, onOffer }: JobRowProps) {
           {problems.map((i) => (
             <li key={i.name}>
               <span>{i.name}</span>
-              {i.message && <span> {i.message}</span>}
+              <span> {i.message}</span>
             </li>
           ))}
         </ul>
       )}
-      {job.offers.length > 0 && (
+      {offers.length > 0 && (
         <div className="kl-toolbar">
-          {job.offers.map((offer) => (
-            <Button key={offer} disabled={busy} onClick={() => onOffer(job, offer)}>
-              {cap(offer)}
+          {offers.map((offer) => (
+            <Button key={offer.label} disabled={busy} onClick={() => onOffer(job, offer)}>
+              {offer.label}
             </Button>
           ))}
         </div>

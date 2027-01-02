@@ -1,11 +1,10 @@
 import '../filter/filter.css';
 import { useState } from 'react';
-import { ApiError } from '../../api/client';
-import { useApi } from '../../api/context';
 import { Button } from '../../components/Button';
 import { getString } from '../../lib/path';
 import type { K8sObject } from '../../state/live';
-import { useJobs, useRefreshJobs } from '../jobs/useJobs';
+import { bulkName } from '../jobs/offers';
+import { useStartJob } from '../jobs/useJobs';
 import { BulkConfirm, bulkVerb, type BulkAction, type LabelParams } from './BulkConfirm';
 import type { Clipboard } from './ConfirmDialog';
 
@@ -46,13 +45,8 @@ export function BulkBar({
   onDone,
   clipboard,
 }: BulkBarProps) {
-  const api = useApi();
-  const refresh = useRefreshJobs();
-  const jobs = useJobs();
+  const { start: startJob, busy, error, reset } = useStartJob();
   const [active, setActive] = useState<BulkAction>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const [jobId, setJobId] = useState<string>();
   if (objects.length === 0) return null;
 
   const tooMany = objects.length > MAX_BULK;
@@ -61,36 +55,23 @@ export function BulkBar({
     const name = getString(o, 'metadata.name');
     return ns ? `${ns}/${name}` : name;
   });
-  const job = jobs.data?.find((j) => j.id === jobId);
 
   const close = () => {
     setActive(undefined);
-    setError(undefined);
+    reset();
   };
   const start = async (action: BulkAction, params: LabelParams | undefined) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const res = await api.post<{ jobId: string }>(`/clusters/${encodeURIComponent(cluster)}/bulk`, {
-        action,
-        targets: objects.map((o) => ({
-          group: group === '' ? 'core' : group,
-          version,
-          resource,
-          namespace: getString(o, 'metadata.namespace'),
-          name: getString(o, 'metadata.name'),
-        })),
-        params,
-      });
-      setJobId(res.jobId);
-      close();
-      void refresh();
-      onDone?.();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong.');
-    } finally {
-      setBusy(false);
-    }
+    const targets = objects.map((o) => ({
+      group: group === '' ? 'core' : group,
+      version,
+      resource,
+      namespace: getString(o, 'metadata.namespace'),
+      name: getString(o, 'metadata.name'),
+    }));
+    const target = { name: bulkName(action, targets.length) };
+    if (!(await startJob({ cluster, type: 'bulk', target, params: { action, targets, params } }))) return;
+    close();
+    onDone?.();
   };
 
   return (
@@ -102,11 +83,6 @@ export function BulkBar({
         </Button>
       ))}
       {tooMany && <span role="status">{`Select at most ${MAX_BULK} objects.`}</span>}
-      {job && (
-        <span role="status" className="bulk-progress">
-          {job.progress.text || job.status}
-        </span>
-      )}
       {active && (
         <BulkConfirm
           action={active}

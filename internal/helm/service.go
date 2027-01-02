@@ -7,19 +7,18 @@ import (
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/audit"
-	"github.com/bdnix/kubelook/internal/jobs"
 	"github.com/bdnix/kubelook/internal/session"
 )
 
 // Service is what the Helm API needs: the reads, the audited reveal of values, the preview of a change and the
-// start of the jobs.
+// actions that change releases.
 type Service struct {
 	Factory  DriverFactory
 	Repos    *Repos
 	Fetcher  *Fetcher
 	Audit    *audit.Recorder
 	TempRoot string
-	Guard    Guard    // nil → jobs are never refused
+	Guard    Guard    // nil → actions are never refused
 	Refusals Refusals // nil → refusals are not counted
 }
 
@@ -29,13 +28,13 @@ type Guard interface{ Busy() bool }
 // Refusals counts the requests refused because the server was busy.
 type Refusals interface{ Refused(kind string) }
 
-// JobDeps are the dependencies of the job handlers of this service.
-func (s *Service) JobDeps() JobDeps {
-	return JobDeps{Factory: s.Factory, Repos: s.Repos, Fetcher: s.Fetcher, Audit: s.Audit, TempRoot: s.TempRoot}
+// ActionDeps are the dependencies of the actions of this service.
+func (s *Service) ActionDeps() ActionDeps {
+	return ActionDeps{Factory: s.Factory, Repos: s.Repos, Fetcher: s.Fetcher, Audit: s.Audit, TempRoot: s.TempRoot}
 }
 
 func (s *Service) withDriver(ctx context.Context, sess session.Session, cluster, namespace string, fn func(Driver, string) error) error {
-	h := &handler{d: s.JobDeps()}
+	h := &handler{d: s.ActionDeps()}
 	return h.withWorkDir(func(dir string) error {
 		drv, err := s.Factory.Driver(ctx, sess, cluster, namespace, dir)
 		if err != nil {
@@ -94,14 +93,14 @@ func (s *Service) Reveal(ctx context.Context, sess session.Session, cluster, nam
 }
 
 // Preview renders what an install or an upgrade would apply, next to the manifest that is deployed now.
-func (s *Service) Preview(ctx context.Context, sess session.Session, cluster, action string, req JobRequest) (current, next string, err error) {
+func (s *Service) Preview(ctx context.Context, sess session.Session, cluster, action string, req Change) (current, next string, err error) {
 	if action != ActionInstall && action != ActionUpgrade {
 		return "", "", fmt.Errorf("only an install or an upgrade can be previewed: %w", apperr.ErrInvalid)
 	}
 	if err := req.Validate(action); err != nil {
 		return "", "", err
 	}
-	h := &handler{d: s.JobDeps(), action: action}
+	h := &handler{d: s.ActionDeps(), action: action}
 	err = s.withDriver(ctx, sess, cluster, req.Namespace, func(drv Driver, dir string) error {
 		if d, gerr := drv.Get(ctx, req.Namespace, req.Name, 0); gerr == nil {
 			current = d.Manifest
@@ -116,57 +115,6 @@ func (s *Service) Preview(ctx context.Context, sess session.Session, cluster, ac
 		return err
 	})
 	return current, next, err
-}
-
-// Submit starts a Helm job. It records the revision the release is at, so recovery can tell whether the job
-// changed anything. An action on a release that does not exist is refused, except an install.
-func (s *Service) Submit(ctx context.Context, runner *jobs.Runner, sess session.Session, cluster, action string, req JobRequest) (string, error) {
-	if s.Guard != nil && s.Guard.Busy() {
-		if s.Refusals != nil {
-			s.Refusals.Refused("helm")
-		}
-		return "", apperr.ErrServerBusy
-	}
-	if !validAction(action) {
-		return "", fmt.Errorf("%q is not a Helm action: %w", action, apperr.ErrInvalid)
-	}
-	if err := req.Validate(action); err != nil {
-		return "", err
-	}
-	target := JobTarget{Name: req.Name, Namespace: req.Namespace, Action: action}
-	if req.Chart != nil {
-		target.Chart, target.ChartVersion = req.Chart.Name, req.Chart.Version
-		if req.Chart.OCI != "" {
-			target.Chart = req.Chart.OCI
-		}
-	}
-	err := s.withDriver(ctx, sess, cluster, req.Namespace, func(drv Driver, _ string) error {
-		rel, err := drv.Status(ctx, req.Namespace, req.Name)
-		switch {
-		case errors.Is(err, apperr.ErrNotFound):
-			if action != ActionInstall {
-				return err
-			}
-			return nil
-		case err != nil:
-			return err
-		}
-		target.StartRevision = rel.Revision
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return runner.Submit(ctx, sess, cluster, JobType(action), target, req)
-}
-
-func validAction(a string) bool {
-	for _, v := range actions {
-		if v == a {
-			return true
-		}
-	}
-	return false
 }
 
 // Manifest is the manifest of a release with the values of Secrets masked; it reads nothing the details do not show.

@@ -60,6 +60,7 @@ const VAULT_STATUS = {
 
 /** The Vaults the user has tokens of when the demo starts. */
 export const startVaults = () => (state.empty ? [] : [VAULT_STATUS]);
+export const startJobs = () => (state.empty ? [] : jobs);
 
 /** Signs the demo's user in, as the round trip to GitHub or Google would. */
 export function signIn(): void {
@@ -386,7 +387,6 @@ function answer(method: string, url: URL, body: unknown): unknown {
     return { sealed: 'demo' };
   }
   if (path === 'clusters' || path === 'clusters/refresh') return { sources: sources() };
-  if (path === 'jobs') return { jobs: state.empty ? [] : jobs };
   if (path === 'settings') {
     if (method === 'PUT') state.settings = body as typeof state.settings;
     return state.settings;

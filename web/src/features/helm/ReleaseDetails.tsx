@@ -10,6 +10,7 @@ import { Button } from '../../components/Button';
 import { formatAge } from '../../lib/age';
 import { useNow } from '../../lib/clock';
 import { ConfirmDialog } from '../actions/ConfirmDialog';
+import { UnfinishedRelease } from './UnfinishedRelease';
 import { useHelmJob, useReleaseDetail, type HelmDetail } from './api';
 import { UpgradeDialog } from './UpgradeDialog';
 import { ValuesPanel } from './ValuesPanel';
@@ -116,6 +117,16 @@ export function ReleaseDetails({
       )}
       {detail && (
         <>
+          <UnfinishedRelease
+            cluster={cluster}
+            detail={detail}
+            allowed={allowed}
+            onRollback={(to) => {
+              setRevision(String(to));
+              setDialog('rollback');
+            }}
+            onUninstall={() => setDialog('uninstall')}
+          />
           <Toolbar>
             <Button disabled={!allowed} onClick={() => setDialog('upgrade')}>
               Upgrade

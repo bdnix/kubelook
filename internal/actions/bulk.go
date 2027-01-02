@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -13,19 +12,16 @@ import (
 
 	"github.com/bdnix/kubelook/internal/apperr"
 	"github.com/bdnix/kubelook/internal/audit"
-	"github.com/bdnix/kubelook/internal/jobs"
 	"github.com/bdnix/kubelook/internal/kube"
+	"github.com/bdnix/kubelook/internal/runs"
 )
 
-// MaxBulkTargets is the most objects one bulk job works on.
+// MaxBulkTargets is the most objects one bulk action works on.
 const MaxBulkTargets = 500
-
-// maxListedItems bounds the names a recovery message lists.
-const maxListedItems = 20
 
 var bulkActions = map[string]bool{"delete": true, "restart": true, "label": true, "cordon": true, "uncordon": true, "drain": true}
 
-// BulkRequest is what a bulk job is made from: one action on many objects.
+// BulkRequest is one action on many objects.
 type BulkRequest struct {
 	Action  string          `json:"action"`
 	Targets []Target        `json:"targets"`
@@ -63,7 +59,7 @@ func decodeLabels(raw json.RawMessage) (labelParams, error) {
 
 func isNode(t Target) bool { return (t.Group == "" || t.Group == "core") && t.Resource == "nodes" }
 
-// ValidateBulk checks a request before a job is made from it.
+// ValidateBulk checks a request before anything is done.
 func ValidateBulk(r BulkRequest) error {
 	if !bulkActions[r.Action] {
 		return fmt.Errorf("unknown bulk action %q: %w", r.Action, apperr.ErrInvalid)
@@ -104,67 +100,71 @@ type bulkHandler struct {
 	dr  *Drainer
 }
 
-// NewBulkHandler returns the job handler of type "bulk": params are a BulkRequest.
-func NewBulkHandler(d Deps) jobs.Handler {
+// NewBulkHandler returns the handler of runs of type "bulk": params are a BulkRequest.
+func NewBulkHandler(d Deps) runs.Handler {
 	return &bulkHandler{d: d, svc: New(d), res: kube.NewResources(d.Clients), dr: NewDrainer(d)}
 }
 
 func (h *bulkHandler) Type() string { return "bulk" }
 
-func decodeBulk(j *jobs.Job) (BulkRequest, error) {
-	var r BulkRequest
-	if err := json.Unmarshal(j.Params, &r); err != nil {
-		return r, fmt.Errorf("the bulk job's parameters are not valid: %w", apperr.ErrInvalid)
+func decodeBulk(r *runs.Run) (BulkRequest, error) {
+	var req BulkRequest
+	if err := json.Unmarshal(r.Params, &req); err != nil {
+		return req, fmt.Errorf("the parameters are not valid: %w", apperr.ErrInvalid)
 	}
-	return r, ValidateBulk(r)
+	return req, ValidateBulk(req)
 }
 
-// Run works through the targets one at a time in the given order. An item that fails is recorded and the job
+// Check implements runs.Handler.
+func (h *bulkHandler) Check(ctx context.Context, r *runs.Run) error {
+	if _, err := decodeBulk(r); err != nil {
+		return err
+	}
+	_, err := h.d.Clients.Discovery(ctx, r.Session, r.Cluster)
+	return err
+}
+
+// Run works through the targets one at a time in the given order. An item that fails is recorded and the rest
 // goes on; each item is audited on its own.
-func (h *bulkHandler) Run(ctx context.Context, j *jobs.Job, report func(jobs.Progress)) error {
-	req, err := decodeBulk(j)
+func (h *bulkHandler) Run(ctx context.Context, r *runs.Run, report func(runs.Progress)) error {
+	req, err := decodeBulk(r)
 	if err != nil {
 		return err
 	}
-	prog := jobs.Progress{Total: len(req.Targets)}
-	failed := 0
+	prog := runs.Progress{Total: len(req.Targets)}
 	for i, t := range req.Targets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		itemErr := h.item(ctx, j, req, t)
+		itemErr := h.item(ctx, r, req, t)
 		if itemErr != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		item := jobs.ItemResult{Name: itemName(t), Status: "done"}
 		if itemErr != nil {
-			failed++
-			item.Status, item.Message = "failed", itemErr.Error()
+			prog.Failures = append(prog.Failures, runs.Failure{Name: itemName(t), Message: itemErr.Error()})
 		}
 		prog.Done = i + 1
 		prog.Text = fmt.Sprintf("Processed %d of %d items", prog.Done, prog.Total)
-		prog.Items = append(prog.Items, item)
 		report(prog)
 	}
-	if failed > 0 {
-		// the UI builds the follow-up job from the items that failed; repeating the whole job would redo the rest
-		return jobs.WithOffers(fmt.Errorf("%d of %d items failed", failed, len(req.Targets)))
+	if failed := len(prog.Failures); failed > 0 {
+		return fmt.Errorf("%d of %d items failed", failed, len(req.Targets))
 	}
 	return nil
 }
 
-func (h *bulkHandler) item(ctx context.Context, j *jobs.Job, req BulkRequest, t Target) error {
+func (h *bulkHandler) item(ctx context.Context, r *runs.Run, req BulkRequest, t Target) error {
 	if t.Group == "core" {
 		t.Group = ""
 	}
-	sess := j.Session()
+	sess := r.Session
 	gvr := schema.GroupVersionResource{Group: t.Group, Version: t.Version, Resource: t.Resource}
-	ev := audit.Event{Cluster: j.Cluster, Namespace: t.Namespace, ResourceKind: t.Resource, ResourceName: t.Name, Details: map[string]any{"job": j.ID}}
+	ev := audit.Event{Cluster: r.Cluster, Namespace: t.Namespace, ResourceKind: t.Resource, ResourceName: t.Name, Details: map[string]any{"job": r.ID}}
 	switch req.Action {
 	case "delete":
 		ev.Verb = audit.VerbDelete
 		return h.audited(ctx, ev, func() error {
-			return h.res.Delete(ctx, sess, j.Cluster, gvr, t.Namespace, t.Name, metav1.DeletePropagationBackground)
+			return h.res.Delete(ctx, sess, r.Cluster, gvr, t.Namespace, t.Name, metav1.DeletePropagationBackground)
 		})
 	case "label":
 		p, _ := decodeLabels(req.Params)
@@ -174,13 +174,13 @@ func (h *bulkHandler) item(ctx context.Context, j *jobs.Job, req BulkRequest, t 
 		}
 		ev.Verb = audit.VerbLabel
 		return h.audited(ctx, ev, func() error {
-			_, err := h.res.Patch(ctx, sess, j.Cluster, gvr, t.Namespace, t.Name, types.MergePatchType, body, false)
+			_, err := h.res.Patch(ctx, sess, r.Cluster, gvr, t.Namespace, t.Name, types.MergePatchType, body, false)
 			return err
 		})
 	case "drain":
-		return h.dr.Drain(ctx, sess, j.Cluster, t.Name, func(jobs.Progress) {})
+		return h.dr.Drain(ctx, sess, r.Cluster, t.Name, func(runs.Progress) {})
 	default: // restart, cordon, uncordon: the audited actions of the single-object API
-		return h.svc.Do(ctx, sess, j.Cluster, Request{Action: req.Action, Target: t})
+		return h.svc.Do(ctx, sess, r.Cluster, Request{Action: req.Action, Target: t})
 	}
 }
 
@@ -203,29 +203,4 @@ func (h *bulkHandler) audited(ctx context.Context, ev audit.Event, fn func() err
 	err = fn()
 	p.Done(context.WithoutCancel(ctx), err)
 	return err
-}
-
-// Recover says which items were done, from the progress saved by the dead replica. The job is never
-// continued automatically.
-func (h *bulkHandler) Recover(_ context.Context, j *jobs.Job) (jobs.Status, string, []string) {
-	total := j.Progress.Total
-	if req, err := decodeBulk(j); err == nil {
-		total = len(req.Targets)
-	}
-	var done []string
-	for _, it := range j.Progress.Items {
-		if it.Status == "done" {
-			done = append(done, it.Name)
-		}
-	}
-	msg := fmt.Sprintf("The server stopped part-way: %d of %d items were done", len(done), total)
-	switch {
-	case len(done) == 0:
-		msg += "."
-	case len(done) <= maxListedItems:
-		msg += " (" + strings.Join(done, ", ") + ")."
-	default:
-		msg += fmt.Sprintf(" (%s and %d more).", strings.Join(done[:maxListedItems], ", "), len(done)-maxListedItems)
-	}
-	return jobs.Interrupted, msg, []string{jobs.OfferRetry}
 }

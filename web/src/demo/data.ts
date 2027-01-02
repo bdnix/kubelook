@@ -1,4 +1,5 @@
 // A made-up cluster for the demo page (demo.html): the objects every screen is shown with. Nothing here is real.
+import type { Job } from '../features/jobs/jobs';
 import type { K8sObject } from '../state/live';
 import { FLUX_KINDS } from '../kinds/flux';
 
@@ -1351,7 +1352,7 @@ export const releases = [
   release('storefront', 'shop', 18, 'deployed', 'service', '2.2.0', '4.12.0', 2 * DAY),
 ];
 
-export const jobs = [
+export const jobs: Job[] = [
   {
     id: 'j1',
     type: 'drain',
@@ -1359,18 +1360,15 @@ export const jobs = [
     status: 'running',
     progress: { done: 9, total: 14, text: 'Evicting 5 pods' },
     message: '',
-    offers: [],
-    minutes: 3,
   },
   {
     id: 'j2',
     type: 'helm-upgrade',
-    target: { name: 'ledger', namespace: 'payments', action: 'upgrade' },
+    target: { name: 'ledger', namespace: 'payments', revision: 2 },
+    params: {},
     status: 'failed',
     progress: { done: 0, total: 0, text: '' },
     message: 'Deployment payments/ledger did not become ready in 5m.',
-    offers: ['retry', 'rollback'],
-    minutes: 34,
   },
   {
     id: 'j3',
@@ -1379,12 +1377,5 @@ export const jobs = [
     status: 'succeeded',
     progress: { done: 1, total: 1, text: '' },
     message: '',
-    offers: [],
-    minutes: 55,
   },
-].map(({ minutes, ...j }) => ({
-  ...j,
-  cluster: 'v:prod',
-  createdAt: ago(minutes),
-  updatedAt: ago(minutes - 1),
-}));
+].map((j) => ({ ...j, cluster: 'v:prod' }) as Job);

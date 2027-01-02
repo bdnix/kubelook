@@ -26,7 +26,6 @@ var (
 const (
 	PurposeSavedCredential   = "saved-credential"   // binding: user ID
 	PurposeSessionCredential = "session-credential" // binding: session hash
-	PurposeJob               = "job"                // binding: job ID
 	PurposeOAuthState        = "oauth-state"        // binding: provider name
 )
 

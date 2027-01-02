@@ -29,7 +29,7 @@ or are revoked. Also revoke the affected Vault tokens and rotate the credentials
 ## Restarts and the maintenance banner
 
 Set `maintenance.banner` before a planned restart, for example "Kubelook restarts at 14:00 UTC; open shells will end.", and clear it
-afterwards. Every signed-in user sees it on every page. There is no drain period: a stopping replica closes its connections at once.
+afterwards. Every signed-in user sees it on every page. There is no drain period: a stopping replica closes its connections as soon as its long actions are over, after 15 seconds at the latest.
 
 What happens when one of several replicas stops (the tests are in `test/integration/replicas_test.go`):
 
@@ -39,10 +39,11 @@ What happens when one of several replicas stops (the tests are in `test/integrat
   timestamp; a few lines around the gap may repeat or be missing.
 - **Shells end** with the replica that carries them, and so does anything running in them; the terminal says so and offers a new
   shell. File transfers in progress fail and must be started again.
-- Long actions (Helm installs, upgrades, rollbacks and uninstalls, node drains, bulk actions) are durable jobs. If the replica that
-  runs one dies, another replica checks the cluster against the target state and marks the job succeeded or **interrupted**. An
-  interrupted job is never retried automatically: the user sees what is left and clicks Retry, or Roll back
-  (`TestReplicas_ADrainJobOfAKilledReplica_IsInterruptedWithARetryOfferSeenFromTheOther`).
+- Long actions (Helm installs, upgrades, rollbacks, uninstalls and tests, node drains, bulk actions) get 15 seconds to finish when
+  their replica stops. One that takes longer, or whose replica dies, is cut off, and no other replica takes it over. The cluster
+  shows how far it got: the release says that its change has not finished and offers **Roll back** or **Uninstall**, and the cordoned node
+  names the pods that are left and offers **Continue drain** (`TestReplicas_ADrainOfAKilledReplica_IsSeenInTheClusterFromTheOther`).
+  The metric `kubelook_running_actions` says whether a replica is at work on any.
 
 With a database file there is one replica: a restart ends every connection, and the browsers reconnect when it is back.
 
@@ -74,7 +75,7 @@ user does fails. A banner then names the Vault and offers to try again. Monitor 
 | `kubelook_log_lines_dropped_total` | Log lines dropped because a client could not keep up |
 | `kubelook_exec_sessions_active` | Open shells and debug sessions |
 | `kubelook_refused_requests_total` | Requests refused because the server was busy, by kind |
-| `kubelook_jobs` | Jobs by type and status |
+| `kubelook_running_actions` | Helm changes, drains and bulk actions that are queued or work on this replica, by type |
 | `kubelook_http_requests_total`, `kubelook_http_request_duration_seconds` | HTTP requests and durations, by route pattern, method and status |
 | `kubelook_vault_request_duration_seconds` | Duration of requests to Vault |
 | `kubelook_kube_request_duration_seconds` | Time until the Kubernetes API answered |

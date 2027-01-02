@@ -69,7 +69,7 @@ internal/            all Go code; one package per concern
   app/               command dispatch (local, serve, audit-cleanup, version), wiring, shutdown
   config/ clock/ crypto/ store/ audit/ session/ auth/    foundations
   vault/ kubeconfig/ cluster/ kube/ redact/              credentials and cluster access
-  ws/ watch/ logs/ execs/ files/ jobs/ actions/          live data and day-two operations
+  ws/ watch/ logs/ execs/ files/ runs/ actions/          live data and day-two operations
   helm/ flux/ modules/ resourcemap/ metrics/ certs/      platform features
   telemetry/ egress/ httpapi/ webui/ testutil/           hardening, the HTTP layer, the embedded web app
   apperr/ version/                                       shared error values, the build version

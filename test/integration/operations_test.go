@@ -119,33 +119,10 @@ spec: {storageClassName: standard, accessModes: [ReadWriteOnce], resources: {req
 	assert.Equal(t, "1Mi", requested("fixed"))
 }
 
-type bulkJob struct {
-	Status   string `json:"status"`
-	Message  string `json:"message"`
-	Progress struct {
-		Done  int `json:"done"`
-		Total int `json:"total"`
-		Items []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
-		} `json:"items"`
-	} `json:"progress"`
-}
-
-// bulk runs one bulk job to its end.
-func bulk(t *testing.T, c *it.Client, action string, params any, targets ...map[string]string) bulkJob {
+// bulk runs one action on many objects to its end.
+func bulk(t *testing.T, c *it.Client, action string, params any, targets ...map[string]string) runState {
 	t.Helper()
-	var started struct {
-		JobID string `json:"jobId"`
-	}
-	body := map[string]any{"action": action, "targets": targets, "params": params}
-	require.Equal(t, http.StatusOK, c.JSON(http.MethodPost, alphaAPI+"/bulk", body, &started))
-	var job bulkJob
-	it.Eventually(t, time.Minute, func() bool {
-		require.Equal(t, http.StatusOK, c.JSON(http.MethodGet, "/api/v1/jobs/"+started.JobID, nil, &job))
-		return job.Status != "queued" && job.Status != "running"
-	}, "the bulk job ends")
-	return job
+	return run(t, c, "alpha", "bulk", map[string]any{"action": action, "targets": targets, "params": params})
 }
 
 func TestBulk_LabelRestartAndDelete_ReportEachObject(t *testing.T) {
@@ -171,11 +148,9 @@ func TestBulk_LabelRestartAndDelete_ReportEachObject(t *testing.T) {
 	job = bulk(t, c, "delete", nil, one, target("deployments", "apps", ns, "gone"), two)
 	assert.Equal(t, "failed", job.Status)
 	assert.Contains(t, job.Message, "1 of 3 items failed")
-	got := map[string]string{}
-	for _, i := range job.Progress.Items {
-		got[i.Name] = i.Status
-	}
-	assert.Equal(t, map[string]string{ns + "/one": "done", ns + "/gone": "failed", ns + "/two": "done"}, got)
+	assert.Equal(t, 3, job.Progress.Done)
+	require.Len(t, job.Progress.Failures, 1)
+	assert.Equal(t, ns+"/gone", job.Progress.Failures[0].Name)
 	assert.Empty(t, each(".metadata.name"))
 }
 
