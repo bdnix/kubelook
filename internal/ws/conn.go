@@ -198,9 +198,12 @@ func (c *Conn) close(code websocket.StatusCode, reason string) {
 		c.channels = map[int]Channel{}
 		c.ended = true
 		c.mu.Unlock()
+		// At the same time, because a shell takes a moment to end.
+		var wg sync.WaitGroup
 		for _, ch := range chans {
-			ch.Close()
+			wg.Go(ch.Close)
 		}
+		wg.Wait()
 	})
 }
 

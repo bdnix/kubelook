@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -78,7 +79,8 @@ func (f *fakeExec) commands() []string {
 	return out
 }
 
-// echoUntilEOF writes a prompt and then everything it reads, until stdin ends or the context is cancelled.
+// echoUntilEOF writes a prompt and then everything it reads, until Ctrl+D, as a shell does, the end of stdin or the
+// context's.
 func echoUntilEOF(exit error) script {
 	return func(ctx context.Context, _ execs.ExecRequest, sio execs.StreamIO) error {
 		_, _ = sio.Stdout.Write([]byte("$ "))
@@ -87,7 +89,7 @@ func echoUntilEOF(exit error) script {
 			n, err := sio.Stdin.Read(buf)
 			if n > 0 {
 				_, _ = sio.Stdout.Write(buf[:n])
-				if bytes.Contains(buf[:n], []byte("exit")) {
+				if bytes.Contains(buf[:n], []byte("exit")) || bytes.Contains(buf[:n], []byte(ctrlD)) {
 					return exit
 				}
 			}
@@ -98,11 +100,46 @@ func echoUntilEOF(exit error) script {
 	}
 }
 
+const ctrlC, ctrlD = "\x03", "\x04"
+
+// tickClock says when a ticker starts. The only one is that of a shell being told to end.
+type tickClock struct {
+	*clock.Fake
+	started chan struct{}
+}
+
+func (c *tickClock) NewTicker(d time.Duration) clock.Ticker {
+	defer func() { c.started <- struct{}{} }()
+	return c.Fake.NewTicker(d)
+}
+
+// closeShell closes a shell and returns when it is closed. The clock moves on once the shell has been told to end, and not
+// before, so that the idle time cannot run out meanwhile.
+func (e *env) closeShell(ch ws.Channel) {
+	closed := make(chan struct{})
+	go func() { defer close(closed); ch.Close() }()
+	select {
+	case <-closed:
+		return
+	case <-e.ticks.started:
+	}
+	for {
+		select {
+		case <-closed:
+			return
+		default:
+			e.clock.Advance(200 * time.Millisecond)
+			runtime.Gosched()
+		}
+	}
+}
+
 type env struct {
 	t     *testing.T
 	exec  *fakeExec
 	sink  *fakeSink
 	clock *clock.Fake
+	ticks *tickClock
 	out   *bytes.Buffer
 	deps  execs.Deps
 }
@@ -114,7 +151,8 @@ func newEnv(t *testing.T) *env {
 	db := storetest.New(t)
 	n := 0
 	rec := audit.NewRecorder(db, e.clock, e.out, func() string { n++; return fmt.Sprintf("a%d", n) })
-	e.deps = execs.Deps{Executor: e.exec, Clock: e.clock, Audit: rec, IdleTimeout: 10 * time.Minute}
+	e.ticks = &tickClock{Fake: e.clock, started: make(chan struct{}, 8)}
+	e.deps = execs.Deps{Executor: e.exec, Clock: e.ticks, Audit: rec, IdleTimeout: 10 * time.Minute}
 	return e
 }
 
@@ -122,7 +160,7 @@ func (e *env) open(cols, rows int) (ws.Channel, error) {
 	raw, _ := json.Marshal(map[string]any{"cluster": "c", "namespace": "ns", "pod": "web-1", "container": "app", "cols": cols, "rows": rows})
 	ch, err := execs.Open(e.t.Context(), e.deps, e.sink, sess, 1, raw)
 	if ch != nil {
-		e.t.Cleanup(ch.Close)
+		e.t.Cleanup(func() { e.closeShell(ch) })
 	}
 	return ch, err
 }
@@ -172,7 +210,7 @@ func TestShell_BashStartsOpenedThenOutput_StdinReachesTheProcess_ExitEndsTheChan
 	assert.Equal(t, "exit", exit.Type)
 	assert.EqualValues(t, 3, exit.D["code"])
 	assert.Equal(t, "exited", testutil.Recv(t, e.sink.closed))
-	ch.Close()
+	e.closeShell(ch)
 	assert.Equal(t, []string{"exec-start", "exec-stop"}, e.auditVerbs())
 	assert.Contains(t, e.out.String(), `"exitCode":3`)
 	assert.Contains(t, e.out.String(), `"durationSeconds":0`)
@@ -293,7 +331,7 @@ func TestShell_IdleClosesTheChannelOnTheFakeClock(t *testing.T) {
 	}
 	e.clock.Advance(2 * time.Minute)
 	assert.Equal(t, "idle", testutil.Recv(t, e.sink.closed))
-	ch.Close()
+	e.closeShell(ch)
 }
 
 func TestShell_AuditBeforeStartRefusesWhenItCannotBeWritten(t *testing.T) {
@@ -319,7 +357,7 @@ func TestShell_NeverPutsShellBytesIntoAuditOrLogs(t *testing.T) {
 	e.next()
 	require.NoError(t, ch.Handle(t.Context(), "exec.stdin", stdin("MARKER-SECRET-123\n")))
 	assert.Contains(t, decode(t, e.next()), "MARKER-SECRET-123")
-	ch.Close()
+	e.closeShell(ch)
 	assert.NotContains(t, e.out.String(), "MARKER")
 }
 
@@ -355,13 +393,58 @@ func TestShell_CloseCancelsTheStreamAndIsIdempotent(t *testing.T) {
 	ch, err := e.open(80, 24)
 	require.NoError(t, err)
 	e.next()
-	ch.Close()
+	e.closeShell(ch)
 	testutil.Recv(t, ctxDone)
-	ch.Close()
+	e.closeShell(ch)
 	select {
 	case r := <-e.sink.closed:
 		t.Fatalf("a channel closed from outside is not closed again: %s", r)
 	default:
+	}
+}
+
+// Cutting off the stream leaves the shell running in the container, so it is told to end first.
+func TestShell_Close_EndsTheShellAsAPersonWould(t *testing.T) {
+	for name, c := range map[string]struct {
+		ends string // the keys after which the shell is gone; "" → it ignores them
+		want string
+	}{
+		"at the prompt":         {ends: ctrlC + ctrlD, want: ctrlC + ctrlD},
+		"a shell in the shell":  {ends: ctrlC + ctrlD + ctrlD, want: ctrlC + ctrlD + ctrlD},
+		"a program that stays":  {want: ctrlC + ctrlD + ctrlD + ctrlD + ctrlD},
+		"ends with its command": {ends: ctrlC, want: ctrlC},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			var got string
+			e.exec.scripts["/bin/bash"] = func(ctx context.Context, _ execs.ExecRequest, sio execs.StreamIO) error {
+				_, _ = sio.Stdout.Write([]byte("$ "))
+				key := make([]byte, 1)
+				for {
+					if _, err := sio.Stdin.Read(key); err != nil {
+						<-ctx.Done() // cut off
+						return ctx.Err()
+					}
+					got += string(key)
+					_, _ = sio.Stdout.Write([]byte("nobody reads this"))
+					if c.ends != "" && got == c.ends {
+						return nil
+					}
+				}
+			}
+			ch, err := e.open(80, 24)
+			require.NoError(t, err)
+			assert.Equal(t, "opened", e.next().Type)
+			assert.Equal(t, "$ ", decode(t, e.next()))
+			before := e.clock.Now()
+			e.closeShell(ch)
+			assert.Equal(t, c.want, got)
+			if c.ends == "" {
+				assert.GreaterOrEqual(t, e.clock.Now().Sub(before), time.Second)
+			}
+			assert.Empty(t, e.sink.frames, "a closed shell sends nothing more")
+			assert.Equal(t, []string{"exec-start", "exec-stop"}, e.auditVerbs())
+		})
 	}
 }
 
@@ -372,7 +455,7 @@ func TestShell_ExecCloseFromTheBrowser(t *testing.T) {
 	e.next()
 	require.NoError(t, ch.Handle(t.Context(), "exec.close", nil))
 	assert.Equal(t, "closed", testutil.Recv(t, e.sink.closed))
-	ch.Close()
+	e.closeShell(ch)
 }
 
 // Closing a shell right after opening it races with the start of its first attempt. Whatever the order, Close must
@@ -385,7 +468,7 @@ func TestShell_CloseRightAfterOpen_NeverHangs(t *testing.T) {
 		ch, err := e.open(80, 24)
 		require.NoError(t, err)
 		closed := make(chan struct{})
-		go func() { ch.Close(); close(closed) }()
+		go func() { e.closeShell(ch); close(closed) }()
 		testutil.Recv(t, closed)
 	}
 }
@@ -397,7 +480,7 @@ func TestShell_BadOpsAndOpenRequests(t *testing.T) {
 	assert.ErrorIs(t, ch.Handle(t.Context(), "exec.stdin", json.RawMessage(`{`)), apperr.ErrInvalid)
 	assert.ErrorIs(t, ch.Handle(t.Context(), "exec.stdin", json.RawMessage(`{"data":"!!"}`)), apperr.ErrInvalid)
 	assert.ErrorIs(t, ch.Handle(t.Context(), "exec.nope", nil), apperr.ErrInvalid)
-	ch.Close()
+	e.closeShell(ch)
 	_, err = execs.Open(t.Context(), e.deps, e.sink, sess, 2, json.RawMessage(`"x"`))
 	assert.ErrorIs(t, err, apperr.ErrInvalid)
 	_, err = execs.Open(t.Context(), e.deps, e.sink, sess, 2, json.RawMessage(`{"cluster":"c"}`))
@@ -463,8 +546,8 @@ func TestMetrics_OpenShellIsCountedUntilTheChannelCloses(t *testing.T) {
 	assert.EqualValues(t, 1, m.opened.Load())
 	assert.EqualValues(t, 0, m.closed.Load())
 
-	ch.Close()
-	ch.Close()
+	e.closeShell(ch)
+	e.closeShell(ch)
 	assert.EqualValues(t, 1, m.closed.Load(), "a second close does not count twice")
 }
 

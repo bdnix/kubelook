@@ -24,6 +24,9 @@ const (
 	maxStdinQueue = 1 << 20
 	// DefaultIdleTimeout applies when the configuration sets none.
 	DefaultIdleTimeout = 30 * time.Minute
+	// leaveEvery and leaveTries bound how long a shell gets to end by itself when it is closed: a second in all.
+	leaveEvery = 200 * time.Millisecond
+	leaveTries = 5
 )
 
 // Guard says whether the server refuses new work (the memory guard of Step 6.3).
@@ -110,7 +113,8 @@ func open(ctx context.Context, d Deps, sink Sink, sess session.Session, ch int, 
 		}
 		return nil, apperr.ErrServerBusy
 	}
-	runCtx, cancel := context.WithCancel(ctx)
+	// Not the context of the connection, which is over before its shells are closed: a shell is told to end first.
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s := &shell{d: d, sink: sink, sess: sess, ch: ch, req: req, cancel: cancel, done: make(chan struct{}), resize: make(chan Size, 1), candidates: shellCandidates}
 	if req.NodeShell {
 		s.candidates = [][]string{NodeShellCommand}
@@ -190,6 +194,7 @@ type shell struct {
 	mu        sync.Mutex
 	stdin     *stdinQueue
 	sentInput bool
+	closing   bool
 	closeOnce sync.Once
 }
 
@@ -197,15 +202,44 @@ type shell struct {
 func (s *shell) Close() {
 	s.closeOnce.Do(func() {
 		s.d.Metrics.ExecClosed()
-		s.idle.Stop()
-		s.cancel()
 		s.mu.Lock()
-		if s.stdin != nil {
-			s.stdin.close()
-		}
+		s.closing = true
+		q := s.stdin
 		s.mu.Unlock()
+		s.idle.Stop()
+		if q != nil {
+			s.leave(q)
+			q.close()
+		}
+		s.cancel()
 		<-s.done
 	})
+}
+
+// leave asks the shell to end the way a person would: Ctrl+C for the command that runs, then Ctrl+D until the shell is
+// gone. Cutting the stream off does not end it, because the container runtime leaves the process in the container.
+// Ctrl+D is repeated because a shell inside the shell takes one, and bash with stopped jobs takes two.
+func (s *shell) leave(q *stdinQueue) {
+	tick := s.d.Clock.NewTicker(leaveEvery)
+	defer tick.Stop()
+	key := "\x03"
+	for range leaveTries {
+		if q.write([]byte(key)) != nil {
+			return
+		}
+		select {
+		case <-s.done:
+			return
+		case <-tick.C():
+		}
+		key = "\x04"
+	}
+}
+
+func (s *shell) isClosing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closing
 }
 
 func (s *shell) touch() { s.idle.Reset(s.d.IdleTimeout) }
@@ -266,6 +300,9 @@ type out struct {
 }
 
 func (o *out) Write(p []byte) (int, error) {
+	if o.s.isClosing() {
+		return len(p), nil // nobody is there to read it
+	}
 	o.once.Do(func() { _ = o.s.sink.Send(o.s.ch, "opened", map[string]string{"shell": o.cmd[0]}) })
 	o.s.touch()
 	written := 0
@@ -289,13 +326,12 @@ func (s *shell) sent() bool {
 func (s *shell) attempt(ctx context.Context, cmd []string) error {
 	q := newStdinQueue()
 	s.mu.Lock()
-	// Close cancels the context before it takes the lock to close the stdin queue. An attempt that takes the lock
-	// after that must not start: Close would never close its queue, and an executor that reads stdin until EOF
-	// would keep Close waiting forever. It is checked before the audit record, so a shell that never started
-	// records nothing.
-	if err := ctx.Err(); err != nil {
+	// An attempt must not start once Close has taken the queue: Close would never close the new one, and an executor
+	// that reads stdin until EOF would keep Close waiting forever. It is checked before the audit record, so a shell
+	// that never started records nothing.
+	if s.closing {
 		s.mu.Unlock()
-		return err
+		return context.Canceled
 	}
 	s.stdin = q
 	s.mu.Unlock()
@@ -335,7 +371,7 @@ func exitCode(err error) int {
 
 func (s *shell) run(ctx context.Context) {
 	_, err := startShell(s.candidates, s.sent, func(cmd []string) error { return s.attempt(ctx, cmd) })
-	reason := s.finish(ctx, err)
+	reason := s.finish(err)
 	close(s.done)
 	if reason != "" {
 		// After done is closed: closing the channel calls Close, which waits for done.
@@ -345,10 +381,10 @@ func (s *shell) run(ctx context.Context) {
 
 // finish tells the browser how the shell ended and returns the reason to close the channel with ("" when the
 // channel was closed from outside).
-func (s *shell) finish(ctx context.Context, err error) string {
+func (s *shell) finish(err error) string {
 	var exit *ExitError
 	switch {
-	case ctx.Err() != nil:
+	case s.isClosing():
 		return ""
 	case err == nil:
 		_ = s.sink.Send(s.ch, "exit", map[string]any{"code": 0})

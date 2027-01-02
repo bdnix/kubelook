@@ -77,9 +77,11 @@ func (m *Mux) Shutdown() {
 		conns = append(conns, c)
 	}
 	m.mu.Unlock()
+	var closing sync.WaitGroup
 	for _, c := range conns {
-		c.close(websocket.StatusGoingAway, "server shutting down")
+		closing.Go(func() { c.close(websocket.StatusGoingAway, "server shutting down") })
 	}
+	closing.Wait()
 	m.wg.Wait()
 }
 
@@ -347,7 +349,8 @@ func (c *Conn) route(in In) {
 		return
 	}
 	if strings.HasSuffix(in.Op, ".close") {
-		c.CloseChannel(in.Ch, "closed")
+		// Not here: a shell takes a moment to end, and the tab's other channels must not wait for it.
+		c.mux.wg.Go(func() { c.CloseChannel(in.Ch, "closed") })
 		return
 	}
 	if err := chn.Handle(c.ctx, in.Op, in.D); err != nil {
